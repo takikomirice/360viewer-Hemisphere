@@ -97,9 +97,9 @@
 | 2 | Astra high `391110f`→`ed0d2f6`→`80c5fb8`。指摘を再現した9件を含むブラウザ21件、Node 103件成功 | Gemini 4 Neon high の3点を修正し再監査合格。`1479d84` 統合後も21件成功 |
 | 3 | Astra xhigh `0d01fc8`→`ab59446`→`05cb66c`→`6bf887e`。対象357件成功、撮影用10件除外。修正後107件、Node 460件、vendor 成功 | Gemini 4 Neon xhigh の5点を修正。公開カードは幅390で94×86.1、1360で122.4×105px。編集時は操作域確保のため高さ最低88px。再監査合格、`2523baa` 統合後のブラウザ375件成功、撮影専用10件除外 |
 | 4 | Astra xhigh `a22e0ed`→`ea1b2df`→`1d500a0`。ブラウザ31件、Node 34件成功。再訪時の直リンク失敗5件すべてGASへ切替 | Gemini 4 Neon xhigh 再監査合格。`38ea002` 統合後もブラウザ31件、指定Node 28件成功 |
-| 5 | Astra xhigh `a22e0ed`→`8aa1b6b`→`fa8b3a2`→`b567df0`。ブラウザ327件、撮影用10件除外。再試験30件、Node 461件、vendor成功。全モードで下部案内を撤去 | Claude Code Opus 5.6 xhigh の指摘8点と待機競合2件を解消し再監査合格。`38470dc` 統合 |
-| 6 | Astra high `fa3ff5e`、4286で開始 | 起点照合済み |
-| 7 | Astra xhigh `fa3ff5e`、4287で開始 | 起点照合済み |
+| 5 | Astra xhigh `a22e0ed`→`8aa1b6b`→`fa8b3a2`→`b567df0`。ブラウザ327件、撮影用10件除外。再試験30件、Node 461件、vendor成功。全モードで下部案内を撤去。追加 `b6ada4d` 22件成功 | Claude Code Opus 5.6 xhigh の指摘8点、待機競合2件、追加4点を解消し再監査合格。`38470dc` と追加差分を統合 |
+| 6 | Astra high `fa3ff5e`→`b08c9df`。ブラウザ8件・関連37件、追加修正後8件再成功、Node 42件・関連16件成功 | Gemini 4 Neon high から修正4件、表示の所見2件。元担当が対応中 |
+| 7 | Astra xhigh `fa3ff5e`→`c3bddf8`。ブラウザ344件成功、撮影用10件除外、Node 63件成功 | Claude Code Opus 5.6 xhigh 監査中 |
 | 8 | 未着手 | 未確認 |
 
 実行時の指定により英語化・日本語翻訳は別計画で扱う。開始時の Node 試験は460件成功。Orca の Claude 一覧は初回取得できなかったが、工程3の提出後に `claude-opus-5-6` と `xhigh` の対応を確認した。
@@ -213,7 +213,10 @@
 - [x] **単一画像の保存検証**　ブラウザの模擬保存と `Code.js` の検証の差を解消する。担当は同じ工程5のAstra xhigh。`Code.js` 内部とデータ整合性試験を対象に、検証済みの同じ行で既存の移動先を保持する場合だけ許容し、新規指定や変更を拒否する。公開API・列・権限は維持する。
 - [x] **再監査**　8点の解消と追加差分を確認する。
 
-- [ ] **追加所見**　工程6・7と並行して工程5の元担当が、修飾キーとクリック、WASDでの吹き出し、低い画面での入力表示、空の保存キーの試験を補強し、同じ監査担当が確認する。
+- [x] **追加所見**　工程6・7と並行して工程5の元担当が、修飾キーとクリック、WASDでの吹き出し、低い画面での入力表示、空の保存キーの試験を補強し、同じ監査担当が確認する。
+
+- [ ] **ズームと入力欄の境界**　再確認で判明した従来の軽微な3件を工程5の同じ担当が補強する。ズームキーと名前表示、修飾キーと共有操作、表示域301〜320pxの説明欄を試験し、再監査する。
+- [x] **遅延写真の検証**　工程7の回帰試験で判明した固定時間への依存を除き、解説の切替後に前の写真が届く順序を確実に再現する。
 
 ### Task 6　マーカーの位置調整と取り消し
 
@@ -223,7 +226,11 @@
 - [x] **失敗を確認**　`npx playwright test responsive-layout -g "位置調整中"`。現行の移動処理ではドラッグ終了時に位置が変わらない。
 - [x] **実装**　「位置を調整」中に限りマーカーからのドラッグを捕捉し、背景は見回しに使う。従来のクリックによる位置指定も残す。360°は `viewer.mouseEventToCoords`、2Dは画像内の百分率。ドラッグ完了ごとに座標ペアだけを記録し、変更後のやり直し履歴、保存・取消後の全履歴を消す。編集フォーム内から即時保存の `commitHotspotMove` を呼ばない。
 - [x] **確認**　同ブラウザ試験と `node --test tests/marker-style-move.test.js` で成功。既存のメニューからの移動も含め、保存失敗時に元マーカーと添付を保持する。
-- [ ] **コミット**　`git commit -m "Adjust hotspot positions and undo unsaved moves"`
+- [x] **コミット**　`git commit -m "Adjust hotspot positions and undo unsaved moves"`
+
+- [ ] **履歴と中断の修正**　位置調整を開き直した後の取消、ウインドウのフォーカス喪失、背景のタッチ中断、別のマーカー付近へのドロップを両形式で検証する。
+- [ ] **仮マーカー**　元の位置で調整を終えたときの重複と、移動の種類を選んだ直後の表示を確認する。
+- [ ] **再監査**　6件の修正と回帰試験を再確認する。
 
 ### Task 7　視点を維持するプレビュー
 
@@ -233,8 +240,8 @@
 - [x] **失敗を確認**　`npx playwright test viewer-v2-features -g "プレビュー"`。現状は編集終了時に `startAutoRotate(-1.5)` を呼ぶ。
 - [x] **実装**　`toggleMode(options)` を入口にする。切替に伴う強制回転を外し、画像の再読込やビューア再生成を行わない。表示は `isEditMode`、権限は `canEdit` に従い、プレビューでも公開URLの権限やキャッシュ条件を書き換えない。保存中・移動処理中の切替は止め、全画面終了待ちと強制終了時の後始末を維持する。
 - [x] **閲覧と編集の切替**　同じスポットがプレビューでは閲覧用の解説、編集時には編集フォームを開くことを確認する。編集に戻ると解説と強調が消え、再生中の音声が止まる。
-- [ ] **確認**　`npx playwright test viewer-v2-features responsive-layout scene-controls-loading` と `node --test tests/edit-token.test.js tests/share-url.test.js tests/qr-code.test.js tests/gyro-state.test.js` が成功。公開・内部・権限なしで編集を開けず、全画面・ジャイロ・共有に回帰がない。
-- [ ] **コミット**　`git commit -m "Preview published interactions without resetting the viewpoint"`
+- [x] **確認**　`npx playwright test viewer-v2-features responsive-layout scene-controls-loading` と `node --test tests/edit-token.test.js tests/share-url.test.js tests/qr-code.test.js tests/gyro-state.test.js` が成功。公開・内部・権限なしで編集を開けず、全画面・ジャイロ・共有に回帰がない。
+- [x] **コミット**　`git commit -m "Preview published interactions without resetting the viewpoint"`
 
 ### Task 8　回帰・速度比較・引き渡し
 
