@@ -8,7 +8,7 @@
 
 **Tech Stack**　Google Apps Script、HTML/CSS、既存のJavaScript、Pannellum（本体2.5.6、モック2.5.7）、Node.js、Playwright。
 
-**Spec**　[画面と操作の仕様案](#画面と操作の仕様案)と、`18b9dc1` の[小型化済み閲覧モック](../../mockups/tour/preview.htm)。2026-12-31 時点の計画で、各タスクは未着手。
+**Spec**　[画面と操作の仕様案](#画面と操作の仕様案)と、`18b9dc1` の[小型化済み閲覧モック](../../mockups/tour/preview.htm)。2026-12-31 時点の計画で、進捗は実行記録と各工程のチェック欄に記す。
 
 ## 画面と操作の仕様案
 
@@ -93,14 +93,16 @@
 
 | 工程 | 実行記録 | 監査・合流の確認 |
 |---|---|---|
-| 1 | 未着手 | 未確認 |
-| 2 | 未着手 | 未確認 |
+| 1 | Orca で計測（Astra medium、`18b9dc1`）と試作（Astra high、`391110f`）を並行開始 | 開始 SHA 照合済み |
+| 2 | Orca でフォルダ移動（Astra high、`391110f`）を開始 | 開始 SHA 照合済み |
 | 3 | 未着手 | 未確認 |
 | 4 | 未着手 | 未確認 |
 | 5 | 未着手 | 未確認 |
 | 6 | 未着手 | 未確認 |
 | 7 | 未着手 | 未確認 |
 | 8 | 未着手 | 未確認 |
+
+実行時の指定により英語化・日本語翻訳は別計画で扱う。開始時の Node 試験は460件成功。Orca の Claude 一覧取得が `model_catalog_unavailable` のため、Opus 5.6 を確認できない場合は上記の代替条件を適用する。
 
 ## レビューの重点
 
@@ -125,29 +127,29 @@
 
 以下の工程は[並列実行と合流](#並列実行と合流)に従う。各工程内では失敗を再現してから修正と検証を行う。
 
-### 1　比較元を記録し、編集画面をモックで試す
+### Task 1　比較元を記録し、編集画面をモックで試す
 
 **対象**　`docs/mockups/tour/preview.htm`。既存の `panels(open)`、`go(i)`、`viewer` を利用。新規試験 `tests/browser/tour-mock.spec.js` は `output/playwright/Hemisphere.html` をファイルURLで開く。
 
 - [ ] **基準値を記録**　計測専用の作業ツリーで工程8の比較条件を使い、`18b9dc1` での通信数、カード挿入数、待ち時間を `docs/tour-editor-results.md` に残す。幅390pxで一覧を閉じて画像100件、幅1360pxで公開用カード100件の追加を `MutationObserver` で数える。添付のないジャンプ20件は `saveData=true`、`delivery=base64`、`hotspotPrefetch=0` で前景以外の画像要求を数える。計測担当は結果文書だけをコミットし、試作担当とは別に報告する。
-- [ ] **試験を追加**　`編集パネルを開閉しても画角が変わらない`。モックで「編集」→「＋」→写真を選択。幅1360で `expect(Math.round(panel.x + panel.width)).toBe(1348)`、幅390で下端が表示領域に収まる。開閉前後で `expect(after.pano).toEqual(before.pano)`。閲覧状態で従来の6地点移動も確認する。
-- [ ] **失敗を確認**　`node docs/mockups/tour/pack.cjs` 後に `npx playwright test tour-mock`。編集入口が未実装で失敗する。
+- [x] **試験を追加**　`編集パネルを開閉しても画角が変わらない`。モックで「編集」→「＋」→写真を選択。幅1360で `expect(Math.round(panel.x + panel.width)).toBe(1348)`、幅390で下端が表示領域に収まる。開閉前後で `expect(after.pano).toEqual(before.pano)`。閲覧状態で従来の6地点移動も確認する。
+- [x] **失敗を確認**　`node docs/mockups/tour/pack.cjs` 後に `npx playwright test tour-mock`。編集入口が未実装で失敗する。
 - [ ] **試作**　右端・下部で同じフォームを使い、解説、写真、音声、移動、クイズの配置と位置調整時の折り畳みを試す。「モック・保存はこの画面のみ」と明示。メモリ内のサンプルで編集とプレビューを往復し、GASは呼ばない。
 - [ ] **閲覧操作の試作**　同じ写真に短い説明だけのスポットと添付付きのスポットを置く。名前の吹き出し、選択の強調、開いたままの見回し、別のスポットへの切り替えをPCとタッチの両方で確認する。
 - [ ] **確認**　再生成と同じ試験で成功。1360×810、390×844、横向き844×390で、上部・保存欄・選択点の重なりを確認する。新規試験は `beforeAll` で `pack.cjs` を呼び、単独でも動くようにする。
 - [ ] **コミット**　`git commit -m "Prototype edge-mounted hotspot editing"`。
 
-### 2　移動とフォルダ履歴を安定させる
+### Task 2　移動とフォルダ履歴を安定させる
 
 **対象**　`app.html`、`tests/browser/folder-cache.spec.js`。既存の `folderStack`、`homeImageId`、`getRootSceneImageById(images, sceneId)` を使う。
 
-- [ ] **試験を追加**　`子フォルダを二度押しても履歴は一段` で `navigateToFolder` を遅延し、`expect([calls, depth]).toEqual([1, 1])`。失敗時は深さ0で再試行可。ルート画像を含まない子を2階層用意し、ホーム後に `expect([currentFileId, depth]).toEqual([rootHomeId, 0])`。戻る・更新と競合しても古い一覧が復活しない。
-- [ ] **失敗を確認**　`npx playwright test folder-cache`。現状の二重登録とホームの無反応を再現する。
+- [x] **試験を追加**　`子フォルダを二度押しても履歴は一段` で `navigateToFolder` を遅延し、`expect([calls, depth]).toEqual([1, 1])`。失敗時は深さ0で再試行可。ルート画像を含まない子を2階層用意し、ホーム後に `expect([currentFileId, depth]).toEqual([rootHomeId, 0])`。戻る・更新と競合しても古い一覧が復活しない。
+- [x] **失敗を確認**　`npx playwright test folder-cache`。現状の二重登録とホームの無反応を再現する。
 - [ ] **修正**　`openSubfolder(folderItem)` の履歴追加は取得成功時だけにする。取得中は一覧の再移動・更新・並べ替えを抑止し、失敗時も解除。ホーム操作で進行中の子取得を無効化し、`goHome()` は最上位の保存済み一覧からホームを探して復元する。フォーム保護を先に通す。
 - [ ] **確認**　同試験で新旧ケースが成功し、手動更新後の再同期とキャッシュ再利用の区別を維持する。
 - [ ] **コミット**　`git commit -m "Keep folder history and home navigation consistent"`
 
-### 3　閲覧・編集共通の全面ビューアと写真一覧
+### Task 3　閲覧・編集共通の全面ビューアと写真一覧
 
 **対象**　`index.html`、`styles.html`、`app.html`。主試験は `tests/browser/responsive-layout.spec.js`、`scene-sidebar-media.spec.js`、`scene-controls-loading.spec.js`。旧幅と常時表示を前提とする `tests/mobile-public-ui.test.js`、`tests/scene-sidebar-media.test.js`、`tests/responsive-layout.test.js` と、写真一覧を直接操作するブラウザ試験も同じ工程で移行する。
 
@@ -159,7 +161,7 @@
 - [ ] **確認**　上記に加え `node --test tests/mobile-public-ui.test.js tests/scene-sidebar-media.test.js tests/responsive-layout.test.js tests/scene-foundation-ui.test.js` が成功。順序保存失敗、公開画面の管理操作不可、共有・QR、画質、ジャイロ、全画面、テーマも回帰試験に残す。既存の一覧操作テストは先に一覧を開く形に直し、`npx playwright test folder-cache thumbnail-delivery metadata-prefetch` も通す。
 - [ ] **コミット**　`git commit -m "Overlay shared tour navigation and scene tools"`。
 
-### 4　表示する写真を優先し、不要な取得を減らす
+### Task 4　表示する写真を優先し、不要な取得を減らす
 
 **対象**　`app.html` の `buildSceneSidebar(images)`、`startSceneThumbnailQueue()`、`preloadJumpScenes(hotspots)`。試験は `tests/scene-sidebar-media.test.js`、`tests/browser/thumbnail-delivery.spec.js`、`tests/browser/metadata-prefetch.spec.js`、`tests/browser/hotspot-prefetch.spec.js`。
 
@@ -170,7 +172,7 @@
 - [ ] **確認**　同じブラウザ試験と `node --test tests/scene-sidebar-media.test.js tests/metadata-prefetch.test.js tests/hotspot-prefetch.test.js` が成功。切替前の応答が別のカードに出ず、サムネイル失敗時も名前で選べる。比較時の画像要求は初回の350ms待機を過ぎてから数え、一覧を開くと実際に取得が始まることも確認する。
 - [ ] **コミット**　`git commit -m "Limit tour image requests to visible cards and navigation intent"`
 
-### 5　端に固定した編集パネルと閲覧用の解説
+### Task 5　端に固定した編集パネルと閲覧用の解説
 
 **対象**　`index.html`、`styles.html`、`app.html`。既存の `openPopup(clientX, clientY, editArgs)`、`onSaveClick()`、`onMarkerClick(evt, args)`、`closePopup(options)` を引き継ぐ。試験は `tests/browser/responsive-layout.spec.js`、`tests/responsive-hotspot-form.test.js`、`tests/browser/audio-hotspot.spec.js`。
 
@@ -185,7 +187,7 @@
 - [ ] **確認**　`npx playwright test responsive-layout audio-hotspot hotspot-prefetch` と `node --test tests/responsive-hotspot-form.test.js tests/hotspot-edit-session.test.js tests/hotspot-data-integrity.test.js` で失敗0件。
 - [ ] **コミット**　`git commit -m "Dock hotspot forms and preserve media and draft state"`
 
-### 6　マーカーの位置調整と取り消し
+### Task 6　マーカーの位置調整と取り消し
 
 **対象**　`app.html`、`index.html`、`styles.html`、`tests/marker-style-move.test.js`、`tests/browser/responsive-layout.spec.js`。新規は `hotspotDraftState.coordinates`、既存のフォームは `pendingPitch` と `pendingYaw` を保存元にする。
 
@@ -195,7 +197,7 @@
 - [ ] **確認**　同ブラウザ試験と `node --test tests/marker-style-move.test.js` で成功。既存のメニューからの移動も含め、保存失敗時に元マーカーと添付を保持する。
 - [ ] **コミット**　`git commit -m "Adjust hotspot positions and undo unsaved moves"`
 
-### 7　視点を維持するプレビュー
+### Task 7　視点を維持するプレビュー
 
 **対象**　`app.html`、`index.html`、`styles.html`、`tests/browser/harness-server.js`、`tests/browser/viewer-v2-features.spec.js`、`tests/browser/responsive-layout.spec.js`。
 
@@ -206,7 +208,7 @@
 - [ ] **確認**　`npx playwright test viewer-v2-features responsive-layout scene-controls-loading` と `node --test tests/edit-token.test.js tests/share-url.test.js tests/qr-code.test.js tests/gyro-state.test.js` が成功。公開・内部・権限なしで編集を開けず、全画面・ジャイロ・共有に回帰がない。
 - [ ] **コミット**　`git commit -m "Preview published interactions without resetting the viewpoint"`
 
-### 8　回帰・速度比較・引き渡し
+### Task 8　回帰・速度比較・引き渡し
 
 **対象**　`docs/tour-editor-results.md`、`README.md`、`README.en.md`。工程1の計測担当が `18b9dc1` で記録した基準値を使い、既存の作業ツリーは巻き戻さない。
 
