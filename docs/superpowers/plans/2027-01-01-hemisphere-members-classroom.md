@@ -99,10 +99,10 @@
 
 ### B　名簿・班・停止を管理する
 
-- [ ] `tests/member-roster.test.js` で自己昇格不可、個人停止と班停止の重なり、再開、重複登録、転班、同時更新を試験する。`node --test tests/member-roster.test.js` を使う。
-- [ ] 新規 `src/server/members.js` に非公開の `members` シート（`memberId, email, groupId, scope, disabled`）と `groups` シート（`groupId, name, disabled`）の読書きを集約する。行番号と表示名を識別子に使わない。閲覧者や生徒に元シートの閲覧権限を渡さない。共有状況を設置時に確認する。
+- [x] `tests/member-roster.test.js` で自己昇格不可、個人停止と班停止の重なり、再開、重複登録、転班、同時更新を試験する。`node --test tests/member-roster.test.js` を使う。
+- [x] 新規 `src/server/members.js` に非公開の `members` シート（`memberId, email, groupId, scope, disabled`）と `groups` シート（`groupId, name, disabled`）の読書きを集約する。行番号と表示名を識別子に使わない。閲覧者や生徒に元シートの閲覧権限を渡さない。共有状況を設置時に確認する。
 - [ ] `listMembers`、`previewMemberImport`、`commitMemberImport`、`updateMember`、`updateGroup` は管理者本人だけに許可。メール貼付とClassroomの両方で新規・既存・重複・無効を区別する。登録対象は編集者だけ。既存行は取込で上書きせず、班・範囲変更と停止は別操作とする。
-- [ ] `acquireLock_()` の取得後に再度権限と変更対象を照合する。取込は確認済みの新規行をまとめて書き、途中で応答が途切れたら再読込で結果を照合する。班を再開しても個人停止は残す。名簿や班が読めない間は編集を許可しない。シートに保存する値は種類と長さを検証し、数式として扱われないようにする。
+- [x] `acquireLock_()` の取得後に再度権限と変更対象を照合する。取込は確認済みの新規行をまとめて書き、途中で応答が途切れたら再読込で結果を照合する。班を再開しても個人停止は残す。名簿や班が読めない間は編集を許可しない。シートに保存する値は種類と長さを検証し、数式として扱われないようにする。
 
 ### C　Classroomから担当クラスを読む
 
@@ -185,3 +185,4 @@
 - P3　構成整理版 `93a97ea` をクリーンな状態で確認。主担当の `npm ci` → `npm run validate` は Node 470件、ブラウザ通常603件成功。撮影用も別途10件成功、配布7本一致、差分検査成功。
 - C　Orca `hem-class-c`、GPT-6.3 Astra high、`e686b87` → `577b15a`。単独25件と Node 495件が成功。主担当も単独25件を再確認。実際の本人・実行者判定との結合は I、名簿登録と画面の確認は B・F 統合後。標準マニフェストには Classroom の指定なし。GAS の承認画面は未確認。
 - A　Orca `hem-class-a`、GPT-6.3 Astra xhigh、`e686b87` → `8ca0a9d`。本人・親・設置者の照合14件、生成後484件成功。主担当も単独14件とCを含む509件を確認。許可済みの隔離先と複数テストアカウントが確認できず実環境は保留。
+- B　Orca `hem-class-b`、GPT-6.3 Astra xhigh、`e686b87` → `fee6b6c`。名簿・班・停止と再開・取込19件、Node 489件成功。主担当も単独19件を確認。実際の管理者判定とCの接続は I で確認。
