@@ -3809,6 +3809,9 @@ test('日本語変換中のEscapeは入力と添付を保ち、変換終了後�
   await expect(page.locator('#input-desc')).toHaveValue('入力済みの説明');
   expect(await page.evaluate(() => !!hotspotPhotoUploadState.blob)).toBe(true);
   await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 });
+  await label.dispatchEvent('keydown', { key: 'Escape', keyCode: 229, isComposing: false, bubbles: true });
+  await expect(page.locator('#hotspot-popup')).toBeVisible();
+  expect(await page.evaluate(() => !!hotspotPhotoUploadState.blob)).toBe(true);
   await page.keyboard.press('Escape');
   await expect(page.locator('#hotspot-popup')).toBeHidden();
 });

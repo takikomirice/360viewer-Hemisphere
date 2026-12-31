@@ -3546,7 +3546,7 @@ function onDocumentClickForContextMenus(evt) {
 }
 
 function onGlobalKeyDown(evt) {
-  if (evt.isComposing) return;
+  if (evt.isComposing || evt.keyCode === 229) return;
   if (activeJumpTooltip && (evt.key.startsWith('Arrow') || /^[wasd=+_-]$/i.test(evt.key) ||
       evt.keyCode === 187 || evt.key === 'Control' || evt.key === 'Shift')) hideJumpTooltip();
   if (evt.key !== 'Escape') return;
