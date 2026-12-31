@@ -230,6 +230,33 @@ test('web reader uses the bound sheet without identity, permissions or roster ca
   assert.deepEqual(state.writes, []);
 });
 
+for (const method of ['openById', 'getId', 'getDeveloperMetadata', 'getKey', 'getValue', 'getProperty']) {
+  test('one failed ' + method + ' after authorization stops the current parent lookup', () => {
+    const state = initialized();
+    const { gas, ss } = state;
+    state.active = null;
+    state.menu = false;
+    state.session.activeEmail = student;
+    const draft = { __actor: gas.getEditAccess_().actorKey };
+    assert.equal(gas.requireAction_('saveHotspot', draft).role, 'editor');
+
+    const metadata = ss.getDeveloperMetadata();
+    ss.getDeveloperMetadata = () => metadata;
+    const service = [gas.SpreadsheetApp, ss, metadata[0], gas.PropertiesService.getScriptProperties()]
+      .find(item => typeof item[method] === 'function');
+    const read = service[method];
+    service[method] = () => {
+      service[method] = read;
+      throw new Error('temporary service outage');
+    };
+    const message = method === 'getProperty' ? 'IDENTITY_UNAVAILABLE' : 'ACCESS_CHECK_FAILED';
+    assert.throws(() => gas.getAppSpreadsheet_(), { message });
+    assert.equal(gas.getAppSpreadsheet_(), ss);
+    assert.deepEqual(state.writes, []);
+    assert.deepEqual(state.roster.writes, []);
+  });
+}
+
 test('web context without an active-container API checks script and parent before reading a roster', () => {
   const state = initialized();
   state.active = new Error('not available');
@@ -306,7 +333,7 @@ test('another script, sheet, missing or conflicting records and copies cannot re
   ]) {
     const state = initialized();
     change(state);
-    assert.throws(() => state.gas.getTourSpreadsheet_(), String(change));
+    assert.throws(() => state.gas.getTourSpreadsheet_(), { message: 'IDENTITY_UNAVAILABLE' }, String(change));
     assert.throws(() => state.gas.bindInstaller_());
     assert.throws(() => state.gas.prepareInstaller_('legacy'));
     denied(state, 'IDENTITY_UNAVAILABLE');

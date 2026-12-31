@@ -245,6 +245,7 @@ function getTourSpreadsheet_() {
   try {
     return readTourBinding_(false).ss;
   } catch (e) {
+    if (e && e.message === 'ACCESS_CHECK_FAILED') throw e;
     throw new Error('IDENTITY_UNAVAILABLE');
   }
 }

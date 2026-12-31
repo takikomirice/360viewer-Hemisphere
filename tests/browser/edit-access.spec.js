@@ -288,6 +288,14 @@ for (const code of ['ACCESS_CHECK_FAILED', 'IDENTITY_UNAVAILABLE']) {
       expect(await input.evaluate(el => Array.from(el.files, f => f.name))).toEqual(files.slice(1));
       await submit.click();
       await expect.poll(sent).toEqual(['one.png', 'two.png', 'two.png', 'three.png']);
+      await page.waitForFunction(() => pendingSceneWrites === 0);
+      await page.evaluate(() => {
+        __HARNESS_BEHAVIOR__.getImageFileProperties = { outcome: 'failure', message: 'ACCOUNT_CHANGED' };
+        return runEditRequest('getImageFileProperties', { fileId: currentFileId }).catch(() => {});
+      });
+      const warning = page.locator('#edit-access-warning');
+      await expect(warning).toBeVisible();
+      expect(await warning.textContent()).not.toMatch(/写真|アップロード|枚保存済み/);
     } else {
       await expect(notice).toContainText('閲覧専用');
       await expect(input).toHaveValue('');

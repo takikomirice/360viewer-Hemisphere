@@ -88,6 +88,23 @@ for (const operation of ['list', 'openById', 'getDeveloperMetadata']) {
   });
 }
 
+for (const operation of ['openById', 'getDeveloperMetadata']) {
+  test(`a one-off ${operation} failure after authorization blocks the roster without revoking the account`, () => {
+    const { gas, parent, roster } = createMemberApp(seed);
+    const owner = { __actor: gas.getEditAccess_().actorKey };
+    const service = operation === 'openById' ? gas.SpreadsheetApp : parent;
+    const original = service[operation];
+    let calls = 0;
+    service[operation] = (...args) => {
+      if (++calls === 2) throw Error('transient error after authorization');
+      return original(...args);
+    };
+    assert.throws(() => gas.listMembers(owner), { message: 'ACCESS_CHECK_FAILED' });
+    assert.equal(gas.listMembers(owner).members.length, 1);
+    assert.deepEqual(roster.writes, []);
+  });
+}
+
 test('a roster read outage at save time is distinguishable from a malformed or missing roster', () => {
   const { gas, session, state, roster } = createMemberApp(seed);
   session.activeEmail = student;

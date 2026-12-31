@@ -169,13 +169,19 @@ async function draft(page) {
   await page.locator('#input-desc').fill('未送信の説明');
 }
 
-for (const operation of ['list', 'openById', 'getDeveloperMetadata']) {
-  test('draft stays until the editor retries after failure of ' + operation, async ({ page }) => {
+// The first two reads authorize the editor before and inside the lock. A later read opens the data sheet.
+for (const [operation, failAt] of [['list', 1], ['openById', 1], ['getDeveloperMetadata', 1],
+  ['openById', 3], ['getDeveloperMetadata', 3]]) {
+  test(`draft stays until the editor retries after failure of ${operation} #${failAt}`, async ({ page }) => {
     const { gas, info, owners, advance, parent } = await tour(page);
     await draft(page);
     const service = { list: gas.Drive.Permissions, openById: gas.SpreadsheetApp, getDeveloperMetadata: parent }[operation];
     const original = service[operation];
-    service[operation] = () => { throw Error('temporary service failure'); };
+    let reads = 0;
+    service[operation] = (...args) => {
+      if (++reads === failAt) throw Error('temporary service failure');
+      return original(...args);
+    };
     await page.locator('#btn-save').click();
     await page.waitForFunction(() => !hotspotSaveUiRequestId && __HARNESS_CALLS__.some(c => c.method === 'saveHotspot'));
     await expect(page.locator('#input-desc')).toHaveValue('未送信の説明');
