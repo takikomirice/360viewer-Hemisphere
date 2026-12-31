@@ -205,3 +205,35 @@ test('編集した移動先とラベルをプレビューに反映し、解説�
   await button(page, '最初の場所に戻る').click();
   await expect(button(page, '中庭へ')).toBeVisible();
 });
+
+test.describe('小型マーカー', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('解説・クイズ・移動の円は32pxで、44pxの透明な端もタップできる', async ({ page }) => {
+    async function tapEdge(name) {
+      const marker = button(page, name);
+      const circle = await marker.locator('b').boundingBox();
+      expect([circle.width, circle.height]).toEqual([32, 32]);
+      const hit = await marker.boundingBox();
+      expect(hit.width).toBeGreaterThanOrEqual(44);
+      expect(hit.height).toBeGreaterThanOrEqual(44);
+      // Outside the painted circle, inside the transparent target.
+      await page.touchscreen.tap(circle.x + 16, circle.y - 5);
+    }
+
+    await tapEdge('ステンドグラス');
+    await expect(page.getByRole('complementary')).toBeVisible();
+    await button(page, '編集').tap();
+    await button(page, '礼拝席').tap();
+    await page.getByLabel('種類').selectOption({ label: 'クイズ' });
+    await page.getByLabel('問題').fill('この部屋は？');
+    await page.getByLabel('答え').fill('チャペル');
+    await button(page, '保存').tap();
+    await button(page, 'プレビュー').tap();
+    await tapEdge('この部屋は？');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await button(page, '閉じる').tap();
+    await tapEdge('回廊へ');
+    await expect(page.locator('#place')).toHaveText('回廊');
+  });
+});

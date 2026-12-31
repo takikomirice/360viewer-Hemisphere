@@ -78,11 +78,15 @@ button:active {transform:scale(.95)}
 .card {flex:0 0 clamp(94px,9vw,124px); padding:4px; border-radius:13px; font-weight:650; font-size:12px; scroll-snap-align:center}
 .card .photo {display:block; width:100%; aspect-ratio:1.5; background-image:url(thumbs.webp); background-size:100% 600%; border-radius:9px; margin-bottom:4px}
 .card[aria-current=true] {box-shadow:inset 0 0 0 2px var(--accent); background:var(--light); color:var(--accent)}
-#pano .waypoint {display:grid; justify-items:center; gap:6px; color:white; font:600 12px/1.4 'Yu Gothic UI',sans-serif; white-space:nowrap}
-.waypoint b,.pin {display:grid; place-items:center; width:36px; height:36px; border-radius:50%; border:1px solid white; background:#132d4370; box-shadow:0 0 0 4px #ffffff38,0 2px 9px #0004,inset 0 0 8px #ffffff60; backdrop-filter:blur(4px); transition:.18s}
-.waypoint:hover b,.waypoint:focus-visible b {background:#126ed6cc; transform:translateY(-3px)}
-.waypoint svg {width:21px; height:21px; stroke-width:2.6}
-.waypoint span {background:#101d2ea6; text-shadow:0 1px 2px #0005; border:1px solid #ffffff60; padding:2px 9px; border-radius:20px; backdrop-filter:blur(8px)}
+.guide button {position:relative; display:grid; place-items:center; width:44px; height:44px; color:white}
+.guide b {box-sizing:border-box; display:grid; place-items:center; width:32px; height:32px; border-radius:50%; border:1px solid white; background:#132d4370; box-shadow:0 0 0 3px #ffffff38,0 2px 9px #0004,inset 0 0 8px #ffffff60; backdrop-filter:blur(4px); transition:background .18s}
+.guide button:focus-visible {outline:none}
+.guide button:focus-visible b,.guide button[aria-pressed=true] b {outline:2px solid white; outline-offset:2px; box-shadow:0 0 0 6px #0555ae}
+.pin b {background:#075ebc; font:bold 19px Georgia,serif}
+.pin:hover b,.pin:focus-visible b {background:#05377b}
+.waypoint:hover b,.waypoint:focus-visible b {background:#126ed6cc}
+.waypoint svg {width:18px; height:18px; stroke-width:2.6}
+.waypoint span {position:absolute; top:44px; font:600 12px/1.4 'Yu Gothic UI',sans-serif; white-space:nowrap; background:#101d2ea6; text-shadow:0 1px 2px #0005; border:1px solid #ffffff60; padding:2px 9px; border-radius:20px; backdrop-filter:blur(8px)}
 #restore {bottom:var(--foot); right:var(--gap); color:white; background:#0c172154}
 .clean .chrome,.clean .pnlm-hotspot-base,body:has(#strip:not([hidden])) .guide {display:none}
 #status {position:fixed; top:42%; left:50%; transform:translate(-50%,-50%); border-radius:20px; padding:8px 16px; z-index:2; font-size:13px; font-weight:600}
@@ -96,10 +100,6 @@ button:active {transform:scale(.95)}
 #author {top:calc(var(--top) + 84px); left:var(--gap)}
 #add {display:flex; align-items:center; gap:6px; font-weight:700; min-height:44px}
 #add[aria-pressed=true] {background:#ffe6c4; color:#853700}
-.pin {color:white; background:#075ebc; font:bold 21px Georgia,serif}
-.pin::after {content:""; position:absolute; inset:-4px}
-.pin:hover,.pin:focus-visible {background:#05377b}
-.guide button[aria-pressed=true] {outline:3px solid white; outline-offset:3px; box-shadow:0 0 0 9px #066adb; border-radius:20px}
 #tip {z-index:4; max-width:calc(100vw - 16px); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; background-color:var(--paper)}
 #media label {display:inline-flex; align-items:center; gap:4px; margin-right:12px; min-height:34px}
 #media small {display:block}
@@ -180,8 +180,7 @@ dialog::backdrop {background:#07152299; backdrop-filter:blur(4px)}
 }
 @media(max-height:500px) {
   :root {--top:max(10px,env(safe-area-inset-top)); --foot:max(10px,env(safe-area-inset-bottom))}
-  .waypoint {position:relative}
-  .waypoint span {position:absolute; right:calc(100% + 8px); top:6px}
+  .waypoint span {right:calc(100% + 2px); top:10px}
   .content {padding:10px 14px}
   header,footer {padding:6px 12px}
   #photo img {aspect-ratio:3}
@@ -290,7 +289,9 @@ function marker(node) {
     button.querySelector('span').textContent = item.title;
   } else {
     button.className = 'pin';
-    button.textContent = item.kind === 'quiz' ? '?' : item.icon || 'i';
+    const circle = document.createElement('b');
+    circle.textContent = item.kind === 'quiz' ? '?' : item.icon || 'i';
+    button.append(circle);
     button.onfocus = () => {
       if (draft || selected === button) return;
       const tip = $('tip');
