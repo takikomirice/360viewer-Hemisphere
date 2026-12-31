@@ -95,14 +95,14 @@
 |---|---|---|
 | 1 | Astra medium 計測 `18b9dc1`→`ed04692`（照合8件）、Astra high 試作 `391110f`→`6d1cadc`→`9783434`→`3e126f0`→`5d3ebf6`（15件成功） | 計測と試作を別々の Gemini 4 Neon high が監査。軽微な3点修正とガラス調の追加も再監査合格、統合済み |
 | 2 | Astra high `391110f`→`ed0d2f6`→`80c5fb8`。指摘を再現した9件を含むブラウザ21件、Node 103件成功 | Gemini 4 Neon high の3点を修正し再監査合格。`1479d84` 統合後も21件成功 |
-| 3 | Astra xhigh `0d01fc8` から着手、ポート4173 | 起点照合済み |
+| 3 | Astra xhigh `0d01fc8`→`ab59446`→`05cb66c`→`6bf887e`。対象357件成功、撮影用10件除外。修正後107件、Node 460件、vendor 成功 | Gemini 4 Neon xhigh の5点を修正。公開カードは幅390で94×86.1、1360で122.4×105px。編集時は操作域確保のため高さ最低88px。再監査合格、`2523baa` 統合 |
 | 4 | 未着手 | 未確認 |
 | 5 | 未着手 | 未確認 |
 | 6 | 未着手 | 未確認 |
 | 7 | 未着手 | 未確認 |
 | 8 | 未着手 | 未確認 |
 
-実行時の指定により英語化・日本語翻訳は別計画で扱う。開始時の Node 試験は460件成功。Orca の Claude 一覧取得が `model_catalog_unavailable` のため、Opus 5.6 を確認できない場合は上記の代替条件を適用する。
+実行時の指定により英語化・日本語翻訳は別計画で扱う。開始時の Node 試験は460件成功。Orca の Claude 一覧は初回取得できなかったが、工程3の提出後に `claude-opus-5-6` と `xhigh` の対応を確認した。
 
 ## レビューの重点
 
@@ -168,8 +168,13 @@
 - [x] **マーカーの小型化**　360°と2Dで表示サイズとタップ領域を分け、拡大せずに小さく見せる。解説・クイズ・移動の選択とフォーカスを確認する。
 - [x] **移動を接続**　`stepScene(delta: -1 | 1): void` は表示順にフォルダを除外して循環。表示画像が一覧外なら前後を無効にし、一覧とホームは残す。写真選択と同じ `loadScene` へ渡し、ジャンプ時だけ既存の振り返りを使う。新操作も `guardHotspotFormOperation`、読込・保存中の制御、背景クリック除外に追加する。
 - [x] **写真管理**　編集時の「⋯」から追加・設定・ホーム・プロパティ・確認付き削除を維持。横方向の並べ替えと狭い画面用の前後移動を既存の `saveSceneOrder` に接続し、失敗時は元の順に戻す。現在のフォルダのDriveと添付用Driveを区別する。`reorderScenes` 失敗時は `expect(afterIds).toEqual(beforeIds)` で表示順と内部順の両方を検査する。
-- [ ] **確認**　上記に加え `node --test tests/mobile-public-ui.test.js tests/scene-sidebar-media.test.js tests/responsive-layout.test.js tests/scene-foundation-ui.test.js` が成功。順序保存失敗、公開画面の管理操作不可、共有・QR、画質、ジャイロ、全画面、テーマも回帰試験に残す。既存の一覧操作テストは先に一覧を開く形に直し、`npx playwright test folder-cache thumbnail-delivery metadata-prefetch` も通す。
-- [ ] **コミット**　`git commit -m "Overlay shared tour navigation and scene tools"`。
+- [x] **確認**　上記に加え `node --test tests/mobile-public-ui.test.js tests/scene-sidebar-media.test.js tests/responsive-layout.test.js tests/scene-foundation-ui.test.js` が成功。順序保存失敗、公開画面の管理操作不可、共有・QR、画質、ジャイロ、全画面、テーマも回帰試験に残す。既存の一覧操作テストは先に一覧を開く形に直し、`npx playwright test folder-cache thumbnail-delivery metadata-prefetch` も通す。
+- [x] **コミット**　`git commit -m "Overlay shared tour navigation and scene tools"`。
+
+- [x] **監査指摘の修正・再試験**　2Dの操作部クリックによる誤保存、空の操作枠、初期バッジ、ホバー、開閉時の同期を修正する。
+- [x] **再監査**　5点の解消を確認する。
+
+- [x] **サムネイルの実寸**　追加指摘を受け、幅390px・1360pxでモックと比較。カード幅を `clamp(94px,9vw,124px)` とし、写真比率・名前・間隔に合わせる。公開時は更新だけの上段を省き、更新操作は維持する。
 
 ### Task 4　表示する写真を優先し、不要な取得を減らす
 
