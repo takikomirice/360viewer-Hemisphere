@@ -114,8 +114,9 @@ test('email normalization accepts a single address and rejects invalid cells and
   const { gas } = environment();
   assert.equal(gas.normalizeMemberEmail_(' Student+1@School.Example.Test '), 'student+1@school.example.test');
   assert.equal(gas.normalizeMemberEmail_(" O'Neil+1@Example.Test "), "o'neil+1@example.test");
+  assert.equal(gas.normalizeMemberEmail_(" Trail'@Example.Test "), "trail'@example.test");
   for (const value of [null, {}, [owner], '', 'x@', '@x.test', 'a@b@c.test', 'a b@c.test',
-    "'name@example.test", "a@o'neil.test", "=o'neil@example.test",
+    "'name@example.test", "a@o'neil.test", "=o'neil@example.test", 'trail.@example.test',
     'a..b@c.test', 'x@.test', '=x@c.test', '+x@c.test', '-x@c.test', 'a@b.test,c@d.test']) {
     assert.equal(gas.normalizeMemberEmail_(value), '');
   }
@@ -250,10 +251,53 @@ test('missing owner even in two matching records cannot be replaced by the visit
   denied(state, 'IDENTITY_UNAVAILABLE');
 });
 
+test('an invalid script binding or executor stops before any parent lookup or account comparison', () => {
+  for (const change of [
+    s => { s.session.effectiveEmail = student; },
+    s => { s.scriptId = 'copy'; },
+    s => { s.properties[key] = '{'; },
+    s => { s.properties[key] = JSON.stringify({ ...JSON.parse(s.properties[key]), spreadsheetId: ' ' }); }
+  ]) {
+    const state = initialized();
+    const draft = { __actor: state.gas.getEditAccess_().actorKey };
+    state.active = null;
+    state.session.activeEmail = student;
+    change(state);
+    assert.throws(() => state.gas.requireAction_('saveHotspot', draft), { message: 'IDENTITY_UNAVAILABLE' });
+    assert.deepEqual(state.opens, []);
+    assert.equal(state.reads, 1);
+  }
+});
+
+test('sheet access exceptions preserve only the same owner draft, inconsistent records never do', () => {
+  const fail = () => { throw new Error('private service details'); };
+  for (const change of [
+    s => { s.ss.getId = fail; },
+    s => { s.ss.getDeveloperMetadata = () => [{ getKey: fail, getValue: fail }]; },
+    s => { s.ss.getDeveloperMetadata = () => [{ getKey: () => key, getValue: fail }]; }
+  ]) {
+    const state = initialized();
+    const draft = { __actor: state.gas.getEditAccess_().actorKey };
+    const check = () => state.gas.requireAction_('updateHotspot', draft);
+    state.metadata[0][1] = '{}';
+    assert.throws(check, { message: 'IDENTITY_UNAVAILABLE' });
+    change(state);
+    assert.throws(check, { message: 'ACCESS_CHECK_FAILED' });
+    assert.deepEqual({ ...state.gas.getEditAccess_() }, { canEdit: false, canManage: false, actorKey: '' });
+    state.session.activeEmail = student;
+    assert.throws(check, { message: 'ACCOUNT_CHANGED' });
+    assert.equal(state.reads, 1);
+    assert.deepEqual(state.writes, []);
+    assert.deepEqual(state.roster.writes, []);
+  }
+});
+
 test('another script, sheet, missing or conflicting records and copies cannot read, edit or re-bind', () => {
   for (const change of [
     s => { s.scriptId = 'other'; }, s => { s.id = 'other'; },
     s => { s.active = null; s.id = 'other'; },
+    s => { s.ss.getDeveloperMetadata = () => [null]; },
+    s => { s.ss.getDeveloperMetadata = () => [{ getKey: () => key }]; },
     s => { s.metadata.length = 0; }, s => { s.metadata.push(s.metadata[0]); },
     s => { s.metadata[0][1] = '{}'; }, s => { s.properties[key] = ''; },
     s => { s.properties[key] = 'bad'; }, s => { delete s.properties[key]; },
