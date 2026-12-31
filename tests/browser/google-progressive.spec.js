@@ -2,21 +2,35 @@ const {test,expect}=require('@playwright/test');
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'../..');
 const sharp=require('sharp');
+const {createHash}=require('node:crypto');
+const buildUrl='https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/';
+const assets={};
 let full,tile,preview;
 test.beforeAll(async()=>{
-  const build=path.join(root,'output/quality-audit/google-progressive/pannellum-2.5.6.js');
-  if(!fs.existsSync(build))throw Error('Run scripts/progressive-images/prepare-browser-test.ps1 before this real-renderer test.');
-  expect(require('node:crypto').createHash('sha256').update(fs.readFileSync(build)).digest('hex')).toBe('a28b2f7b339fd0a602c6769df1dca6ad43af73bc8c6a5be67209715289c12a9a');
+  // Reuse prepare-browser-test.ps1 output. Clean and parallel runs never write a shared cache.
+  for(const [extension,hash] of Object.entries({
+    js:'a28b2f7b339fd0a602c6769df1dca6ad43af73bc8c6a5be67209715289c12a9a',
+    css:'a7f1d7b86f1068f228d92f1b0aef95bd41d1e2e12785516573adbf552ee2793d'
+  })){
+    const file=path.join(root,'output/quality-audit/google-progressive/pannellum-2.5.6.'+extension);
+    if(fs.existsSync(file)) assets[extension]=fs.readFileSync(file);
+    else {
+      const response=await fetch(buildUrl+'pannellum.'+extension);
+      if(!response.ok)throw Error('Pannellum download failed: '+response.status);
+      assets[extension]=Buffer.from(await response.arrayBuffer());
+    }
+    expect(createHash('sha256').update(assets[extension]).digest('hex'),file).toBe(hash);
+  }
   const uri=async(width,height,color)=>'data:image/jpeg;base64,'+(await sharp({create:{width,height,channels:3,background:color}}).jpeg().toBuffer()).toString('base64');
   full=await uri(1024,512,'#df9033');preview=await uri(512,256,'#203b54');tile=await uri(128,128,'#df9033');
 });
 async function openLab(page,failTiles=false) {
   const html=fs.readFileSync(path.join(root,'delivery-lab.html'),'utf8').replace("<?!= include('progressive-client'); ?>",fs.readFileSync(path.join(root,'progressive-client.html'),'utf8'));
-  await page.route('https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/*',route=>{
+  await page.route(buildUrl+'*',route=>{
     const extension=route.request().url().endsWith('.js')?'js':'css';
-    return route.fulfill({path:path.join(root,'output/quality-audit/google-progressive/pannellum-2.5.6.'+extension),contentType:extension==='js'?'application/javascript':'text/css'});
+    return route.fulfill({body:assets[extension],contentType:extension==='js'?'application/javascript':'text/css'});
   });
-  await page.route('http://127.0.0.1:4173/google-lab',route=>route.fulfill({body:html,contentType:'text/html'}));
+  await page.route('/google-lab',route=>route.fulfill({body:html,contentType:'text/html'}));
   await page.addInitScript(({full,tile,preview,failTiles})=>{
     window.__tileRequests=0;
     window.google={script:{run:new Proxy({}, {get(_,method){

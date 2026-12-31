@@ -200,13 +200,13 @@ function browserHarnessBootstrap(options) {
     if (method === 'getConfig') {
       if (storageMode === 'single') {
         return {
-          execUrl: 'http://127.0.0.1:4173/',
+          execUrl: window.location.origin + '/',
           fileId: 'fixture-single-scene',
           imageUrl: fixtureImage
         };
       }
       return {
-        execUrl: 'http://127.0.0.1:4173/',
+        execUrl: window.location.origin + '/',
         rootFolderId: fixtureRootId,
         images: fixtureScenes()
       };

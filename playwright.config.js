@@ -28,6 +28,7 @@ function findCachedChromium() {
 
 const cachedChromium = findCachedChromium();
 const harnessPort = Number(process.env.UI_HARNESS_PORT || 4173);
+const outputRoot = path.join(__dirname, 'output', 'playwright', harnessPort === 4173 ? '' : String(harnessPort));
 const browserSelection = cachedChromium === ''
   ? {}
   : cachedChromium
@@ -42,11 +43,11 @@ module.exports = defineConfig({
   expect: {
     timeout: 5_000
   },
-  outputDir: path.join(__dirname, 'output', 'playwright', 'test-results'),
+  outputDir: path.join(outputRoot, 'test-results'),
   reporter: [
     ['line'],
     ['html', {
-      outputFolder: path.join(__dirname, 'output', 'playwright', 'report'),
+      outputFolder: path.join(outputRoot, 'report'),
       open: 'never'
     }]
   ],
