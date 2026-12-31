@@ -145,23 +145,27 @@ function normalizeMemberEmail_(value) {
   if (email.length > 254) return '';
   const parts = email.split('@');
   if (parts.length !== 2 || parts[0].length > 64 ||
-      !/^[a-z0-9_][a-z0-9_.+'-]*$/.test(parts[0]) || /[.']$/.test(parts[0]) || parts[0].includes('..')) return '';
+      !/^[a-z0-9_][a-z0-9_.+'-]*$/.test(parts[0]) || parts[0].endsWith('.') || parts[0].includes('..')) return '';
   const labels = parts[1].split('.');
   return labels.length > 1 && labels.every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
     ? email : '';
 }
 
-/** 所有者以外の共有（ウェブ公開を含む）、共有ドライブ、不完全な応答は許可しない。 */
-function assertPrivateParent_(ss, owner) {
-  let result;
+/** サービス呼出の例外だけを区別する。取得結果の欠落や不一致は呼出側で拒否する。 */
+function readAccessValue_(read) {
   try {
-    result = Drive.Permissions.list(ss.getId(), {
-      fields: 'nextPageToken,permissions(type,role,emailAddress,deleted)',
-      includePermissionsForView: 'published'
-    });
+    return read();
   } catch (e) {
     throw new Error('ACCESS_CHECK_FAILED');
   }
+}
+
+/** 所有者以外の共有（ウェブ公開を含む）、共有ドライブ、不完全な応答は許可しない。 */
+function assertPrivateParent_(ss, owner) {
+  const result = readAccessValue_(() => Drive.Permissions.list(ss.getId(), {
+    fields: 'nextPageToken,permissions(type,role,emailAddress,deleted)',
+    includePermissionsForView: 'published'
+  }));
   const permission = result && result.permissions && result.permissions[0];
   if (!owner || !permission || result.nextPageToken || result.permissions.length !== 1 ||
       permission.type !== 'user' || permission.role !== 'owner' || permission.deleted ||
@@ -176,40 +180,55 @@ function installerRecord_(binding) {
   return JSON.stringify({ spreadsheetId, scriptId, owner, source });
 }
 
-/** 公開閲覧でも使う読取専用の照合。メニューからの設置時だけ未登録・書込途中を扱う。 */
-function readTourBinding_(setup) {
+/** シート照会前にスクリプト側の記録を検証する。この段階では編集を許可しない。 */
+function readScriptBinding_(setup) {
   const props = PropertiesService.getScriptProperties();
   const raw = props.getProperty(INSTALLER_BINDING_KEY);
   const scriptId = ScriptApp.getScriptId();
   if (!scriptId || !scriptId.trim()) throw new Error('IDENTITY_UNAVAILABLE');
   const binding = raw === null ? null : JSON.parse(raw);
   if (!binding && (!setup || raw !== null)) throw new Error('IDENTITY_UNAVAILABLE');
-  if (binding && (binding.scriptId !== scriptId || !binding.spreadsheetId ||
+  if (binding && (binding.scriptId !== scriptId || typeof binding.spreadsheetId !== 'string' ||
+      !/^[a-zA-Z0-9_-]+$/.test(binding.spreadsheetId) || (!setup && binding.mode === 'binding') ||
       !binding.owner || normalizeMemberEmail_(binding.owner) !== binding.owner ||
       !['new', 'legacy'].includes(binding.source) || !['binding', 'migrating', 'members'].includes(binding.mode) ||
       typeof binding.actorSecret !== 'string' || !binding.actorSecret.trim())) {
     throw new Error('IDENTITY_UNAVAILABLE');
   }
 
+  return { props, scriptId, binding };
+}
+
+/** 公開閲覧でも使う読取専用の照合。メニューからの設置時だけ未登録・書込途中を扱う。 */
+function readTourBinding_(setup, script = readScriptBinding_(setup)) {
+  const { props, scriptId, binding } = script;
   let ss;
   if (setup) {
     ss = getSpreadsheetMenuContainer_();
   } else {
     // Web アプリでは親の取得自体が使えない場合がある。照合済みのスクリプト側 ID のみ使用。
     try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { ss = null; }
-    if (!ss) ss = SpreadsheetApp.openById(binding.spreadsheetId);
+    if (!ss) ss = readAccessValue_(() => SpreadsheetApp.openById(binding.spreadsheetId));
   }
-  const spreadsheetId = ss.getId();
+  if (!ss || typeof ss.getId !== 'function' || typeof ss.getDeveloperMetadata !== 'function') {
+    throw new Error('IDENTITY_UNAVAILABLE');
+  }
+  const spreadsheetId = readAccessValue_(() => ss.getId());
   if (!spreadsheetId || !spreadsheetId.trim() || (binding && binding.spreadsheetId !== spreadsheetId)) {
     throw new Error('IDENTITY_UNAVAILABLE');
   }
-  const records = ss.getDeveloperMetadata().filter(item => item.getKey() === INSTALLER_BINDING_KEY);
-  if (records.length > 1 || (records.length && (!binding || records[0].getValue() !== installerRecord_(binding)))) {
+  const metadata = readAccessValue_(() => ss.getDeveloperMetadata());
+  if (!Array.isArray(metadata) ||
+      metadata.some(item => !item || typeof item.getKey !== 'function' || typeof item.getValue !== 'function')) {
+    throw new Error('IDENTITY_UNAVAILABLE');
+  }
+  const records = metadata.filter(item => readAccessValue_(() => item.getKey()) === INSTALLER_BINDING_KEY);
+  if (records.length > 1 ||
+      (records.length && (!binding || readAccessValue_(() => records[0].getValue()) !== installerRecord_(binding)))) {
     throw new Error('IDENTITY_UNAVAILABLE');
   }
   if (binding) {
-    const pending = binding.mode === 'binding';
-    if ((pending && !setup) || (!pending && !records.length)) throw new Error('IDENTITY_UNAVAILABLE');
+    if (binding.mode !== 'binding' && !records.length) throw new Error('IDENTITY_UNAVAILABLE');
     return { ss, binding, recorded: records.length === 1 };
   }
 
@@ -310,13 +329,15 @@ function resolveActor_() {
   try {
     const visitor = normalizeMemberEmail_(Session.getActiveUser().getEmail());
     if (!visitor) return unavailable;
-    const { ss, binding } = readTourBinding_(false);
+    const script = readScriptBinding_(false);
+    const { binding } = script;
     if (normalizeMemberEmail_(Session.getEffectiveUser().getEmail()) !== binding.owner) return unavailable;
     if (binding.mode !== 'members') return forbidden;
-    // 共有・名簿の読取に失敗しても、同じ本人の下書きかどうかだけは照合できる。
+    // 親シート・共有・名簿の読取に失敗しても、同じ本人の下書きかどうかだけは照合できる。
     const actorKey = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(visitor, binding.actorSecret));
     if (!actorKey) return unavailable;
     unavailable.actorKey = actorKey;
+    const { ss } = readTourBinding_(false, script);
     assertPrivateParent_(ss, binding.owner);
     const { members, groups } = readMemberRoster_(ss);
     if (!Array.isArray(members) || !Array.isArray(groups) ||

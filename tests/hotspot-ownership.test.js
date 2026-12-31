@@ -135,17 +135,32 @@ test('scene lookups preserve access errors for editors and public reading stays 
   assert.deepEqual(writes, []);
 });
 
-test('creating and updating a spot flush the final info write under the lock', () => {
+test('spot writes flush under lock, with ownership committed first on creation and last on deletion', () => {
   const { gas, login, writes, state } = tour();
-  const flushes = [];
-  gas.SpreadsheetApp.flush = () => flushes.push([state.locked, writes.length]);
+  const commits = [];
+  gas.SpreadsheetApp.flush = () => {
+    if (writes.length) commits.push([state.locked, ...writes.splice(0)]);
+  };
   const data = login();
   const saved = gas.saveHotspot(data);
   assert.equal(saved.success, true, saved.error);
-  assert.deepEqual(flushes.at(-1), [true, writes.length]);
+  assert.deepEqual(commits, [
+    [true, ['hotspotOwners', 'append']],
+    [true, ['info', 'append']]
+  ]);
+
   const updated = gas.updateHotspot({ ...data, label: 'Updated' }, saved.id);
   assert.equal(updated.success, true, updated.error);
-  assert.deepEqual(flushes.at(-1), [true, writes.length]);
+  assert.deepEqual(commits.at(-1), [true, ['info', 'set']]);
+
+  const deleted = gas.deleteHotspot({ ...data, id: saved.id });
+  assert.equal(deleted.success, true, deleted.error);
+  assert.deepEqual(commits.slice(-2), [
+    [true, ['info', 'delete']],
+    [true, ['hotspotOwners', 'delete']]
+  ]);
+  assert.deepEqual(writes, []);
+  assert.equal(state.locked, false);
 });
 
 test('server assigns a unique ID and author, protects literals and keeps the 14-column contract', () => {

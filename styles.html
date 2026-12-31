@@ -309,7 +309,7 @@
       position: absolute;
       top: calc(var(--tour-top) + 54px);
       left: 50%;
-      max-width: min(760px, calc(100vw - 32px));
+      width: min(760px, calc(100vw - 32px));
       transform: translateX(-50%);
       padding: 8px 12px;
       border: 1px solid #F59E0B;
@@ -2374,7 +2374,7 @@
       .scene-actions button { padding: 0 4px; }
       #sidebar-back-label { font-size: 11px; }
       .access-notice, .access-warning { white-space: normal; }
-      .access-warning { width: 100%; }
+      .access-notice { max-width: calc(100vw - 32px); }
     }
     @media (max-width: 590px) {
       .topbar-title { display: none; }
