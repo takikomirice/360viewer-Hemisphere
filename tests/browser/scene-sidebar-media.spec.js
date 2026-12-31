@@ -4,35 +4,80 @@ let server;
 test.beforeAll(async () => { server = await startHarnessServer(); });
 test.afterAll(async () => { if (server) await server.close(); });
 
-test('scene cards use the full photo with a centered translucent name band at its bottom', async ({ page }) => {
-  await page.setViewportSize({ width: 1200, height: 800 });
-  await page.goto('/?mode=public&sceneType=360');
-  await page.locator('#scene-list-toggle').click();
-  const card = page.locator('.scene-item').first();
-  await expect(card.locator('.scene-thumbnail')).toHaveClass(/loaded/);
-  const geometry = await card.evaluate(n => {
-    const photo = n.querySelector('.scene-thumbnail'), label = n.querySelector('.scene-item-name');
-    const p = photo.getBoundingClientRect(), l = label.getBoundingClientRect(), c = n.getBoundingClientRect();
-    const style = getComputedStyle(label);
-    return { photoFraction:p.width/c.width, photoBottom:p.bottom, labelBottom:l.bottom, labelTop:l.top, photoTop:p.top,
-      centered:style.textAlign, color:style.color, background:style.backgroundColor };
+for (const width of [390, 1360]) for (const mode of ['public', 'edit']) {
+  test(`写真一覧はモックと同じ実寸で名前を写真の下に表示する ${mode} ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 810 });
+    await page.goto(`/?mode=${mode}&sceneType=360&thumbnailDelivery=gas`);
+    await expect(page.locator('#loading')).toBeHidden();
+    if (mode === 'edit') await page.locator('#mode-toggle').click();
+    await page.locator('#scene-list-toggle').click();
+    const card = page.locator('.scene-item').first();
+    await expect(page.locator('.scene-thumbnail.loaded')).toHaveCount(2);
+    const bounds = await card.evaluate(el => {
+      const photo = el.querySelector('.scene-thumbnail');
+      const caption = el.querySelector('.scene-item-name');
+      const name = document.createRange();
+      name.selectNodeContents(caption);
+      return {
+        card: el.getBoundingClientRect(), photo: photo.getBoundingClientRect(),
+        name: name.getBoundingClientRect(), caption: caption.getBoundingClientRect(),
+        style: getComputedStyle(caption).backgroundColor, align: getComputedStyle(caption).textAlign,
+        actions: Array.from(el.querySelectorAll('.scene-menu-button, .scene-drag-handle'),
+          button => button.getBoundingClientRect()).filter(r => r.width)
+      };
+    });
+    const expectedWidth = width === 390 ? 94 : 122.4;
+    expect(bounds.card.width).toBeCloseTo(expectedWidth, 1);
+    const mockHeight = (expectedWidth - 8) / 1.5 + 12 + 12 * 1.4;
+    expect(bounds.card.height).toBeCloseTo(mode === 'edit' ? Math.max(mockHeight, 88) : mockHeight, 1);
+    expect(bounds.photo.width).toBeCloseTo(expectedWidth - 8, 1);
+    expect(bounds.photo.width / bounds.photo.height).toBeCloseTo(1.5, 2);
+    expect(bounds.name.top).toBeGreaterThanOrEqual(bounds.photo.bottom);
+    expect(bounds.name.bottom).toBeLessThan(bounds.card.bottom);
+    expect(bounds.name.height).toBeLessThanOrEqual(18);
+    expect(bounds.style).toBe('rgba(0, 0, 0, 0)');
+    expect(bounds.align).toBe('center');
+    expect(bounds.caption.height).toBeGreaterThanOrEqual(44);
+    for (const action of bounds.actions) {
+      expect(action.width).toBeGreaterThanOrEqual(44);
+      expect(action.height).toBeGreaterThanOrEqual(44);
+      expect(action.bottom).toBeLessThanOrEqual(bounds.caption.top);
+    }
+    const next = await page.locator('.scene-item').nth(1).boundingBox();
+    expect(next.x - bounds.card.right).toBeCloseTo(4, 1);
+    const folder = await page.locator('.scene-folder-item').boundingBox();
+    expect(folder.width).toBeCloseTo(expectedWidth, 1);
+    if (mode === 'public') {
+      const strip = await page.locator('#scene-sidebar').boundingBox();
+      expect(strip.height).toBeCloseTo(mockHeight + 14, 1);
+      const refresh = await page.locator('#scene-refresh-btn').boundingBox();
+      expect(refresh.y).toBeGreaterThanOrEqual(bounds.card.top);
+      expect(refresh.y + refresh.height).toBeLessThanOrEqual(bounds.card.bottom);
+      expect(refresh.width).toBeGreaterThanOrEqual(44);
+      expect(refresh.height).toBeGreaterThanOrEqual(44);
+    } else {
+      expect(bounds.actions).toHaveLength(width === 390 ? 1 : 2);
+      if (width === 1360) expect(bounds.actions[0].right).toBeLessThanOrEqual(bounds.actions[1].left);
+    }
+    if (process.env.UI_CAPTURE_PHASE === 'tour') {
+      await expect(page.locator('#toast')).toHaveCSS('opacity', '0');
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate(theme => applyTheme(theme, true), theme);
+        await page.screenshot({ path: `output/playwright/tour/strip-${mode}-${width}-${theme}.png`, animations: 'disabled' });
+      }
+      console.log(mode, width, bounds.card.width, bounds.card.height, bounds.photo.width, bounds.photo.height);
+    }
+    await card.locator('.scene-item-name').press('Tab');
+    await page.locator('.scene-item-name').nth(1).click();
+    await expect(page.locator('.scene-item').nth(1)).toHaveClass(/active/);
   });
-  expect(geometry.photoFraction).toBeGreaterThan(.95);
-  expect(Math.abs(geometry.photoBottom-geometry.labelBottom)).toBeLessThan(2);
-  expect(geometry.labelTop).toBeGreaterThan(geometry.photoTop);
-  expect(geometry.centered).toBe('center');
-  expect(geometry.color).toBe('rgb(255, 255, 255)');
-  expect(geometry.background).toMatch(/^rgba\(0, 0, 0, 0\./);
-  await card.locator('.scene-item-name').press('Tab');
-  await page.locator('.scene-item-name').nth(1).click();
-  await expect(page.locator('.scene-item').nth(1)).toHaveClass(/active/);
-});
+}
 
-test('mobile editing keeps the card menu above the caption and the card inside the strip', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width:390, height:844 }, isMobile:true, hasTouch:true });
+test('mobile editing keeps the card menu above the caption and the card inside the strip', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width:390, height:844 }, isMobile:true, hasTouch:true });
   const page = await context.newPage();
   try {
-    await page.goto('http://127.0.0.1:4173/?mode=edit&sceneType=360');
+    await page.goto('/?mode=edit&sceneType=360');
     await expect(page.locator('#loading')).toBeHidden();
     await page.getByRole('button', { name:'編集モードに切り替える', exact:true }).click();
     await page.locator('#scene-list-toggle').click();
@@ -44,6 +89,11 @@ test('mobile editing keeps the card menu above the caption and the card inside t
     expect(bounds.menuBottom).toBeLessThanOrEqual(bounds.captionTop);
     expect(bounds.cardBottom).toBeLessThanOrEqual(bounds.stripBottom);
     expect(bounds.captionHeight).toBeGreaterThanOrEqual(44);
+    await page.locator('.scene-menu-button').first().tap();
+    await expect(page.locator('#scene-context-menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.locator('.scene-item-name').last().tap();
+    await expect(page.locator('.scene-item').last()).toHaveClass(/active/);
   } finally { await context.close(); }
 });
 
@@ -188,4 +238,20 @@ test('並べ替えハンドルからキーボードで順序変更を選べる',
   await handle.press('Space');
   await page.getByRole('button', { name: '後ろへ移動' }).press('Enter');
   await expect(page.locator('.scene-item').last()).toHaveClass(/active/);
+});
+
+test('公開の空フォルダでも一覧端から戻り、キーボードで更新できる', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/?mode=public&sceneType=360');
+  await expect(page.locator('#loading')).toBeHidden();
+  await page.evaluate(() => { __HARNESS_BEHAVIOR__.navigateToFolder = { response: { images: [] } }; });
+  await page.locator('#scene-list-toggle').click();
+  await page.locator('.scene-folder-item').click();
+  const refresh = page.locator('#scene-refresh-btn');
+  await expect(refresh).toBeFocused();
+  await page.locator('#sidebar-back-btn').press('Enter');
+  await expect(page.locator('.scene-folder-item')).toBeVisible();
+  await refresh.press('Enter');
+  await expect.poll(() => page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'getConfig' && c.completedAt).length)).toBe(2);
+  await expect(page.locator('.scene-item.active')).toBeInViewport({ ratio: 1 });
 });

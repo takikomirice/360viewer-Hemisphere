@@ -1708,36 +1708,86 @@
     #sidebar-back-btn, #upload-btn { display: none; }
     #sidebar-back-btn.visible { display: flex; }
     #scene-refresh-btn.loading svg { animation: spin 1s linear infinite; }
+    body:not(.edit-mode-active) #scene-sidebar:not([hidden]) {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    body:not(.edit-mode-active) .scene-actions { flex: none; flex-direction: column; gap: 0; }
     #scene-list {
       display: flex;
+      justify-content: safe center;
       align-items: stretch;
       overflow-x: auto;
       overscroll-behavior-x: contain;
       scrollbar-width: thin;
-      padding: 2px;
-      gap: 6px;
+      gap: 4px;
+    }
+    #scene-list:empty { display: none; }
+    .scene-item, .scene-folder-item {
+      flex: 0 0 clamp(94px, 9vw, 124px);
+      min-width: 0;
+      min-height: 80px;
+      padding: 4px;
+      border-radius: 13px;
+      font-size: 12px;
+      font-weight: 650;
+      line-height: 1.4;
+      cursor: pointer;
     }
     .scene-folder-item {
       display: flex;
-      flex: 0 0 112px;
       align-items: center;
-      justify-content: center;
       flex-direction: column;
-      gap: 6px;
-      min-height: 80px;
-      background: var(--theme-surface-subtle);
-      border-radius: 12px;
-      font-size: 12px;
-      font-weight: 600;
+      gap: 4px;
+    }
+    .scene-folder-item svg { flex: 1; width: 22px; height: 22px; color: var(--tour-blue); }
+    .scene-folder-item-name, .scene-item-name {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .scene-item { position: relative; padding-bottom: calc(8px + 1.4em); }
+    .scene-item:has(.scene-menu-button) { min-height: 88px; }
+    .scene-item:hover, .scene-folder-item:hover, .scene-item.active { background: var(--tour-glint); }
+    .scene-item.active { box-shadow: inset 0 0 0 2px var(--tour-blue); }
+    #scene-list :focus-visible { outline: 2px solid var(--tour-ink); outline-offset: -2px; }
+    .scene-thumbnail { display: block; width: 100%; aspect-ratio: 1.5; object-fit: cover; border-radius: 9px; }
+    .scene-thumbnail:not(.loaded) { visibility: hidden; }
+    #scene-list button {
+      position: absolute;
+      height: 44px;
+      font: inherit;
+      border: none;
+      background: transparent;
+      color: inherit;
       cursor: pointer;
     }
-    .scene-folder-item svg { width: 22px; height: 22px; color: var(--theme-accent); }
-    .scene-folder-item-name { max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .scene-thumbnail:not(.loaded) { visibility: hidden; }
+    /* The name sits 4px below the photo. Its transparent hit area extends upwards. */
+    .scene-item-name {
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      padding: calc(40px - 1.4em) 4px 4px;
+      text-align: center;
+    }
+    #scene-list .scene-menu-button, #scene-list .scene-drag-handle {
+      top: 0;
+      width: 44px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #071624c9 43%, transparent 46%);
+      color: white;
+    }
+    #scene-list .scene-menu-button { right: 2px; font-size: 18px; }
+    #scene-list .scene-drag-handle { left: 2px; cursor: grab; }
     .scene-drag-handle { display: none; }
     .scene-drag-handle svg { width: 16px; height: 16px; fill: currentColor; pointer-events: none; }
     .scene-drag-handle[aria-disabled="true"] { opacity: .5; cursor: default; }
-    .scene-drop-zone { display: none; flex: 0 0 12px; border-radius: 6px; }
+    .scene-drop-zone { display: none; position: relative; flex: 0 0 4px; margin-inline: -4px; border-radius: 4px; }
+    .scene-drop-zone:first-child { margin-left: 0; }
+    .scene-drop-zone:last-child { margin-right: 0; }
+    .scene-list-reordering .scene-drop-zone::before { content: ''; position: absolute; inset: 0 -8px; z-index: 1; }
     .scene-drop-zone.active { background: var(--tour-blue); }
     .scene-item.dragging { opacity: .6; }
     @media (min-width: 701px) and (pointer: fine) {
@@ -2429,7 +2479,6 @@
     }
     @media (max-width: 420px), (max-height: 420px) {
       #hint-bar { display: none; }
-      #scene-sidebar { padding: 4px; }
     }
 
     /* =============================================
@@ -2489,9 +2538,7 @@
     #upload-home-help,
     #upload-status,
     #loading p,
-    .hint-item,
-    .scene-item,
-    .scene-folder-item {
+    .hint-item {
       color: var(--theme-text-soft);
     }
 
@@ -2522,8 +2569,6 @@
     .btn-cancel:hover,
     .btn-position:hover,
     #sidebar-back-btn:hover,
-    .scene-item:hover,
-    .scene-folder-item:hover,
     .scene-context-menu-btn:hover,
     .hs-context-btn:hover,
     #upload-modal .btn-upload-cancel:hover {
@@ -3057,50 +3102,4 @@ html[data-theme="dark"] .hemisphere-audio-editor-dialog .hae-range-controls { ba
 .hemisphere-audio-editor-dialog .hae-warning,
 .hemisphere-audio-editor-dialog .hae-encode-message { color:var(--theme-edit-text); }
     /* HEMISPHERE_AUDIO_EDITOR_STYLES_END */
-    /* Photo cards: keep action targets clear of the caption. */
-    #scene-list .scene-item {
-      flex: 0 0 144px;
-      position: relative;
-      height: 98px;
-      border: 2px solid transparent;
-      border-radius: 12px;
-      overflow: hidden;
-      background: #243951;
-      cursor: pointer;
-    }
-    #scene-list .scene-item.active { border-color: #1787fa; }
-    #scene-list .scene-item:hover { border-color: #a2cfe9; }
-    #scene-list :focus-visible { outline: 2px solid #62b5e5; outline-offset: -2px; }
-    #scene-list .scene-thumbnail { display: block; width: 100%; height: 100%; object-fit: cover; }
-    #scene-list button {
-      position: absolute;
-      background: rgba(0, 0, 0, .62);
-      color: #fff;
-      border: 0;
-      font: inherit;
-      cursor: pointer;
-    }
-    #scene-list .scene-item-name {
-      bottom: 0;
-      left: 0;
-      width: 100%;
-      height: 44px;
-      padding: 3px 6px;
-      text-align: center;
-      line-height: 1.35;
-      font-size: 12px;
-      font-weight: 600;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    #scene-list .scene-menu-button, #scene-list .scene-drag-handle {
-      top: 3px;
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      background: radial-gradient(circle, #071624bb 48%, transparent 51%);
-    }
-    #scene-list .scene-menu-button { right: 2px; font-size: 18px; }
-    #scene-list .scene-drag-handle { left: 2px; cursor: grab; }
 </style>
