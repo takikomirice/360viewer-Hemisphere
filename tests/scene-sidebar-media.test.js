@@ -13,13 +13,18 @@ function load(names, context) {
   return context;
 }
 
-test('sidebar clamps widths and reserves usable space when viewport shrinks', () => {
-  const c = load(['normalizeSceneSidebarWidth'], {});
-  assert.equal(c.normalizeSceneSidebarWidth(350, 1200), 350);
-  assert.equal(c.normalizeSceneSidebarWidth(900, 1200), 480);
-  assert.equal(c.normalizeSceneSidebarWidth(-1, 1200), 140);
-  assert.equal(c.normalizeSceneSidebarWidth(NaN, 1200), 160);
-  assert.equal(c.normalizeSceneSidebarWidth(480, 700), 350);
+test('scene navigation wraps and excludes folders and unrelated photos', () => {
+  const ids = [];
+  const c = load(['getOrderedSceneImageIds', 'stepScene'], {
+    allImages: [{ id: 'f', type: 'folder' }, { id: 'a' }, { id: 'b' }, { id: 'c' }],
+    currentFileId: 'a', getSceneImageById: id => ({ id }),
+    selectScene: img => ids.push(img.id)
+  });
+  c.stepScene(-1);
+  c.stepScene(1);
+  c.currentFileId = 'outside';
+  c.stepScene(1);
+  assert.deepEqual(ids, ['c', 'b']);
 });
 
 test('auto delivery immediately uses a warm or in-flight image but never overrides explicit direct mode', () => {

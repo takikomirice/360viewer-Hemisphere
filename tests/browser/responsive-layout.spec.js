@@ -49,6 +49,138 @@ test.beforeEach(async ({ page }) => {
   }));
 });
 
+for (const sceneType of ['360', '2D']) {
+  test(`一覧の開閉は写真の矩形に影響しない ${sceneType}`, async ({ page }) => {
+    for (const width of [1360, 320, 390, 600, 601, 650, 700, 701, 844]) {
+      const height = width === 844 ? 390 : 810;
+      await page.setViewportSize({ width, height });
+      await page.goto(`/?mode=${sceneType === '360' ? 'public' : 'edit'}&sceneType=${sceneType}`);
+      await expect(page.locator('#loading')).toBeHidden();
+      const scene = page.locator(activeContentSelector(sceneType));
+      const before = await scene.boundingBox();
+      expect(before).toEqual({ x: 0, y: 0, width, height });
+      if (sceneType === '2D') await activateEditing(page);
+      const photo = sceneType === '2D' ? page.locator('#flat-map-img') : scene;
+      const photoBefore = await photo.boundingBox();
+      if (sceneType === '2D') {
+        const bulk = page.locator('#bulk-input-trigger');
+        await expect(bulk.locator('svg:visible, span:visible').first()).toBeVisible();
+      }
+      const toggle = page.locator('#scene-list-toggle');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await toggle.click({ clickCount: 3 });
+      await expect(page.locator('#scene-list')).toBeVisible();
+      await expect(page.locator('.scene-item.active')).toBeInViewport({ ratio: 1 });
+      await expect(toggle).toHaveCSS('color', 'rgb(255, 255, 255)');
+      if (sceneType === '2D') {
+        const banner = await page.locator('#edit-banner').boundingBox();
+        const controls = await page.locator('#viewer-tools').boundingBox();
+        expect(banner.x + banner.width <= controls.x || controls.y + controls.height <= banner.y).toBe(true);
+      }
+      const after = await scene.boundingBox();
+      expect(after).toEqual(before);
+      expect(await photo.boundingBox()).toEqual(photoBefore);
+      if (process.env.UI_CAPTURE_PHASE === 'tour') {
+        await expect(page.locator('.scene-item.active .scene-thumbnail')).toHaveClass(/loaded/);
+        await page.screenshot({ path: path.join(artifactRoot, 'tour', `${sceneType}-${width}-open.png`), animations: 'disabled' });
+      }
+      await page.keyboard.press('Escape');
+      await expect(toggle).toBeFocused();
+      await expect(page.locator('#scene-list')).toBeHidden();
+      expect(await scene.boundingBox()).toEqual(before);
+      if (process.env.UI_CAPTURE_PHASE === 'tour') {
+        await page.screenshot({ path: path.join(artifactRoot, 'tour', `${sceneType}-${width}-closed.png`) });
+      }
+    }
+  });
+
+  test(`解説・クイズ・移動マーカーは小さいままタップとキーで操作できる ${sceneType}`, async ({ page }) => {
+    await page.goto(`/?mode=public&sceneType=${sceneType}`);
+    await expect(page.locator('#loading')).toBeHidden();
+    await page.evaluate(() => {
+      const spots = ['info', 'quiz', 'jump'].map((id, i) => ({
+        id, label: id, markerIcon: id, description: '説明', pitch: is2DMode ? 50 : 0,
+        yaw: is2DMode ? 30 + i * 20 : (i - 1) * 24,
+        jumpSceneId: i === 2 ? allImages.find(img => img.type !== 'folder' && img.id !== currentFileId).id : ''
+      }));
+      if (is2DMode) render2DHotspots(spots);
+      else createPannellumViewerConfig('', spots).hotSpots.forEach(spot => viewer.addHotSpot(spot));
+    });
+    const markers = page.locator('.hs-marker');
+    await expect(markers).toHaveCount(3);
+    for (const marker of await markers.all()) {
+      await marker.focus();
+      await expect(marker).toBeFocused();
+      await expect(marker).toHaveAccessibleName(/info|quiz|jump/);
+      const rect = await marker.boundingBox();
+      expect(rect.width).toBeLessThanOrEqual(24);
+      expect(rect.height).toBeLessThanOrEqual(24);
+      expect(await marker.evaluate(el => {
+        const r = el.getBoundingClientRect(), x = r.x + r.width/2, y = r.y + r.height/2;
+        return [[21,0], [-21,0], [0,21], [0,-21]].every(([dx, dy]) => el.contains(document.elementFromPoint(x+dx, y+dy)));
+      })).toBe(true);
+    }
+    await markers.first().press('Enter');
+    await expect(page.locator('#active-info-popup')).toBeVisible();
+    await markers.nth(1).press('Space');
+    await expect(page.locator('#quiz-modal-overlay')).toBeVisible();
+    await page.keyboard.press('Escape');
+    const id = await page.evaluate(() => currentFileId);
+    await markers.last().click();
+    await page.waitForFunction(previous => currentFileId !== previous && !isSwitching, id);
+  });
+}
+
+test('320pxの編集ツールから共有URL・埋め込み・QRに編集情報を渡さない', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/?mode=edit&sceneType=360');
+  await expect(page.locator('#loading')).toBeHidden();
+  await activateEditing(page);
+  await page.locator('#embed-btn').click();
+  for (const format of ['url', 'iframe', 'qr']) {
+    await page.locator(`label:has(input[name="share-format"][value="${format}"])`).click();
+    const output = await page.locator('#share-output').inputValue();
+    expect(output).toContain('mode=public');
+    expect(output).not.toMatch(/editKey|editToken|mode=edit|fixture-edit-token/i);
+    if (format === 'iframe') expect(output).toContain('<iframe');
+  }
+  await expect(page.locator('#share-qr-code svg')).toBeVisible();
+});
+
+test('単一画像は移動バーなし、空フォルダでも一覧と戻ると追加が使える', async ({ page }) => {
+  await page.goto('/?mode=edit&storageMode=single');
+  await expect(page.locator('#loading')).toBeHidden();
+  await expect(page.locator('#scene-nav')).toBeHidden();
+  await page.goto('/?mode=edit&sceneType=360');
+  await expect(page.locator('#loading')).toBeHidden();
+  await activateEditing(page);
+  await page.evaluate(() => { __HARNESS_BEHAVIOR__.navigateToFolder = { response: { images: [] } }; });
+  await page.locator('#scene-list-toggle').click();
+  await page.locator('.scene-folder-item').click();
+  await expect(page.locator('#sidebar-back-btn')).toBeVisible();
+  for (const id of ['scene-prev', 'scene-next']) await expect(page.locator('#' + id)).toBeDisabled();
+  await expect(page.locator('#btn-home')).toBeEnabled();
+  await page.locator('#upload-btn').click();
+  await expect(page.locator('#upload-modal')).toBeVisible();
+  await page.evaluate(() => closeUploadModal());
+  await page.locator('#sidebar-back-btn').click();
+  await expect(page.locator('#scene-next')).toBeEnabled();
+});
+
+test('前後はフォルダを飛ばし表示順に循環、閲覧では管理操作を公開しない', async ({ page }) => {
+  await page.goto('/?mode=public&sceneType=360');
+  await expect(page.locator('#loading')).toBeHidden();
+  for (const [action, index] of [['prev', 1], ['next', 0], ['next', 1]]) {
+    await page.locator('#scene-' + action).click();
+    await expect(page.locator('#loading')).toBeHidden();
+    await expect(page.locator('.scene-item').nth(index)).toHaveClass(/active/);
+    expect(await page.evaluate(() => previousSceneId)).toBeNull();
+  }
+  await page.locator('#scene-list-toggle').click();
+  await expect(page.locator('.scene-menu-button, .scene-drag-handle')).toHaveCount(0);
+  await expect(page.locator('#upload-btn')).toBeHidden();
+});
+
 async function openHarness(page, viewport, options) {
   await page.setViewportSize({ width: viewport.width, height: viewport.height });
   const params = new URLSearchParams({
@@ -58,11 +190,9 @@ async function openHarness(page, viewport, options) {
   if (options.storageMode) params.set('storageMode', options.storageMode);
   await page.goto(`/?${params.toString()}`, { waitUntil: 'load' });
   await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
-  if (options.storageMode === 'single') {
-    await expect(page.locator('#scene-sidebar')).toHaveClass(/hidden/);
-  } else {
-    await expect(page.locator('#scene-sidebar')).not.toHaveClass(/hidden/);
-  }
+  await expect(page.locator('#scene-sidebar')).toBeHidden();
+  if (options.storageMode === 'single') await expect(page.locator('#scene-nav')).toBeHidden();
+  else await expect(page.locator('#scene-nav')).toBeVisible();
 }
 
 async function activateEditing(page) {
@@ -247,10 +377,9 @@ async function collectLayout(page) {
       '#scene-sidebar',
       '#loading',
       '#scene-transition-overlay',
-      '#sidebar-expand-tab',
+      '#scene-nav',
       '#toast',
       '#hint-bar',
-      '#mobile-scene-sheet-toggle',
       '#bulk-input-trigger',
       '#embed-btn',
       '#mode-badge',
@@ -258,7 +387,7 @@ async function collectLayout(page) {
       '#toolbar-theme-toggle',
       '#floating-theme-toggle',
       '#scene-refresh-btn',
-      '#sidebar-collapse-btn',
+      '#scene-list-toggle',
       '#upload-btn',
       '#open-folder-btn',
       '#open-hotspot-folder-btn',
@@ -288,8 +417,8 @@ async function collectLayout(page) {
       cssVariables: {
         topOffset: bodyStyle.getPropertyValue('--app-top-offset').trim(),
         viewportHeight: bodyStyle.getPropertyValue('--app-viewport-height').trim(),
-        toolbarHeight: rootStyle.getPropertyValue('--app-toolbar-height').trim(),
-        editBannerHeight: rootStyle.getPropertyValue('--app-edit-banner-height').trim()
+        tourTop: rootStyle.getPropertyValue('--tour-top').trim(),
+        tourFoot: rootStyle.getPropertyValue('--tour-foot').trim()
       },
       bodyClasses: Array.from(document.body.classList),
       harnessErrors: window.__HARNESS_ERRORS__.slice(),
@@ -421,24 +550,17 @@ for (const theme of ['light', 'dark']) {
     await seedStoredTheme(page, theme);
     await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
     await activateEditing(page);
+    await page.locator('#scene-list-toggle').click();
 
     const controlSurfaces = await page.evaluate(() => {
-      const sidebarBackground = getComputedStyle(document.getElementById('scene-sidebar')).backgroundColor;
-      return [
-        { selector: '#topbar' },
-        { selector: '#toolbar-theme-toggle' },
-        { selector: '#bulk-input-trigger' },
-        { selector: '#embed-btn' },
-        { selector: '#mode-toggle' },
-        { selector: '#upload-btn' },
-        { selector: '#open-folder-btn', inheritedBackground: sidebarBackground },
-        { selector: '#open-hotspot-folder-btn', inheritedBackground: sidebarBackground }
-      ].map((item) => {
-        const style = getComputedStyle(document.querySelector(item.selector));
+      const glass = getComputedStyle(document.querySelector('.topbar-right')).backgroundColor;
+      return ['.topbar-right', '#toolbar-theme-toggle', '#bulk-input-trigger', '#embed-btn',
+        '#mode-toggle', '#upload-btn', '#open-folder-btn', '#open-hotspot-folder-btn',
+        '#scene-place', '#scene-count'].map(selector => {
+        const style = getComputedStyle(document.querySelector(selector));
         return {
-          selector: item.selector,
-          foreground: style.color,
-          background: item.inheritedBackground || style.backgroundColor
+          selector, foreground: style.color,
+          background: style.backgroundColor === 'rgba(0, 0, 0, 0)' ? glass : style.backgroundColor
         };
       });
     });
@@ -665,29 +787,14 @@ for (const viewport of viewports) {
         const initialButton = before.elements[themeSelector];
         const initialContentTop = before.elements['#panorama'].top;
 
-        if (viewport.width > 600) {
-          await page.locator('#sidebar-collapse-btn').click();
-          await page.waitForTimeout(340);
-          const closed = await collectLayout(page);
-          assertNear(closed.elements[themeSelector].top, initialButton.top, 1, 'theme button top after closing scene list');
-          assertNear(closed.elements[themeSelector].right, initialButton.right, 1, 'theme button right after closing scene list');
-          assertNear(closed.elements['#panorama'].top, initialContentTop, 1, 'content top after closing scene list');
-
-          await page.locator('#sidebar-expand-tab').click();
-          await page.waitForTimeout(320);
-        } else if (mode !== 'edit') {
-          await page.locator('#mobile-scene-sheet-toggle').click();
-          await expect(page.locator('#mobile-scene-sheet-toggle')).toHaveAttribute('aria-expanded', 'true');
-          const expanded = await collectLayout(page);
-          assertNear(expanded.elements[themeSelector].top, initialButton.top, 1, 'theme button top with scene sheet open');
-          assertNear(expanded.elements[themeSelector].right, initialButton.right, 1, 'theme button right with scene sheet open');
-          expect(overlapArea(expanded.elements[themeSelector], expanded.elements['#scene-sidebar'])).toBe(0);
-
-          await page.locator('#mobile-scene-sheet-toggle').click();
-          await expect(page.locator('#mobile-scene-sheet-toggle')).toHaveAttribute('aria-expanded', 'false');
-        } else {
-          await page.locator('#scene-list .scene-item').first().click();
-        }
+        await page.locator('#scene-list-toggle').click();
+        const expanded = await collectLayout(page);
+        assertNear(expanded.elements[themeSelector].top, initialButton.top, 1, 'theme button top with scene list open');
+        assertNear(expanded.elements[themeSelector].right, initialButton.right, 1, 'theme button right with scene list open');
+        expect(overlapArea(expanded.elements[themeSelector], expanded.elements['#scene-sidebar'])).toBe(0);
+        if (mode === 'edit') await page.locator('#scene-list .scene-item').first().click();
+        else await page.locator('#scene-list-toggle').click();
+        await expect(page.locator('#scene-list-toggle')).toHaveAttribute('aria-expanded', 'false');
 
         const after = await collectLayout(page);
         assertNear(after.elements[themeSelector].top, initialButton.top, 1, 'theme button top after scene list interaction');
@@ -707,7 +814,7 @@ for (const mode of ['public', 'internal', 'edit']) {
     if (mode === 'edit') await activateEditing(page);
 
     const themeSelector = mode === 'edit' ? '#toolbar-theme-toggle' : '#floating-theme-toggle';
-    const surfaceSelector = mode === 'edit' ? '#topbar' : '#scene-sidebar';
+    const surfaceSelector = mode === 'edit' ? '.topbar-right' : '#scene-nav';
     const before = await page.evaluate(({ surfaceSelector, themeSelector }) => {
       const surface = getComputedStyle(document.querySelector(surfaceSelector));
       const button = getComputedStyle(document.querySelector(themeSelector));
@@ -781,6 +888,7 @@ test('edit mode exposes both accessible Drive folder controls only after editing
   await expect(page.locator('#open-hotspot-folder-btn')).toBeHidden();
 
   await activateEditing(page);
+  await page.locator('#scene-list-toggle').click();
 
   const sceneDrive = page.locator('#open-folder-btn');
   const photoDrive = page.locator('#open-hotspot-folder-btn');
@@ -933,6 +1041,7 @@ test('single-image hotspot form disables the topbar Hotspot-folder control befor
 test('folder navigation keeps scene Drive on the current folder and Hotspot Drive on the official root API', async ({ page }) => {
   await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
   await activateEditing(page);
+  await page.locator('#scene-list-toggle').click();
   await page.locator('#scene-list .scene-folder-item').click();
   await page.waitForFunction(() => folderStack.length === 1);
   const opened = await page.evaluate(() => {
@@ -962,6 +1071,7 @@ test('Hotspot folder control opens a blank tab synchronously, calls the token AP
   }));
   await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
   await activateEditing(page);
+  await page.locator('#scene-list-toggle').click();
   await page.evaluate((url) => {
     window.__HOTSPOT_FOLDER_OPEN_EVENTS__ = [];
     var originalOpen = window.open;
@@ -1002,6 +1112,7 @@ test('Hotspot folder control opens a blank tab synchronously, calls the token AP
 test('Hotspot folder API failure closes its blank tab, restores the control, and shows an error toast', async ({ page }) => {
   await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
   await activateEditing(page);
+  await page.locator('#scene-list-toggle').click();
   await page.evaluate(() => {
     window.__HARNESS_BEHAVIOR__.getHotspotFolderUrlForEdit = {
       delay: 80,
@@ -1023,6 +1134,7 @@ test('Hotspot folder API failure closes its blank tab, restores the control, and
 test('popup blocker guidance skips the Hotspot folder API entirely', async ({ page }) => {
   await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
   await activateEditing(page);
+  await page.locator('#scene-list-toggle').click();
   await page.evaluate(() => { window.open = function () { return null; }; });
 
   await page.locator('#open-hotspot-folder-btn').click();
@@ -1056,6 +1168,7 @@ for (const viewport of viewports) {
       await seedStoredTheme(page, theme);
       await openHarness(page, viewport, { mode: 'edit', sceneType: '360' });
       await activateEditing(page);
+      await page.locator('#scene-list-toggle').click();
 
       const layout = await collectLayout(page);
       const selectors = ['#upload-btn', '#open-folder-btn', '#open-hotspot-folder-btn', '#scene-list .scene-item'];
@@ -1134,21 +1247,15 @@ for (const viewport of viewports) {
       for (const sceneType of ['360', '2D']) {
         await openHarness(page, viewport, { mode, sceneType });
         if (mode === 'edit') await page.locator('#mode-toggle').click();
+        await page.locator('#scene-list-toggle').click();
         const layout = await collectLayout(page);
         const stem = `${mode}-${sceneType.toLowerCase()}-open`;
         fs.writeFileSync(path.join(outputDir, `${stem}.json`), `${JSON.stringify(layout, null, 2)}\n`);
         await page.screenshot({ path: path.join(outputDir, `${stem}.png`), fullPage: false });
 
-        if (viewport.width > 600) {
-          await page.locator('#sidebar-collapse-btn').click();
-          await page.waitForTimeout(340);
-          const closedLayout = await collectLayout(page);
-          fs.writeFileSync(path.join(outputDir, `${mode}-${sceneType.toLowerCase()}-closed.json`), `${JSON.stringify(closedLayout, null, 2)}\n`);
-        } else if (mode !== 'edit') {
-          await page.locator('#mobile-scene-sheet-toggle').click();
-          const expandedLayout = await collectLayout(page);
-          fs.writeFileSync(path.join(outputDir, `${mode}-${sceneType.toLowerCase()}-sheet-open.json`), `${JSON.stringify(expandedLayout, null, 2)}\n`);
-        }
+        await page.locator('#scene-list-toggle').click();
+        const closedLayout = await collectLayout(page);
+        fs.writeFileSync(path.join(outputDir, `${mode}-${sceneType.toLowerCase()}-closed.json`), `${JSON.stringify(closedLayout, null, 2)}\n`);
       }
     }
   });
@@ -1177,9 +1284,7 @@ for (const viewport of viewports) {
         });
         assertNear(loadingTop, 0, 1, 'loading overlay top');
 
-        if (viewport.width > 700) {
-          assertNear(layout.elements['#scene-sidebar'].top, 0, 1, 'desktop public sidebar top');
-        }
+        assertInsideViewport(layout.elements['#scene-nav'], layout.viewport, 'scene navigation');
         expect(layout.scroll.documentScrollWidth).toBeLessThanOrEqual(layout.scroll.documentClientWidth + 1);
         expect(layout.scroll.bodyScrollWidth).toBeLessThanOrEqual(layout.scroll.bodyClientWidth + 1);
         expect(layout.harnessErrors).toEqual([]);
@@ -1193,6 +1298,7 @@ for (const viewport of viewports) {
     test(`responsive edit controls ${sceneType} ${viewport.name}`, async ({ page }) => {
       await openHarness(page, viewport, { mode: 'edit', sceneType });
       await activateEditing(page);
+      await page.locator('#scene-list-toggle').click();
       await page.waitForTimeout(50);
       const contentSelector = activeContentSelector(sceneType);
       const layout = await collectLayout(page);
@@ -1202,7 +1308,7 @@ for (const viewport of viewports) {
 
       assertInsideViewport(topbar, layout.viewport, 'edit topbar');
       assertInsideViewport(banner, layout.viewport, 'edit banner');
-      assertNear(content.top, banner.bottom, 1, 'content should start below the measured edit UI');
+      assertNear(content.top, 0, 1, 'editing overlays the image');
       expect(content.width).toBeGreaterThan(100);
       expect(content.height).toBeGreaterThan(80);
       expect(layout.scroll.documentScrollWidth).toBeLessThanOrEqual(layout.scroll.documentClientWidth + 1);
@@ -1240,7 +1346,7 @@ for (const viewport of viewports) {
       if (viewport.height <= 420) {
         const landscapeTapTargets = [
           '#scene-refresh-btn',
-          '#sidebar-collapse-btn',
+          '#scene-list-toggle',
           '#upload-btn',
           '#open-folder-btn',
           '#open-hotspot-folder-btn',
@@ -1304,6 +1410,7 @@ for (const viewport of viewports) {
         }, sceneType);
       }
 
+      if (viewport.width > 600) await page.locator('#scene-list-toggle').click();
       if (sceneType === '360') {
         const viewBeforeDrag = await page.evaluate(() => ({ yaw: viewer.getYaw(), pitch: viewer.getPitch() }));
         const point = {
@@ -1333,15 +1440,15 @@ for (const viewport of viewports.filter((item) => item.width > 600)) {
       const before = await collectLayout(page);
       const initialTop = before.elements['#panorama'].top;
 
-      await page.locator('#sidebar-collapse-btn').click();
-      await page.waitForTimeout(340);
+      await page.locator('#scene-list-toggle').click();
+      await expect(page.locator('#scene-sidebar')).toBeVisible();
+      await page.locator('#scene-list-toggle').click();
       const closed = await collectLayout(page);
       assertNear(closed.elements['#panorama'].top, initialTop, 1, 'closing sidebar must not change the top offset');
-      expect(closed.elements['#sidebar-expand-tab'].visible).toBe(true);
+      expect(closed.elements['#scene-list-toggle'].visible).toBe(true);
       expect(closed.scroll.documentScrollWidth).toBeLessThanOrEqual(closed.scroll.documentClientWidth + 1);
 
-      await page.locator('#sidebar-expand-tab').click();
-      await page.waitForTimeout(320);
+      await page.locator('#scene-list-toggle').click();
       const reopened = await collectLayout(page);
       assertNear(reopened.elements['#panorama'].top, initialTop, 1, 'reopening sidebar must not change the top offset');
       expect(reopened.elements['#scene-sidebar'].visible).toBe(true);
@@ -1355,14 +1462,14 @@ for (const viewport of viewports.filter((item) => item.width <= 600)) {
     test(`scene list states ${mode} ${viewport.name}`, async ({ page }) => {
       await openHarness(page, viewport, { mode, sceneType: '360' });
       const before = await collectLayout(page);
-      expect(await page.locator('#mobile-scene-sheet-toggle').getAttribute('aria-expanded')).toBe('false');
+      expect(await page.locator('#scene-list-toggle').getAttribute('aria-expanded')).toBe('false');
       await page.evaluate(() => showToast('モバイル操作案内', 'success'));
       const closedWithToast = await collectLayout(page);
       expect(overlapArea(closedWithToast.elements['#toast'], closedWithToast.elements['#scene-sidebar']), 'toast overlaps collapsed scene sheet').toBe(0);
       expect(overlapArea(closedWithToast.elements['#toast'], closedWithToast.elements['#hint-bar']), 'toast overlaps viewer hint').toBe(0);
 
-      await page.locator('#mobile-scene-sheet-toggle').click();
-      await expect(page.locator('#mobile-scene-sheet-toggle')).toHaveAttribute('aria-expanded', 'true');
+      await page.locator('#scene-list-toggle').click();
+      await expect(page.locator('#scene-list-toggle')).toHaveAttribute('aria-expanded', 'true');
       await page.evaluate(() => showToast('モバイル操作案内', 'success'));
       const open = await collectLayout(page);
       assertNear(open.elements['#panorama'].top, 0, 1, 'expanded mobile sheet must not create top whitespace');
@@ -1371,8 +1478,8 @@ for (const viewport of viewports.filter((item) => item.width <= 600)) {
       expect(overlapArea(open.elements['#toast'], open.elements['#hint-bar']), 'toast overlaps expanded viewer hint').toBe(0);
       expect(overlapArea(open.elements['#hint-bar'], open.elements['#scene-sidebar']), 'viewer hint overlaps expanded scene sheet').toBe(0);
 
-      await page.locator('#mobile-scene-sheet-toggle').click();
-      await expect(page.locator('#mobile-scene-sheet-toggle')).toHaveAttribute('aria-expanded', 'false');
+      await page.locator('#scene-list-toggle').click();
+      await expect(page.locator('#scene-list-toggle')).toHaveAttribute('aria-expanded', 'false');
       const closed = await collectLayout(page);
       assertNear(closed.elements['#panorama'].top, 0, 1, 'collapsed mobile sheet must not create top whitespace');
       expect(closed.harnessErrors).toEqual([]);
@@ -2236,7 +2343,10 @@ test('hotspot form guard blocks scene and conflicting operations then restores t
   await openNewHotspotForm(page, '360');
   const initialScene = await page.evaluate(() => currentFileId);
 
-  for (const selector of ['#mode-toggle', '#scene-refresh-btn', '#upload-btn', '#quality-toggle-btn', '#btn-home', '#bulk-input-trigger']) {
+  await expect(page.locator('#scene-nav')).toBeHidden();
+  await page.evaluate(() => { setSceneListOpen(true); stepScene(1); });
+  await expect(page.locator('#scene-sidebar')).toBeHidden();
+  for (const selector of ['#scene-prev', '#scene-next', '#scene-list-toggle', '#mode-toggle', '#scene-refresh-btn', '#upload-btn', '#quality-toggle-btn', '#btn-home', '#bulk-input-trigger']) {
     await expect(page.locator(selector), `${selector} should be disabled while editing a hotspot`).toBeDisabled();
   }
   await expect(page.locator('#toolbar-theme-toggle')).toBeEnabled();
@@ -2255,6 +2365,7 @@ test('hotspot form guard blocks scene and conflicting operations then restores t
   await expect(page.locator('#fullscreen-btn')).toBeDisabled();
   await expect(page.locator('#scene-list .scene-item').nth(1)).not.toHaveAttribute('aria-disabled', 'true');
 
+  await page.locator('#scene-list-toggle').click();
   await page.locator('#scene-list .scene-item').nth(1).click();
   await page.waitForFunction((previous) => currentFileId !== previous && !isSwitching, initialScene);
 });
@@ -2310,6 +2421,7 @@ for (const viewport of viewports) {
           await openHarness(page, viewport, { mode, sceneType });
           await page.evaluate((nextTheme) => applyTheme(nextTheme, true), theme);
           if (mode === 'edit') await activateEditing(page);
+          await page.locator('#scene-list-toggle').click();
           const stem = `${theme}-${mode}-${sceneType.toLowerCase()}-open`;
           const layout = await collectLayout(page);
           fs.writeFileSync(path.join(outputDir, `${stem}.json`), `${JSON.stringify(layout, null, 2)}\n`);

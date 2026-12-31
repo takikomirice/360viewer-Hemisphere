@@ -51,16 +51,12 @@ test('client applies body classes for public and mobile public view', () => {
   assert.match(app, /window\.addEventListener\('resize',\s*updateViewingModeClasses\)/);
 });
 
-test('mobile public scene list has bottom sheet control logic', () => {
-  const app = readApp();
-  const styles = readStyles();
-
-  assert.match(app, /function toggleMobileSceneSheet\(/);
-  assert.match(app, /function setMobileSceneSheetExpanded\(/);
-  assert.match(app, /mobile-scene-sheet-expanded/);
-  assert.match(styles, /body\.mobile-public-view[\s\S]*#scene-sidebar/);
-  assert.match(styles, /#scene-sidebar\.mobile-expanded/);
-  assert.match(styles, /#scene-sidebar-title/);
+test('mobile and desktop share a keyboard accessible scene list', () => {
+  const body = getFunctionBody(readApp(), 'setSceneListOpen');
+  assert.match(body, /aria-expanded/);
+  assert.match(body, /focus\(/);
+  assert.match(body, /guardHotspotFormOperation/);
+  assert.match(readStyles(), /#scene-list\s*\{[^}]*overflow-x:\s*auto/);
 });
 
 test('mobile public hotspot details use bottom sheet class and CSS', () => {
@@ -81,9 +77,8 @@ test('mobile public viewing removes topbar offset and enlarges viewer controls',
   assert.match(styles, /body\[data-app-mode="internal"\][\s\S]*--app-top-offset:\s*0px/);
   assert.match(styles, /#loading[\s\S]*top:\s*var\(--app-top-offset\)/);
   assert.match(styles, /#scene-transition-overlay[\s\S]*top:\s*var\(--app-top-offset\)/);
-  assert.match(styles, /body\.mobile-public-view\s+#panorama\.with-sidebar/);
-  assert.match(styles, /body\.mobile-public-view\s+#flat-map-container\.with-sidebar/);
-  assert.match(styles, /body\.mobile-public-view\s+#fullscreen-btn/);
+  assert.doesNotMatch(styles, /with-sidebar/);
+  assert.match(styles, /#scene-nav/);
   assert.match(styles, /width:\s*44px/);
   assert.match(styles, /height:\s*44px/);
 });

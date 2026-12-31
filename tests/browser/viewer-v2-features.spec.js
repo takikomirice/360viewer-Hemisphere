@@ -54,6 +54,7 @@ async function photoReadCallCount(page) {
 
 test('scene drag handles reorder only photos, preserve selection, and save one complete folder order', async ({ page }) => {
   await openHarness(page);
+  await page.locator('#scene-list-toggle').click();
   await expect(page.locator('#scene-list .scene-item')).toHaveCount(2);
   await expect(page.locator('#scene-list .scene-folder-item')).toHaveCount(1);
   await expect(page.locator('#scene-list .scene-drag-handle')).toHaveCount(2);
@@ -90,6 +91,7 @@ test('scene drag handles reorder only photos, preserve selection, and save one c
   await page.waitForTimeout(850);
   await page.locator('#scene-list .scene-item').first().click();
   await expect.poll(() => page.evaluate(() => currentFileId)).toBe('fixture-scene-2d');
+  await page.locator('#scene-list-toggle').click();
   await page.locator('#scene-list .scene-item').first().click({ button: 'right' });
   await expect(page.locator('#scene-context-menu')).toBeVisible();
 
@@ -101,6 +103,7 @@ test('scene drag handles reorder only photos, preserve selection, and save one c
 test('scene reorder rolls back on save failure and blocks a second drag while saving', async ({ page }) => {
   await openHarness(page);
   await enterEditMode(page);
+  await page.locator('#scene-list-toggle').click();
   await page.evaluate(() => {
     window.__HARNESS_BEHAVIOR__.reorderScenes = { outcome: 'error', delay: 1500 };
   });
@@ -121,11 +124,13 @@ test('scene reorder rolls back on save failure and blocks a second drag while sa
 
   await expect.poll(() => page.locator('#scene-list .scene-item')
     .evaluateAll((items) => items.map((item) => item.dataset.id))).toEqual(originalIds);
+  expect(await page.evaluate(() => getOrderedSceneImageIds(allImages))).toEqual(originalIds);
   await expect(page.locator('#toast')).toContainText(/保存|並び順|失敗/);
 });
 
 test('read-only scene list keeps normal selection and exposes no reorder handles', async ({ page }) => {
   await openHarness(page, { mode: 'public' });
+  await page.locator('#scene-list-toggle').click();
   await expect(page.locator('#scene-list .scene-drag-handle')).toHaveCount(0);
   await page.locator('#scene-list .scene-item').nth(1).click();
   await expect.poll(() => page.evaluate(() => currentFileId)).toBe('fixture-scene-2d');

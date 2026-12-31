@@ -10,6 +10,7 @@ for (const setting of ['0', '1', 'default']) test(`first selection uses ${settin
   await page.goto(`/?mode=public&sceneType=2D&delivery=direct&perf=1&hotspotDelay=1000${query}`);
   await expect(page.locator('#loading')).toBeHidden();
   if (enabled) await expect.poll(() => page.evaluate(() => window.__HARNESS_CALLS__.filter(c => c.method === 'loadHotspots' && c.completedAt).length)).toBe(2);
+  await page.locator('#scene-list-toggle').click();
   await page.getByRole('button', { name: '体育館パノラマ', exact: true }).click();
   await expect(page.locator('#loading')).toBeHidden();
   const result = await page.evaluate(() => ({
@@ -34,6 +35,7 @@ test('selecting a scene during its prefetch shares the request and keeps final v
       markerIcon: 'info', photoId: '', jumpSceneId: '', audioId: '' }]
   } }; });
   await expect.poll(() => page.evaluate(() => window.__HARNESS_CALLS__.filter(c => c.method === 'loadHotspots').length)).toBe(2);
+  await page.locator('#scene-list-toggle').click();
   await page.getByRole('button', { name: '体育館パノラマ', exact: true }).click();
   await expect(page.locator('#loading')).toBeHidden();
   const state = await page.evaluate(() => ({ count: window.__HARNESS_CALLS__.filter(c => c.method === 'loadHotspots').length,
@@ -53,6 +55,7 @@ test('list refresh discards prefetched metadata so updated marker data is fetche
       description: '', linkUrl: '', pitch: 0, yaw: 0, markerShape: 'circle', markerColor: '#fbbf24',
       markerIcon: 'info', photoId: '', jumpSceneId: '', audioId: '' }]
   } }; });
+  await page.locator('#scene-list-toggle').click();
   await page.getByRole('button', { name: 'シーン一覧を更新', exact: true }).click();
   await expect(page.locator('#loading')).toBeHidden();
   await page.getByRole('button', { name: '体育館パノラマ', exact: true }).click();

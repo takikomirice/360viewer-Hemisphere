@@ -52,57 +52,87 @@
 ============================================= -->
 <div id="ui-overlay">
 
-  <!-- トップバー -->
-  <div id="topbar">
-    <div class="topbar-left">
+  <div id="tour-header">
+    <div class="topbar-left tour-glass">
       <!-- アイコン: globe -->
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="10"/>
         <line x1="2" y1="12" x2="22" y2="12"/>
         <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
       </svg>
-      <span class="topbar-title">360°Viewer - Hemisphere</span>
+      <span class="topbar-title">Hemisphere</span>
+      <!-- 状態バッジ -->
+      <div id="mode-badge" role="status" aria-live="polite" aria-label="閲覧中">
+        <span class="dot"></span>
+        <span id="mode-label">閲覧中</span>
+      </div>
     </div>
 
-    <div class="topbar-right">
-      <!-- 一括入力ドロップダウン（編集モード時のみ表示） -->
-      <div id="bulk-input-group">
-        <button id="bulk-input-trigger" type="button" aria-label="一括入力メニューを開く" title="一括入力メニューを開く" aria-haspopup="true" aria-expanded="false" aria-controls="bulk-input-dropdown">
-          <span>一括入力</span>
-          <svg class="chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="6 9 12 15 18 9"/>
+    <div id="topbar">
+      <div class="topbar-right tour-glass">
+        <div id="bulk-input-group">
+          <button id="bulk-input-trigger" type="button" aria-label="一括入力メニューを開く" title="一括入力メニューを開く" aria-haspopup="true" aria-expanded="false" aria-controls="bulk-input-dropdown">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 10v10"/></svg>
+            <span>一括入力</span>
+          </button>
+          <div id="bulk-input-dropdown" role="menu" aria-label="一括入力メニュー">
+            <button type="button" class="bulk-input-item" role="menuitem" data-action="update-dropdowns">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="23 4 23 10 17 10"/>
+                <polyline points="1 20 1 14 7 14"/>
+                <path d="M3.51 9a9 9 0 0 1 14.13-3.36L23 10"/>
+                <path d="M20.49 15a9 9 0 0 1-14.13 3.36L1 14"/>
+              </svg>
+              入力用スプシのリストを更新
+            </button>
+            <button type="button" class="bulk-input-item" role="menuitem" data-action="import-student-data">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              入力用スプシを一括取り込み
+            </button>
+          </div>
+        </div>
+        <!-- 単一画像モード用: 編集時だけ表示するHotspot添付フォルダ導線 -->
+        <button id="open-hotspot-folder-topbar-btn" class="hotspot-folder-button topbar-hotspot-folder-button" type="button" onclick="openHotspotFolderInDrive()" title="HotspotフォルダをGoogle Driveで開く" aria-label="HotspotフォルダをGoogle Driveで開く" aria-hidden="true" aria-busy="false" hidden disabled tabindex="-1" style="display:none;">
+          <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+            <path d="m9 14 2 2 4-4"/>
+          </svg>
+          <span>Hotspotフォルダ</span>
+        </button>
+        <!-- テーマ切り替え（トップバー表示時） -->
+        <button id="toolbar-theme-toggle" class="theme-toggle" type="button" onclick="toggleTheme()" title="ダークテーマに切り替える" aria-label="ダークテーマに切り替える" aria-pressed="false">
+          <svg class="theme-icon theme-icon-moon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>
+          </svg>
+          <svg class="theme-icon theme-icon-sun" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/>
           </svg>
         </button>
-        <div id="bulk-input-dropdown" role="menu" aria-label="一括入力メニュー">
-          <button type="button" class="bulk-input-item" role="menuitem" data-action="update-dropdowns">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="23 4 23 10 17 10"/>
-              <polyline points="1 20 1 14 7 14"/>
-              <path d="M3.51 9a9 9 0 0 1 14.13-3.36L23 10"/>
-              <path d="M20.49 15a9 9 0 0 1-14.13 3.36L1 14"/>
-            </svg>
-            入力用スプシのリストを更新
-          </button>
-          <button type="button" class="bulk-input-item" role="menuitem" data-action="import-student-data">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="17 8 12 3 7 8"/>
-              <line x1="12" y1="3" x2="12" y2="15"/>
-            </svg>
-            入力用スプシを一括取り込み
-          </button>
-        </div>
+        <!-- 共有ボタン -->
+        <button id="embed-btn" type="button" onclick="openEmbedModal()" title="共有URLまたはiframeコードを表示" aria-label="共有URLまたはiframeコードを表示">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+          </svg>
+          <span>共有</span>
+        </button>
+        <!-- モード切り替えボタン -->
+        <button id="mode-toggle" type="button" onclick="toggleMode()" title="編集モードに切り替える" aria-label="編集モードに切り替える">
+          <svg id="toggle-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <!-- ペンアイコン (pencil) -->
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+          </svg>
+          <span id="toggle-label">編集モード</span>
+        </button>
       </div>
-      <!-- 単一画像モード用: 編集時だけ表示するHotspot添付フォルダ導線 -->
-      <button id="open-hotspot-folder-topbar-btn" class="hotspot-folder-button topbar-hotspot-folder-button" type="button" onclick="openHotspotFolderInDrive()" title="HotspotフォルダをGoogle Driveで開く" aria-label="HotspotフォルダをGoogle Driveで開く" aria-hidden="true" aria-busy="false" hidden disabled tabindex="-1" style="display:none;">
-        <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-          <path d="m9 14 2 2 4-4"/>
-        </svg>
-        <span>Hotspotフォルダ</span>
-      </button>
-      <!-- テーマ切り替え（トップバー表示時） -->
-      <button id="toolbar-theme-toggle" class="theme-toggle" type="button" onclick="toggleTheme()" title="ダークテーマに切り替える" aria-label="ダークテーマに切り替える" aria-pressed="false">
+    </div>
+    <div id="viewer-tools" class="tour-glass" role="group" aria-label="表示操作">
+      <button id="floating-theme-toggle" class="theme-toggle" type="button" onclick="toggleTheme()" title="ダークテーマに切り替える" aria-label="ダークテーマに切り替える" aria-pressed="false">
         <svg class="theme-icon theme-icon-moon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>
         </svg>
@@ -110,40 +140,38 @@
           <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/>
         </svg>
       </button>
-      <!-- 共有ボタン -->
-      <button id="embed-btn" type="button" onclick="openEmbedModal()" title="共有URLまたはiframeコードを表示" aria-label="共有URLまたはiframeコードを表示">
+      <!-- ホームボタン -->
+      <button id="btn-home" type="button" onclick="goHome()" aria-label="ホームへ戻る" title="ホームへ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11 12 3l9 8v10h-6v-7H9v7H3z"/></svg></button>
+
+      <!-- 全画面ボタン（写真右上） -->
+      <button id="fullscreen-btn" type="button" onclick="toggleFullscreen()" title="全画面表示" aria-label="全画面表示" hidden disabled>
+        <svg id="fullscreen-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 3 21 3 21 9"/>
+          <polyline points="9 21 3 21 3 15"/>
+          <line x1="21" y1="3" x2="14" y2="10"/>
+          <line x1="3" y1="21" x2="10" y2="14"/>
+        </svg>
+      </button>
+
+      <!-- 画質切り替えボタン -->
+      <button id="quality-toggle-btn" onclick="toggleQuality()" title="画質切り替え">
+        <span class="qt-dot"></span>
+        <span id="quality-toggle-label">速度優先</span>
+      </button>
+
+      <!-- ジャイロ（傾き連動）トグルボタン -->
+      <button id="gyro-toggle-btn" onclick="toggleGyro()" title="ジャイロON">
+        <!-- スマホを傾けているコンパス/ジャイロアイコン -->
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+          <circle cx="12" cy="12" r="9"/>
+          <polygon points="12 2 14.5 9.5 12 8 9.5 9.5" fill="currentColor" stroke="none"/>
+          <polygon points="12 22 9.5 14.5 12 16 14.5 14.5" fill="currentColor" opacity="0.4" stroke="none"/>
+          <line x1="12" y1="8" x2="12" y2="16"/>
         </svg>
-        <span>共有</span>
       </button>
-      <!-- 状態バッジ -->
-      <div id="mode-badge" role="status" aria-live="polite" aria-label="閲覧中">
-        <span class="dot"></span>
-        <span id="mode-label">閲覧中</span>
-      </div>
-      <!-- モード切り替えボタン -->
-      <button id="mode-toggle" type="button" onclick="toggleMode()" title="編集モードに切り替える" aria-label="編集モードに切り替える">
-        <svg id="toggle-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <!-- ペンアイコン (pencil) -->
-          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-        </svg>
-        <span id="toggle-label">編集モード</span>
-      </button>
+
     </div>
   </div>
-
-  <!-- 公開・埋め込み表示用テーマ切り替え -->
-  <button id="floating-theme-toggle" class="theme-toggle" type="button" onclick="toggleTheme()" title="ダークテーマに切り替える" aria-label="ダークテーマに切り替える" aria-pressed="false">
-    <svg class="theme-icon theme-icon-moon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>
-    </svg>
-    <svg class="theme-icon theme-icon-sun" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/>
-    </svg>
-  </button>
   <div id="view-only-notice" class="access-notice" role="status">
     <strong>閲覧専用</strong>
     <span>編集するにはconfigシートの EDIT_URL に保存されたURLで開いてください</span>
@@ -152,62 +180,66 @@
     編集URLとして開かれていますが、編集キーが確認できません。configシートの EDIT_KEY または URL の editKey を確認してください。
   </div>
 
-  <!-- シーン一覧サイドバー（フォルダモード時のみ表示） -->
-  <div id="scene-sidebar" class="hidden">
-    <button id="mobile-scene-sheet-toggle" type="button" aria-expanded="false" onclick="toggleMobileSceneSheet()">シーンを選ぶ</button>
-    <div id="scene-sidebar-title">
-      <span>シーン一覧</span>
-      <div class="scene-sidebar-actions">
-        <button id="scene-refresh-btn" type="button" onclick="refreshSceneList()" title="シーン一覧を更新" aria-label="シーン一覧を更新">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="23 4 23 10 17 10"/>
-            <polyline points="1 20 1 14 7 14"/>
-            <path d="M3.51 9a9 9 0 0 1 14.13-3.36L23 10"/>
-            <path d="M20.49 15a9 9 0 0 1-14.13 3.36L1 14"/>
-          </svg>
+  <nav id="scene-nav" class="tour-glass" aria-label="写真の移動" hidden>
+    <button type="button" id="scene-prev" aria-label="前の写真" onclick="stepScene(-1)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div id="scene-current" aria-live="polite" aria-atomic="true">
+      <span id="scene-place"></span><span id="scene-count"></span>
+    </div>
+    <button type="button" id="scene-next" aria-label="次の写真" onclick="stepScene(1)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+    <button type="button" id="scene-list-toggle" aria-label="写真一覧" title="写真一覧" aria-controls="scene-sidebar" aria-expanded="false" onclick="setSceneListOpen(this.getAttribute('aria-expanded') !== 'true')">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+    </button>
+  </nav>
+  <section id="scene-sidebar" class="tour-glass" aria-label="写真一覧" hidden>
+    <div class="scene-actions">
+      <button id="scene-refresh-btn" type="button" onclick="refreshSceneList()" title="シーン一覧を更新" aria-label="シーン一覧を更新">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="23 4 23 10 17 10"/>
+          <polyline points="1 20 1 14 7 14"/>
+          <path d="M3.51 9a9 9 0 0 1 14.13-3.36L23 10"/>
+          <path d="M20.49 15a9 9 0 0 1-14.13 3.36L1 14"/>
+        </svg>
+      </button>
+      <button id="sidebar-back-btn" onclick="goBackFolder()">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 18 9 12 15 6"/>
+        </svg>
+        <span id="sidebar-back-label">戻る</span>
+      </button>
+      <button id="upload-btn" type="button" onclick="openUploadModal()" title="写真をアップロード" aria-label="写真をアップロード">
+        <span aria-hidden="true">⬆</span>
+        <span class="scene-action-label-full">写真をアップロード</span>
+        <span class="scene-action-label-compact" aria-hidden="true">追加</span>
+      </button>
+      <div id="drive-folder-actions" aria-hidden="true" hidden style="display:none;">
+        <button id="open-folder-btn" type="button" onclick="openCurrentFolderInDrive()" title="シーン画像フォルダをGoogle Driveで開く" aria-label="シーン画像フォルダをGoogle Driveで開く" aria-hidden="true" hidden disabled tabindex="-1" style="display:none;">
+          <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13" style="vertical-align:-1px;margin-right:4px;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span class="scene-action-label-full">シーンDrive</span>
+          <span class="scene-action-label-compact" aria-hidden="true">写真</span>
         </button>
-        <!-- 折りたたみボタン -->
-        <button id="sidebar-collapse-btn" type="button" onclick="toggleSidebar()" title="サイドバーを閉じる" aria-label="シーン一覧を閉じる">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="15 18 9 12 15 6"/>
+        <button id="open-hotspot-folder-btn" class="hotspot-folder-button" type="button" onclick="openHotspotFolderInDrive()" title="HotspotフォルダをGoogle Driveで開く" aria-label="HotspotフォルダをGoogle Driveで開く" aria-hidden="true" aria-busy="false" hidden disabled tabindex="-1" style="display:none;">
+          <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+            <path d="m9 14 2 2 4-4"/>
           </svg>
+          <span class="scene-action-label-full">Hotspotフォルダ</span>
+          <span class="scene-action-label-compact" aria-hidden="true">添付</span>
         </button>
       </div>
     </div>
-    <!-- サブフォルダ内に入ったときに表示する「戻る」ボタン -->
-    <button id="sidebar-back-btn" onclick="goBackFolder()">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="15 18 9 12 15 6"/>
-      </svg>
-      <span id="sidebar-back-label">← 戻る</span>
-    </button>
-    <button id="upload-btn" type="button" onclick="openUploadModal()" title="写真をアップロード" aria-label="写真をアップロード">
-      <span aria-hidden="true">⬆</span>
-      <span class="scene-action-label-full">写真をアップロード</span>
-      <span class="scene-action-label-compact" aria-hidden="true">追加</span>
-    </button>
-    <div id="drive-folder-actions" aria-hidden="true" hidden style="display:none;">
-      <button id="open-folder-btn" type="button" onclick="openCurrentFolderInDrive()" title="シーン画像フォルダをGoogle Driveで開く" aria-label="シーン画像フォルダをGoogle Driveで開く" aria-hidden="true" hidden disabled tabindex="-1" style="display:none;">
-        <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13" style="vertical-align:-1px;margin-right:4px;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-        <span class="scene-action-label-full">シーンDrive</span>
-        <span class="scene-action-label-compact" aria-hidden="true">シーン</span>
-      </button>
-      <button id="open-hotspot-folder-btn" class="hotspot-folder-button" type="button" onclick="openHotspotFolderInDrive()" title="HotspotフォルダをGoogle Driveで開く" aria-label="HotspotフォルダをGoogle Driveで開く" aria-hidden="true" aria-busy="false" hidden disabled tabindex="-1" style="display:none;">
-        <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-          <path d="m9 14 2 2 4-4"/>
-        </svg>
-        <span class="scene-action-label-full">Hotspotフォルダ</span>
-        <span class="scene-action-label-compact" aria-hidden="true">Hotspot</span>
-      </button>
-    </div>
     <div id="scene-list"></div>
-    <div id="scene-sidebar-resize" role="separator" tabindex="0" aria-label="シーン一覧の幅を調整" aria-orientation="vertical" aria-controls="scene-sidebar" aria-valuemin="140" aria-valuemax="480" aria-valuenow="160" title="ドラッグまたは左右キーで幅を変更"></div>
-  </div>
+  </section>
   <div id="scene-context-menu">
     <button type="button" class="scene-context-menu-btn" data-action="settings">設定の変更</button>
     <button type="button" class="scene-context-menu-btn" data-action="set-home">ホームに設定</button>
     <button type="button" class="scene-context-menu-btn" data-action="properties">プロパティを表示</button>
+    <button type="button" class="scene-context-menu-btn" data-action="upload">写真を追加</button>
+    <button type="button" class="scene-context-menu-btn" data-action="move-back">前へ移動</button>
+    <button type="button" class="scene-context-menu-btn" data-action="move-forward">後ろへ移動</button>
     <button type="button" class="scene-context-menu-btn danger" data-action="delete">写真を削除</button>
   </div>
   <div id="scene-settings-backdrop">
@@ -326,20 +358,13 @@
     </button>
   </div>
 
-  <!-- サイドバー展開タブ（折りたたみ時に左端に表示） -->
-  <button id="sidebar-expand-tab" type="button" class="hidden" onclick="toggleSidebar()" title="シーン一覧を開く" aria-label="シーン一覧を開く">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <polyline points="9 18 15 12 9 6"/>
-    </svg>
-  </button>
-
   <!-- 編集モードバナー -->
   <div id="edit-banner">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12 20h9"/>
       <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
     </svg>
-    <span>編集モードが有効です。360度画像の任意の場所をクリックしてホットスポットを追加できます。</span>
+    <span>写真をクリックして追加</span>
   </div>
 
   <!-- ホットスポット入力ポップアップ（編集モード時） -->
@@ -741,36 +766,6 @@
     </div>
   </div>
 
-  <!-- ホームボタン（写真右上・全画面ボタンの下） -->
-  <button id="btn-home" onclick="goHome()" title="ホームへ戻る">🏠</button>
-
-  <!-- 全画面ボタン（写真右上） -->
-  <button id="fullscreen-btn" type="button" onclick="toggleFullscreen()" title="全画面表示" aria-label="全画面表示" hidden disabled>
-    <svg id="fullscreen-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <polyline points="15 3 21 3 21 9"/>
-      <polyline points="9 21 3 21 3 15"/>
-      <line x1="21" y1="3" x2="14" y2="10"/>
-      <line x1="3" y1="21" x2="10" y2="14"/>
-    </svg>
-  </button>
-
-  <!-- 画質切り替えボタン（写真右上・ホームボタンの下） -->
-  <button id="quality-toggle-btn" onclick="toggleQuality()" title="画質切り替え">
-    <span class="qt-dot"></span>
-    <span id="quality-toggle-label">速度優先</span>
-  </button>
-
-  <!-- ジャイロ（傾き連動）トグルボタン -->
-  <button id="gyro-toggle-btn" onclick="toggleGyro()" title="ジャイロON">
-    <!-- スマホを傾けているコンパス/ジャイロアイコン -->
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="12" cy="12" r="9"/>
-      <polygon points="12 2 14.5 9.5 12 8 9.5 9.5" fill="currentColor" stroke="none"/>
-      <polygon points="12 22 9.5 14.5 12 16 14.5 14.5" fill="currentColor" opacity="0.4" stroke="none"/>
-      <line x1="12" y1="8" x2="12" y2="16"/>
-    </svg>
-  </button>
-
 </div><!-- #ui-overlay -->
 
 <!-- ホットスポット写真の拡大表示（編集フォームの写真プレビューとは独立） -->
@@ -890,7 +885,7 @@
         </label>
         <label class="share-compact-option" title="いま表示している画像から開きます。">
           <input type="radio" name="share-target" value="scene" onchange="updateShareOutput()">
-          <span class="share-choice-main">シーン</span>
+          <span class="share-choice-main">写真</span>
           <span class="share-choice-sub">この画像</span>
         </label>
         <label class="share-compact-option" title="いま見ている画像と向きで開きます。">

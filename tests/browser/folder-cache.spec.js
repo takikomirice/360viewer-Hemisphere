@@ -7,6 +7,7 @@ test.afterAll(async () => { if (server) await server.close(); });
 async function openFolders(page, mode = 'public') {
   await page.goto(`/?mode=${mode}&sceneType=360`);
   await expect(page.locator('#loading')).toBeHidden();
+  await page.locator('#scene-list-toggle').click();
   await expect(page.locator('.scene-folder-item')).toBeVisible();
 }
 
@@ -52,6 +53,7 @@ test('ルート画像を含まない二階層下からホームでルート一�
   expect(await page.evaluate(() => [currentFileId, folderStack.length])).toEqual([rootHomeId, 0]);
   await expect(page.locator('.scene-item.active')).toHaveAttribute('data-id', rootHomeId);
   await expect(page.locator('#sidebar-back-btn')).toBeHidden();
+  await page.locator('#scene-list-toggle').click();
   await expect(page.getByRole('button', { name: '別館' })).toBeVisible();
 });
 

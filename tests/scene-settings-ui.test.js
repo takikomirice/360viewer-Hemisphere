@@ -26,7 +26,7 @@ function getFunctionSource(source, functionName) {
   throw new Error(`Could not parse ${functionName}`);
 }
 
-test('scene context menu exposes the four phase 4A operations without independent rename', () => {
+test('scene context menu exposes settings, upload and both ordering operations without independent rename', () => {
   const index = read(indexPath);
   const app = read(appPath);
   const menuStart = index.indexOf('<div id="scene-context-menu">');
@@ -34,7 +34,7 @@ test('scene context menu exposes the four phase 4A operations without independen
   const menu = index.slice(menuStart, menuEnd);
   const actions = Array.from(menu.matchAll(/data-action="([^"]+)"/g), (match) => match[1]);
 
-  assert.deepEqual(actions, ['settings', 'set-home', 'properties', 'delete']);
+  assert.deepEqual(actions, ['settings', 'set-home', 'properties', 'upload', 'move-back', 'move-forward', 'delete']);
   assert.match(menu, /data-action="settings"[^>]*>設定の変更/);
   assert.match(menu, /data-action="set-home"[^>]*>ホームに設定/);
   assert.doesNotMatch(app, /function requestSceneRename\s*\(/);

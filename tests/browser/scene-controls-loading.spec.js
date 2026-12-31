@@ -18,10 +18,14 @@ for (const viewport of [{ width: 1200, height: 800 }, { width: 390, height: 844 
         const r = document.getElementById(id).getBoundingClientRect();
         return { id, x: r.x, y: r.y, width: r.width, height: r.height };
       }), ids);
-      if (viewport.width <= 600) await page.locator('#mobile-scene-sheet-toggle').click();
-      await page.evaluate(() => { window.__HARNESS_BEHAVIOR__.loadHotspots = { delay: 6000 }; });
+      await page.locator('#scene-list-toggle').click();
+      await page.evaluate(() => { clearHotspotCache(); window.__HARNESS_BEHAVIOR__.loadHotspots = { delay: 6000 }; });
       await page.getByRole('button', { name: sceneType === '360' ? '避難経路図' : '体育館パノラマ', exact: true }).click();
       await expect(page.locator('#loading')).toBeVisible();
+      for (const selector of ['#loading', '#scene-transition-overlay']) {
+        expect(await page.locator(selector).boundingBox()).toEqual({ x: 0, y: 0, ...viewport });
+      }
+      for (const id of ['scene-prev', 'scene-next', 'scene-list-toggle']) await expect(page.locator('#' + id)).toBeDisabled();
       const during = await page.evaluate(ids => ids.map(id => {
         const el = document.getElementById(id), r = el.getBoundingClientRect();
         return { id, x: r.x, y: r.y, width: r.width, height: r.height,
@@ -49,6 +53,8 @@ test('failed scene keeps disabled controls and theme usable, and retry restores 
   await page.goto('/?mode=public&sceneType=2D&delivery=direct');
   await expect(page.locator('#loading')).toBeHidden();
   await page.evaluate(() => { window.__HARNESS_BEHAVIOR__.pannellum = { outcome: 'failed' }; });
+  await page.setViewportSize({ width: 650, height: 500 });
+  await page.locator('#scene-list-toggle').click({ clickCount: 3 });
   await page.getByRole('button', { name: '体育館パノラマ', exact: true }).click();
   await expect(page.getByRole('button', { name: '互換表示で再試行', exact: true })).toBeVisible();
   for (const id of ['fullscreen-btn', 'btn-home', 'quality-toggle-btn']) {
@@ -69,6 +75,7 @@ test('editing still hides viewing-only controls during a scene transition', asyn
   await expect(page.locator('#loading')).toBeHidden();
   await page.getByRole('button', { name: '編集モードに切り替える', exact: true }).click();
   await page.evaluate(() => { window.__HARNESS_BEHAVIOR__.loadHotspots = { delay: 6000 }; });
+  await page.locator('#scene-list-toggle').click();
   await page.getByRole('button', { name: '避難経路図', exact: true }).click();
   await expect(page.locator('#loading')).toBeVisible();
   for (const id of ['fullscreen-btn', 'gyro-toggle-btn']) {

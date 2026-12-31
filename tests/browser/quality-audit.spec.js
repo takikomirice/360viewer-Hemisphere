@@ -23,6 +23,7 @@ for (const mode of ['public', 'edit']) {
     await page.goto(`/?mode=${mode}&sceneType=360`);
     await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
     expect(await page.evaluate(() => __HARNESS_CALLS__.find(c => c.method === 'getConfig').args[1])).toBe(mode === 'edit');
+    await page.locator('#scene-list-toggle').click();
     await page.getByRole('button', { name: 'シーン一覧を更新', exact: true }).click();
     expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'getConfig').at(-1).args[1])).toBe(true);
   });
@@ -39,6 +40,7 @@ test('opt-in startup timing includes config and records the first display only',
   expect(record.configDuration).toBeGreaterThanOrEqual(0);
   expect(record.duration).toBeGreaterThanOrEqual(record.configDuration);
   expect(logs[0]).not.toMatch(/https:|fixture-scene|editToken/);
+  await page.locator('#scene-list-toggle').click();
   await page.locator('.scene-item-name').nth(1).click();
   await expect(page.locator('#loading')).toBeHidden();
   expect(logs).toHaveLength(1);
@@ -115,6 +117,7 @@ test('compatible images reuse recent visits and refresh invalidates them', async
     await load(scenes[0].id);
   });
   expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'getImageDataUri').length)).toBe(2);
+  await page.locator('#scene-list-toggle').click();
   await page.getByRole('button', { name: 'シーン一覧を更新', exact: true }).click();
   await page.waitForFunction(() => !isRefreshingSceneList);
   await page.evaluate(() => new Promise((resolve, reject) => loadBase64ImageForScene(currentFileId, resolve, reject)));
@@ -157,12 +160,14 @@ test('compatible image cache expires, evicts least recently used entries and res
 test('scene and folder navigation use keyboard buttons and scene actions restore focus', async ({ page }) => {
   await page.goto('/?mode=edit&sceneType=360');
   await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
+  await page.locator('#scene-list-toggle').click();
   const scene = page.locator('.scene-item').nth(1);
   const sceneId = await scene.getAttribute('data-id');
   await scene.locator('.scene-item-name').press('Enter');
   await expect(scene).toHaveClass(/active/);
   await page.waitForFunction(id => currentFileId === id && !isSwitching, sceneId);
   await page.locator('#mode-toggle').click();
+  await page.locator('#scene-list-toggle').click();
   const actions = scene.getByRole('button', { name: /の操作$/ });
   await actions.press('Enter');
   await expect(page.locator('#scene-context-menu button:enabled').first()).toBeFocused();
@@ -202,6 +207,7 @@ test('editing a marker by keyboard offers a cancellable delete and sends only a 
 test('scene deletion requires edit mode and its confirmation can be cancelled on a narrow screen', async ({ page }) => {
   await page.goto('/?mode=edit&sceneType=360');
   await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
+  await page.locator('#scene-list-toggle').click();
   const actions = page.locator('.scene-menu-button').first();
   await actions.press('Enter');
   await expect(page.getByRole('button', { name: '写真を削除', exact: true })).toBeDisabled();
@@ -325,3 +331,37 @@ test('quiz attachments render, support photo enlargement, and discard delayed me
   await expect(page.locator('#active-info-popup')).toHaveCount(0);
   await expect(quiz).toBeHidden();
 });
+
+test('写真の選択・前後移動・フォルダ移動後もキーボード操作を継続できる', async ({ page }) => {
+  await page.goto('/?mode=public&sceneType=360');
+  await expect(page.locator('#loading')).toBeHidden();
+  const toggle = page.locator('#scene-list-toggle');
+  await toggle.press('Enter');
+  await page.locator('.scene-item-name').last().press('Enter');
+  await expect(page.locator('#loading')).toBeHidden();
+  await expect(toggle).toBeFocused();
+  const prev = page.locator('#scene-prev');
+  await prev.press('Space');
+  await expect(page.locator('#loading')).toBeHidden();
+  await expect(prev).toBeFocused();
+  await toggle.press('Enter');
+  await page.locator('.scene-folder-item').press('Enter');
+  await expect(page.locator('#sidebar-back-btn')).toBeVisible();
+  await expect(page.locator('.scene-item-name').first()).toBeFocused();
+  await page.locator('#sidebar-back-btn').press('Enter');
+  await expect(page.locator('.scene-item-name').first()).toBeFocused();
+});
+
+for (const sceneType of ['360', '2D']) {
+  test(`編集中の案内とモード表示を押しても写真に追加しない ${sceneType}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('/?mode=edit&sceneType=' + sceneType);
+    await expect(page.locator('#loading')).toBeHidden();
+    await page.locator('#mode-toggle').click();
+    for (const selector of ['#edit-banner', '#mode-badge']) {
+      const rect = await page.locator(selector).boundingBox();
+      await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      await expect(page.locator('#hotspot-popup')).toBeHidden();
+    }
+  });
+}

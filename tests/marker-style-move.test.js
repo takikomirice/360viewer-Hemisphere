@@ -674,8 +674,10 @@ test('cleanup cancels RAF, removes preview and pointer listeners, and restores s
   };
   const cancelledFrames = [];
   let detached = 0;
+  let navigationUnlocked = false;
   const context = {
     hotspotMoveState: state,
+    syncSceneNavigation() { navigationUnlocked = !state.saving; },
     isMovingHotspot: true,
     movingHotspotTarget: state.target,
     cancelAnimationFrame(id) { cancelledFrames.push(id); },
@@ -686,6 +688,7 @@ test('cleanup cancels RAF, removes preview and pointer listeners, and restores s
 
   context.cleanupHotspotMovePreview();
 
+  assert.equal(navigationUnlocked, true);
   assert.deepEqual(cancelledFrames, [91]);
   assert.deepEqual(removed, [preview]);
   assert.equal(sourceClasses.has('hs-marker-moving-source'), false);

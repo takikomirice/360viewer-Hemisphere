@@ -162,7 +162,7 @@ test('edit-only scene and hotspot attachment Drive controls are accessible and u
   assert.match(setBusy, /getHotspotFolderButtons\(\)/);
   assert.match(setBusy, /setAttribute\('aria-busy'/);
 
-  assert.match(styles, /#open-folder-btn,\s*#open-hotspot-folder-btn\s*\{[\s\S]*min-height:\s*44px/);
+  assert.match(styles, /\.scene-actions button\s*\{[^}]*height:\s*44px/);
   assert.match(styles, /html\[data-theme="dark"\]\s*#open-folder-btn,\s*html\[data-theme="dark"\]\s*#open-hotspot-folder-btn/);
   assert.match(styles, /#open-hotspot-folder-topbar-btn\s*\{[\s\S]*min-height:\s*44px/);
   assert.match(styles, /#open-hotspot-folder-topbar-btn\.loading,\s*#open-hotspot-folder-topbar-btn:disabled/);
