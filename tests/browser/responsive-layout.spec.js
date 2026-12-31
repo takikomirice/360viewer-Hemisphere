@@ -2499,7 +2499,7 @@ for (const viewport of viewports) {
       await expect(draft).toHaveCount(1);
 
       const geometry = darkGeometry;
-      await expect(page.locator('#hs-back-btn')).toHaveText('キャンセル');
+      await expect(page.locator('#hs-back-btn')).toHaveAccessibleName('キャンセル');
       await expect(page.locator('#hs-type-back-btn')).toBeVisible();
       if (process.env.UI_CAPTURE_PHASE === 'hotspot') {
         const outputDir = path.join(artifactRoot, 'hotspot-form', viewport.name);
@@ -3914,4 +3914,90 @@ test('位置調整バーの4アイコンに操作名とツールチップがあ�
     const [r, g, b] = parseRgb(await actions.last().evaluate(el => getComputedStyle(el).backgroundColor));
     expect(b).toBeGreaterThan(Math.max(r, g));
   }
+});
+
+async function expectPopupIcon(button, name) {
+  await expect(button).toHaveAccessibleName(name);
+  await expect(button).toHaveAttribute('title', name);
+  await expect(button).toHaveText('');
+  const icon = button.locator('svg');
+  await expect(icon).toBeVisible();
+  await expect(icon).toHaveAttribute('aria-hidden', 'true');
+  await expect(icon).toHaveCSS('stroke-linecap', 'round');
+  await expect(icon).toHaveCSS('stroke-width', '2px');
+  // 設定・プロパティは開くときに拡大するので、実際の操作域になるまで待つ。
+  await expect.poll(async () => {
+    const { width, height } = await button.boundingBox();
+    return Math.min(width, height);
+  }).toBeGreaterThanOrEqual(44);
+  const glyph = await icon.boundingBox();
+  expect(Math.min(glyph.width, glyph.height)).toBeGreaterThanOrEqual(20);
+  expect(Math.max(glyph.width, glyph.height)).toBeLessThanOrEqual(22);
+}
+
+async function expectSaveIcon(button, name) {
+  await expectPopupIcon(button, name);
+  await expect(button.locator('svg')).toHaveCSS('stroke', 'rgb(255, 255, 255)');
+  const [red, , blue] = parseRgb(await button.evaluate(el => getComputedStyle(el).backgroundColor));
+  expect(blue - red).toBeGreaterThanOrEqual(40);
+}
+
+for (const editing of [false, true]) {
+  const action = editing ? '更新' : '保存';
+  test(`編集パネルのアイコンと${action}中の表示が失敗後も操作に合う`, async ({ page }) => {
+    await openHarness(page, editing ? viewports[1] : { width: 320, height: 568 }, { mode: 'edit', sceneType: '360' });
+    await activateEditing(page);
+    await page.evaluate(dark => applyTheme(dark ? 'dark' : 'light', true), editing);
+    if (editing) await (await addPanelSpots(page)).nth(1).click();
+    else {
+      await openNewHotspotFormDirect(page);
+      const back = page.locator('#hs-type-back-btn');
+      await expectPopupIcon(back, '種類へ戻る');
+      await back.click();
+      await expectPopupIcon(page.locator('#hs-type-footer button'), 'キャンセル');
+      await page.locator('.hs-type-btn').first().click();
+    }
+    await expectPopupIcon(page.locator('#hs-change-position-btn'), '位置を調整');
+    await expectPopupIcon(page.locator('#hs-back-btn'), 'キャンセル');
+    const save = page.locator('#btn-save');
+    await expectSaveIcon(save, action + 'する');
+    await page.locator('#input-label').fill('保存待ち');
+    await page.evaluate(method => { __HARNESS_BEHAVIOR__[method] = 'error'; }, editing ? 'updateHotspot' : 'saveHotspot');
+    await holdNextHotspotSave(page);
+    await save.click();
+    await expect(save).toBeDisabled();
+    await expect(save).toHaveAccessibleName(action + '中…');
+    await expect(save).toHaveAttribute('title', action + '中…');
+    await expect(save.locator('.spinner')).toBeVisible();
+    await expect(save.locator('svg')).toBeHidden();
+    await page.evaluate(() => window.releaseSave());
+    await expect(save).toBeEnabled();
+    await expect(save.locator('.spinner')).toBeHidden();
+    await expectPopupIcon(save, action + 'する');
+  });
+}
+
+test('シーン設定とプロパティのアイコンで保存・取消・閉じる操作ができる', async ({ page }) => {
+  await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
+  await activateEditing(page);
+  await page.evaluate(() => openSceneSettingsModal(allImages.find(img => img.id === currentFileId)));
+  const save = page.locator('#scene-settings-save-btn');
+  const cancel = page.locator('.scene-settings-buttons .btn-cancel');
+  await expect(save).toBeEnabled();
+  await expectPopupIcon(cancel, 'キャンセル');
+  await expectSaveIcon(save, '保存');
+  expect(await save.evaluate(button => {
+    __HARNESS_BEHAVIOR__.updateSceneSettings = 'error';
+    button.click();
+    return [button.disabled, button.title, button.getAttribute('aria-label'), !!button.querySelector('.spinner')?.offsetWidth];
+  })).toEqual([true, '保存中…', '保存中…', true]);
+  await expect(page.locator('#scene-settings-error')).toContainText('保存に失敗');
+  await expectPopupIcon(save, '保存');
+  await cancel.click();
+  await expect(page.locator('#scene-settings-dialog')).toBeHidden();
+  await page.evaluate(() => renderSceneProperties({ name: '原本.jpg' }));
+  const close = page.locator('#scene-properties-dialog .popup-buttons button');
+  await expectPopupIcon(close, '閉じる');
+  await close.click();
+  await expect(page.locator('#scene-properties-dialog')).toBeHidden();
 });

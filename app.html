@@ -3419,15 +3419,16 @@ function handleUnexpectedHotspotSceneChange() {
   return true;
 }
 
+function setPopupSaveButton(button, label, loading) {
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.disabled = !!loading;
+  button.classList.toggle('loading', !!loading);
+}
+
 function resetHotspotSaveUi(request, labelText) {
   if (request && request.id !== hotspotSaveUiRequestId) return false;
-  var btn = document.getElementById('btn-save');
-  var saveLabel = document.getElementById('save-label');
-  if (btn) {
-    btn.disabled = false;
-    btn.classList.remove('loading');
-  }
-  if (saveLabel) saveLabel.textContent = labelText || '保存する';
+  setPopupSaveButton(document.getElementById('btn-save'), labelText);
   hotspotSaveUiRequestId = 0;
   return true;
 }
@@ -4022,11 +4023,9 @@ function openSceneSettingsModal(img) {
 
   var backdrop = document.getElementById('scene-settings-backdrop');
   var dialog = document.getElementById('scene-settings-dialog');
-  var saveButton = document.getElementById('scene-settings-save-btn');
   document.getElementById('scene-settings-name').value = getSceneDisplayName(img);
   document.getElementById('scene-settings-error').textContent = '設定を読み込んでいます…';
-  saveButton.disabled = true;
-  saveButton.textContent = '保存';
+  document.getElementById('scene-settings-save-btn').disabled = true;
   dialog.setAttribute('aria-busy', 'true');
   backdrop.classList.add('visible');
   syncModeToggle();
@@ -4137,15 +4136,13 @@ function saveSceneSettings() {
 
   isSavingSceneSettings = true;
   syncSceneNavigation();
-  saveButton.disabled = true;
-  saveButton.textContent = '保存中…';
+  setPopupSaveButton(saveButton, '保存中…', true);
   document.getElementById('scene-settings-dialog').setAttribute('aria-busy', 'true');
 
   function finishSaving() {
     isSavingSceneSettings = false;
     syncSceneNavigation();
-    saveButton.disabled = false;
-    saveButton.textContent = '保存';
+    setPopupSaveButton(saveButton, '保存');
     document.getElementById('scene-settings-dialog').setAttribute('aria-busy', 'false');
   }
 
@@ -6845,7 +6842,6 @@ function setPopupMode(mode) {
   var infoFields   = document.getElementById('hs-info-fields');
   var jumpFields   = document.getElementById('hs-jump-fields');
   var photoGroup   = document.getElementById('photo-select-group');
-  var backBtn      = document.getElementById('hs-back-btn');
   var typeBackBtn  = document.getElementById('hs-type-back-btn');
   var labelGroup   = document.getElementById('input-label-group');
   var labelInput   = document.getElementById('input-label');
@@ -6876,12 +6872,9 @@ function setPopupMode(mode) {
     // 新規追加では種類選択へ戻る操作も残し、キャンセルは常設する。
     var canGoBack = !editingHotspot;
     if (typeBackBtn) typeBackBtn.style.display = canGoBack ? '' : 'none';
-    backBtn.textContent = 'キャンセル';
-    // タイトル・保存ボタンテキスト
     if (!editingHotspot) {
       document.getElementById('popup-header-title').textContent =
         mode === 'jump' ? '移動先を追加' : '解説を追加';
-      document.getElementById('save-label').textContent = '保存する';
     }
     setMarkerStylePanelExpanded(false);
     setTimeout(function () {
@@ -6924,7 +6917,7 @@ function selectHotspotType(type) {
   }
 }
 
-/** フォーム画面の「戻る / キャンセル」ボタン */
+/** フォーム画面の「種類へ戻る」ボタン */
 function onHotspotTypeBackClick() {
   if (!editingHotspot) {
     setPopupMode('type');
@@ -8200,7 +8193,6 @@ function openPopup(clientX, clientY, editArgs) {
     setQuizDescMode(isQuizEdit);
     document.getElementById('popup-header-title').textContent =
       isQuizEdit ? 'クイズスポットを編集' : editArgs.jumpSceneId ? '移動先を編集' : '解説を編集';
-    document.getElementById('save-label').textContent = '更新する';
   } else {
     // 新規追加モード
     editingHotspot = null;
@@ -8212,8 +8204,8 @@ function openPopup(clientX, clientY, editArgs) {
     setQuizDescMode(false);
     syncMarkerStyleInputsFromPreference();
     document.getElementById('popup-header-title').textContent = 'ホットスポットを追加';
-    document.getElementById('save-label').textContent = '保存する';
   }
+  setPopupSaveButton(document.getElementById('btn-save'), editArgs ? '更新する' : '保存する');
 
   // 写真アップロードは全モード、既存シーン／ジャンプ候補はフォルダモードで構築する。
   buildPhotoSelect(editArgs ? (editArgs.photoId || '') : '');
@@ -8268,7 +8260,7 @@ function closePopup(options) {
   pendingYaw        = null;
   editingHotspot    = null;
   currentPopupMode  = null;
-  // タイトル・ボタンテキストをデフォルトに戻す
+  // タイトル・保存ボタンをデフォルトに戻す
   document.getElementById('popup-header-title').textContent = 'ホットスポットを追加';
   resetHotspotSaveUi(null, '保存する');
   return !opts.silent;
@@ -8405,12 +8397,7 @@ function onSaveClick() {
   );
   hotspotSaveUiRequestId = mutationRequest.id;
 
-  // ボタンをローディング状態に
-  var btn       = document.getElementById('btn-save');
-  var saveLabel = document.getElementById('save-label');
-  btn.disabled  = true;
-  btn.classList.add('loading');
-  saveLabel.textContent = targetArgs ? '更新中...' : '保存中...';
+  setPopupSaveButton(document.getElementById('btn-save'), targetArgs ? '更新中…' : '保存中…', true);
 
   if (targetArgs) {
     // ── 更新処理 ──────────────────────────────────────
@@ -9223,7 +9210,7 @@ function renderHotspotAudioAttachmentState() {
       ? '音声エディターを準備しています…'
       : (state.base64Converting
         ? '保存用データを準備しています…'
-        : (hasLocal ? 'MP3は「保存する」を押すまでアップロードされません。' : ''));
+        : (hasLocal ? 'MP3は右下のチェックボタンを押すまでアップロードされません。' : ''));
   }
   scheduleHotspotPopupReposition();
 }

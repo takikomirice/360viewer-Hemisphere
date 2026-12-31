@@ -65,8 +65,8 @@ test('hotspot popup is split into fixed header, scrollable content, and fixed fo
   assert.ok(header >= 0 && content > header && footer > content);
   assert.match(popup, /id="hs-change-position-btn"[^>]*onclick="startHotspotDraftReposition\(\)"/);
   assert.match(popup, /id="hs-position-status"[^>]*aria-live="polite"/);
-  assert.match(popup, /id="hs-type-back-btn"[^>]*>← 種類<\/button>/);
-  assert.match(popup, /id="hs-back-btn"[^>]*>キャンセル<\/button>/);
+  assert.match(popup, /id="hs-type-back-btn"[^>]*aria-label="種類へ戻る"/);
+  assert.match(popup, /id="hs-back-btn"[^>]*aria-label="キャンセル"/);
 
   assert.match(styles, /#hotspot-popup\s*\{[\s\S]*display:\s*none;[\s\S]*flex-direction:\s*column;/);
   assert.match(styles, /#hotspot-popup-content\s*\{[\s\S]*overflow-y:\s*auto;/);

@@ -1502,26 +1502,16 @@
     }
     .hs-position-controls {
       display: flex;
-      flex-direction: column;
-      gap: 5px;
+      align-items: center;
+      gap: 10px;
     }
     .btn-position {
-      min-height: 44px;
-      width: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 8px 12px;
       border: 1.5px solid #D4D4D8;
-      border-radius: 10px;
       background: #FFFFFF;
       color: #3F3F46;
       cursor: pointer;
-      font: 700 13px/1.3 inherit;
     }
     .btn-position:hover { background: #F4F4F5; }
-    .btn-position svg { width: 18px; height: 18px; flex-shrink: 0; }
     .form-help {
       color: #71717A;
       font-size: 11px;
@@ -1557,8 +1547,22 @@
 
     .popup-buttons {
       display: flex;
+      justify-content: flex-end;
       gap: 10px;
     }
+    .popup-buttons button, .btn-position {
+      display: grid;
+      place-items: center;
+      flex: 0 0 44px;
+      width: 44px; height: 44px;
+      border-radius: 50%;
+    }
+    .popup-buttons svg, .btn-position svg {
+      width: 22px; height: 22px;
+      fill: none; stroke: currentColor; stroke-width: 2;
+      stroke-linecap: round; stroke-linejoin: round;
+    }
+    #hs-type-back-btn { margin-right: auto; }
     .btn-cancel {
       flex: 1; height: 44px; min-height: 44px;
       background: #F4F4F5;
@@ -1570,10 +1574,6 @@
       transition: background 0.2s;
     }
     .btn-cancel:hover { background: #E4E4E7; }
-    #hs-type-back-btn {
-      flex: 0 0 auto;
-      padding: 0 12px;
-    }
     .btn-save {
       flex: 1; height: 44px; min-height: 44px;
       background: #fbbf24;
@@ -1640,7 +1640,6 @@
     @media (max-width: 420px), (max-height: 420px) {
       #hotspot-popup-footer { padding: 6px 10px max(6px, var(--app-safe-bottom)); }
       #hs-form-footer { gap: 6px; }
-      #hs-type-back-btn { padding: 0 8px; }
     }
 
     /* 横向きのソフトキーボードはレイアウト幅・高さを変えずに表示域だけを縮める。 */
@@ -1655,14 +1654,15 @@
 
     /* 保存中スピナー */
     .spinner {
-      width: 14px; height: 14px;
-      border: 2px solid #78350f;
+      width: 20px; height: 20px;
+      border: 2px solid currentColor;
       border-top-color: transparent;
       border-radius: 50%;
       animation: spin 0.7s linear infinite;
       display: none;
     }
     .btn-save.loading .spinner { display: block; }
+    .btn-save.loading svg { display: none; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
     /* =============================================
@@ -2919,16 +2919,14 @@
     html[data-theme="dark"] #hotspot-popup .marker-style-chevron {
       color: #60A5FA;
     }
-    html[data-theme="dark"] #hotspot-popup .btn-save {
+    html[data-theme="dark"] #hotspot-popup .btn-save,
+    html[data-theme="dark"] #scene-settings-save-btn {
       background: #2563EB;
       color: #FFFFFF;
     }
-    html[data-theme="dark"] #hotspot-popup .btn-save:hover:not(:disabled) {
+    html[data-theme="dark"] #hotspot-popup .btn-save:hover:not(:disabled),
+    html[data-theme="dark"] #scene-settings-save-btn:hover:not(:disabled) {
       background: #1D4ED8;
-    }
-    html[data-theme="dark"] #hotspot-popup .spinner {
-      border-color: #FFFFFF;
-      border-top-color: transparent;
     }
 
     .access-notice {
@@ -3069,8 +3067,8 @@
     #hotspot-popup ::placeholder { color: var(--theme-text-muted); opacity: 1; }
     #hotspot-popup .error { border-color: var(--theme-danger-text); }
     #hotspot-popup .hotspot-photo-action, #hotspot-popup .hotspot-audio-action { border-color: var(--spot-line); }
-    #hotspot-popup .btn-save, #quiz-flip-button { background: #095bb5; color: white; }
-    #hotspot-popup .btn-save:hover:not(:disabled), #quiz-flip-button:hover { background: #08488e; }
+    #hotspot-popup .btn-save, #scene-settings-save-btn, #quiz-flip-button { background: #095bb5; color: white; }
+    #hotspot-popup .btn-save:hover:not(:disabled), #scene-settings-save-btn:hover:not(:disabled), #quiz-flip-button:hover { background: #08488e; }
     #hotspot-popup summary:focus-visible { outline: 3px solid var(--theme-focus-ring); outline-offset: -3px; }
     @media (prefers-reduced-motion: reduce) {
       .quiz-card, .marker-style-chevron { transition: none; }

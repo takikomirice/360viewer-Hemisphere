@@ -1142,12 +1142,9 @@ test('closing the hotspot popup always restores its save control state', () => {
   const popup = { classList: { remove() {} }, style: {} };
   const button = {
     disabled: true,
-    classList: {
-      removed: [],
-      remove(name) { this.removed.push(name); }
-    }
+    setAttribute(name, value) { this[name] = value; },
+    classList: { toggle(name, value) { this[name] = value; } }
   };
-  const label = { textContent: '保存中...' };
   const title = { textContent: '' };
   const context = {
     hotspotSaveUiRequestId: 12,
@@ -1159,7 +1156,6 @@ test('closing the hotspot popup always restores its save control state', () => {
       getElementById(id) {
         if (id === 'hotspot-popup') return popup;
         if (id === 'btn-save') return button;
-        if (id === 'save-label') return label;
         if (id === 'popup-header-title') return title;
         throw new Error(`unexpected id: ${id}`);
       }
@@ -1167,6 +1163,7 @@ test('closing the hotspot popup always restores its save control state', () => {
   };
   vm.createContext(context);
   vm.runInContext([
+    getFunctionSource(app, 'setPopupSaveButton'),
     getFunctionSource(app, 'resetHotspotSaveUi'),
     getFunctionSource(app, 'closePopup')
   ].join('\n'), context);
@@ -1174,8 +1171,9 @@ test('closing the hotspot popup always restores its save control state', () => {
   context.closePopup();
 
   assert.equal(button.disabled, false);
-  assert.ok(button.classList.removed.includes('loading'));
-  assert.equal(label.textContent, '保存する');
+  assert.equal(button.classList.loading, false);
+  assert.equal(button.title, '保存する');
+  assert.equal(button['aria-label'], '保存する');
   assert.equal(context.hotspotSaveUiRequestId, 0);
 });
 

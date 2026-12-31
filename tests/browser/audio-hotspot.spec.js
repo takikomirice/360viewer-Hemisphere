@@ -268,6 +268,7 @@ test('edits real WAV audio to MP3, keeps it client-only, and sends it with hotsp
   await expect(page.locator('#hotspot-audio-file-name')).toHaveText('添付予定の音声');
   await expect(page.locator('#hotspot-audio-file-meta')).toContainText('/');
   await page.waitForFunction(() => !hotspotAudioAttachmentState.base64Converting && !!hotspotAudioAttachmentState.base64);
+  await expect(page.locator('#hotspot-audio-status')).toContainText('チェック');
   expect(await page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'saveHotspot').length)).toBe(0);
 
   const pendingBeforeCancel = await page.evaluate(() => ({
