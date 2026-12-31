@@ -2042,36 +2042,34 @@
     #hotspot-context-menu {
       position: fixed;
       display: none;
-      min-width: 152px;
+      width: max-content;
+      gap: 6px;
       padding: 6px;
-      background: #FFFFFF;
-      border: 1px solid #E4E4E7;
-      border-radius: 12px;
-      box-shadow: 0 10px 28px rgba(0,0,0,0.12);
+      border-radius: 30px;
       pointer-events: auto;
       z-index: 260;
     }
-    #hotspot-context-menu.visible { display: block; }
+    #hotspot-context-menu.visible { display: flex; }
     .hs-context-btn {
-      width: 100%;
-      min-height: 44px;
-      padding: 9px 10px;
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      padding: 0;
       border: none;
-      border-radius: 8px;
+      border-radius: 50%;
       background: none;
-      text-align: left;
-      font-size: 13px;
-      font-family: inherit;
-      color: #18181B;
       cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 8px;
     }
-    .hs-context-btn:hover { background: #F4F4F5; }
-    .hs-context-btn.danger { color: #ef4444; }
-    .hs-context-btn.danger:hover { background: #FEF2F2; }
-    .hs-context-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+    .hs-context-btn svg {
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
     #scene-properties-backdrop {
       position: fixed;
       inset: 0;
@@ -2967,7 +2965,6 @@
       color: var(--theme-text-muted);
     }
 
-    .hs-context-btn.danger:hover,
     .scene-context-menu-btn.danger:hover {
       background: var(--theme-danger-background);
       color: var(--theme-danger-text);
@@ -3041,6 +3038,8 @@
     #hotspot-popup :is(.hotspot-photo-error, .hotspot-audio-error) {
       background: var(--theme-danger-background);
       color: var(--theme-danger-text);
+    }
+    #hotspot-popup :is(.hotspot-photo-error, .hotspot-audio-error) {
       padding: 8px 10px;
       border-radius: 8px;
     }

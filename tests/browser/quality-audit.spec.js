@@ -188,8 +188,21 @@ test('editing a marker by keyboard offers a cancellable delete and sends only a 
   });
   await page.locator('#mode-toggle').click();
   const marker = page.getByRole('button', { name: '確認対象を開く', exact: true });
+  await page.setViewportSize({ width: 320, height: 300 });
   await marker.press('Shift+F10');
   await expect(page.locator('#hs-ctx-edit-btn')).toBeFocused();
+  const actions = page.locator('#hotspot-context-menu button');
+  await expect(actions).toHaveText(['', '', '']);
+  const boxes = await actions.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON()));
+  for (const [i, name] of ['編集', '移動', '削除'].entries()) {
+    await expect(actions.nth(i)).toHaveAccessibleName(name);
+    await expect(actions.nth(i)).toHaveAttribute('title', name);
+    await expect(actions.nth(i).locator('svg[aria-hidden="true"]')).toBeVisible();
+    await expect(actions.nth(i)).toBeInViewport({ ratio: 1 });
+    expect(boxes[i].top).toBe(boxes[0].top);
+    expect(Math.min(boxes[i].width, boxes[i].height)).toBeGreaterThanOrEqual(44);
+    if (i) expect(boxes[i].left).toBeGreaterThan(boxes[i - 1].right);
+  }
   await page.locator('#hs-ctx-delete-btn').click();
   const confirmation = page.getByRole('alertdialog', { name: '削除の確認', exact: true });
   await expect(confirmation).toContainText('確認対象');
