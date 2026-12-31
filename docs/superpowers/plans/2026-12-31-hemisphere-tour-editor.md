@@ -1,0 +1,147 @@
+# Hemisphere 全面ツアーと編集パネルの実装計画
+
+> **For agentic workers:** Use `superpowers:executing-plans` to implement this plan task by task. Track each step with `- [ ]`.
+
+**Goal**　写真を全面に保ち、作成者がスポットを編集した視点のまま、閲覧者からの見え方を確認できるようにする。
+
+**Architecture**　閲覧と編集でビューア、写真一覧、移動処理を共有する。既存のフォームを画面端に重ね、権限、保存、添付の処理を引き継ぐ。一覧の開閉で画像領域を再計算する処理と、全件の画像先読みを取り除く。
+
+**Tech Stack**　Google Apps Script、HTML/CSS、既存のJavaScript、Pannellum（本体2.5.6、モック2.5.7）、Node.js、Playwright。
+
+**Spec**　[画面と操作の仕様案](#画面と操作の仕様案)と、`18b9dc1` の[小型化済み閲覧モック](../../mockups/tour/preview.htm)。2026-12-31 時点の計画で、各タスクは未着手。
+
+## 画面と操作の仕様案
+
+**PCでは右端に寄せる。** 左には編集ツールだけを置き、中央を見回す操作と分ける。クリック位置に合わせて入力欄が毎回動く問題も解消できる。左右切り替え設定は初版では作らず、端の余白や幅はCSSで調整する。
+
+```text
+［Hemisphere］［編集中］                   ［プレビュー］［…］
+  ＋ 追加                                   ┌ 解説を編集   × ┐
+  写真管理                                 │ タイトル       │
+  その他          写真は全面のまま          │ 説明           │
+                       ◎                   │ 写真・音声     │
+                                           │ リンク・外観   │
+                                           │ 位置を調整     │
+                                           └ 取消     保存 ┘
+```
+
+- 通常時はモックの下部バー「前・場所名と番号・次・一覧」を共用。編集フォームを開くと一覧を閉じ、下部バーと左ツールを隠す。保存・取消後は元の操作に戻る。閲覧中の解説も同じ端に表示し、クイズ、写真拡大、音声編集は既存の専用画面を保つ。
+- 提案値は幅701px以上で右から12px、幅340px。700px以下では下部シート。見出しと保存・取消は固定し、本文だけスクロールする。右端の対象が隠れたら「位置を調整」でパネルを畳み、対象を動かせる。画面幅が変わっても入力し直しは不要。
+- 左上の「編集中」と編集ツールの選択色だけを橙にする。閲覧は青。薄いガラスは操作部に限定し、入力欄は単色とし、通常文字と背景のコントラスト比は4.5以上にする。ライト・ダークに対応。PCの上部40px、下部46px、移動マーカー外径38px、ガラス背景はライト `#f5faff70`、ダーク `#0c192b88`。タッチ領域は見た目より広くし、隣と重ねない。
+- 「プレビュー」は保存済みの状態を確認する。切替そのもので写真、向き、ズームを変えない。プレビュー中に移動した場合は、戻った時点で見ている場所を編集する。フォーム表示中は保存か取消を先に行う。未保存の内容を暗黙に捨てない。
+- 戻す・やり直すの初版は未保存の位置調整に限定し、文字入力はブラウザ標準を使う。添付削除や保存済み変更を巻き戻す履歴は別途設計する。ロゴ制作、現在地連動ミニマップは保留。既存の2D案内図とジャンプは維持する。
+
+## 共通制約
+
+- `canEdit` は権限、`isEditMode` は現在の操作状態。`public`、`internal`、編集キー不正・未指定では編集を許可しない。共有URL、QR、埋め込みに編集キーやトークンを含めない。
+- 既存のシート列、Drive構成、画像ID、保存API、配信経路、編集URLの初期モードを維持する。モック写真・ライブラリを本体へ同梱しない。新しい依存やGASファイルは追加しない。
+- 360°・2D、単一画像・フォルダの各対応範囲を維持する。編集に必要な添付、共有、一括入力、Drive、写真管理、画質、ジャイロ、全画面、エラー復旧を消さない。新しいボタンは名前、フォーカス表示、キーボード操作を備える。
+- 実装は主担当が単独で順に進める。同じ3ファイルと操作状態に変更が集中するため、作業の分割による競合を避ける。完了を検証した項目はその都度この計画のチェック欄を更新する。各工程で対象ファイルと計画の更新だけをステージし、`git diff --cached --stat` で確認してコミットする。作業ブランチへのプッシュまでを対象とし、本番反映は含めない。
+
+## レビューの重点
+
+| 入力・状況 | 保証する挙動 | 試験 |
+|---|---|---|
+| 右端で追加し、入力中に端末を回転 | 座標と入力・添付が残り、保存が押せる | 5、6 |
+| フォルダ連打、応答遅延、別階層からホーム | 履歴と表示が一致する | 2 |
+| 幅650pxで開閉を連打、読込失敗 | 写真と読込表示に空白が生じず再試行可能 | 3 |
+| 100枚の一覧、通信節約、古い応答 | 画面外の一括取得と別フォルダへの誤表示を防ぐ | 4 |
+| 保存失敗、権限不足、プレビュー往復 | 下書き保護、編集操作の非表示、視点の維持 | 5、7 |
+
+## 変更先と進め方
+
+| 対象 | 責務 |
+|---|---|
+| `docs/mockups/tour/preview.htm`、`pack.cjs` | 先に操作を試す独立モックと既存の配布用HTML生成 |
+| `index.html`、`styles.html` | 既存の操作要素・フォームを移設。共通の配色、端への配置、画面幅への対応 |
+| `app.html` | 移動と一覧、先読み、フォーム、位置調整、モード切替。音声ベンダー領域は変更しない |
+| `tests/browser/`、`tests/*.test.js` | 実際のクリックと状態変化、通信回数、データ保護。旧配置の検査は新しい挙動の検査へ置換 |
+| `README.md`、`README.en.md`、新規 `docs/tour-editor-results.md` | 操作手順、比較条件、計測結果、未確認事項 |
+
+作業順は **1 編集モック → 2 移動の修正 → 3 共通UI → 4 軽量化 → 5 編集パネル → 6 位置調整 → 7 プレビュー → 8 統合検証**。本体作業前に、依存未導入なら `npm ci`。ブラウザ試験は既存の既定ポート4173を空け、テスト自身にサーバーを起動させる。
+
+### 1　比較元を記録し、編集画面をモックで試す
+
+**対象**　`docs/mockups/tour/preview.htm`。既存の `panels(open)`、`go(i)`、`viewer` を利用。新規試験 `tests/browser/tour-mock.spec.js` は `output/playwright/Hemisphere.html` をファイルURLで開く。
+
+- [ ] **基準値を記録**　本体を変える前に工程8の比較条件を使い、`18b9dc1` での通信数、カード挿入数、待ち時間を `docs/tour-editor-results.md` に残す。幅390pxで一覧を閉じて画像100件、幅1360pxで公開用カード100件の追加を `MutationObserver` で数える。添付のないジャンプ20件は `saveData=true`、`delivery=base64`、`hotspotPrefetch=0` で前景以外の画像要求を数える。
+- [ ] **試験を追加**　`編集パネルを開閉しても画角が変わらない`。モックで「編集」→「＋」→写真を選択。幅1360で `expect(Math.round(panel.x + panel.width)).toBe(1348)`、幅390で下端が表示領域に収まる。開閉前後で `expect(after.pano).toEqual(before.pano)`。閲覧状態で従来の6地点移動も確認する。
+- [ ] **失敗を確認**　`node docs/mockups/tour/pack.cjs` 後に `npx playwright test tour-mock`。編集入口が未実装で失敗する。
+- [ ] **試作**　右端・下部で同じフォームを使い、解説、写真、音声、移動、クイズの配置と位置調整時の折り畳みを試す。「モック・保存はこの画面のみ」と明示。メモリ内のサンプル1件で編集とプレビューを往復し、GASは呼ばない。
+- [ ] **確認**　再生成と同じ試験で成功。1360×810、390×844、横向き844×390で、上部・保存欄・選択点の重なりを確認する。新規試験は `beforeAll` で `pack.cjs` を呼び、単独でも動くようにする。
+- [ ] **コミット**　`git commit -m "Prototype edge-mounted hotspot editing"`。
+
+### 2　移動とフォルダ履歴を安定させる
+
+**対象**　`app.html`、`tests/browser/folder-cache.spec.js`。既存の `folderStack`、`homeImageId`、`getRootSceneImageById(images, sceneId)` を使う。
+
+- [ ] **試験を追加**　`子フォルダを二度押しても履歴は一段` で `navigateToFolder` を遅延し、`expect([calls, depth]).toEqual([1, 1])`。失敗時は深さ0で再試行可。ルート画像を含まない子を2階層用意し、ホーム後に `expect([currentFileId, depth]).toEqual([rootHomeId, 0])`。戻る・更新と競合しても古い一覧が復活しない。
+- [ ] **失敗を確認**　`npx playwright test folder-cache`。現状の二重登録とホームの無反応を再現する。
+- [ ] **修正**　`openSubfolder(folderItem)` の履歴追加は取得成功時だけにする。取得中は一覧の再移動・更新・並べ替えを抑止し、失敗時も解除。ホーム操作で進行中の子取得を無効化し、`goHome()` は最上位の保存済み一覧からホームを探して復元する。フォーム保護を先に通す。
+- [ ] **確認**　同試験で新旧ケースが成功し、手動更新後の再同期とキャッシュ再利用の区別を維持する。
+- [ ] **コミット**　`git commit -m "Keep folder history and home navigation consistent"`
+
+### 3　閲覧・編集共通の全面ビューアと写真一覧
+
+**対象**　`index.html`、`styles.html`、`app.html`。主試験は `tests/browser/responsive-layout.spec.js`、`scene-sidebar-media.spec.js`、`scene-controls-loading.spec.js`。旧幅と常時表示を前提とする `tests/mobile-public-ui.test.js`、`tests/scene-sidebar-media.test.js`、`tests/responsive-layout.test.js` と、写真一覧を直接操作するブラウザ試験も同じ工程で移行する。
+
+- [ ] **試験を追加**　`一覧の開閉は写真の矩形に影響しない`。320、600、601、650、700、701、1360pxで360°と2Dを開き、3回連打後に `expect(after).toEqual(before)`。読込中の `#loading` と `#scene-transition-overlay` は左端0、幅は画面幅。失敗後も再試行可。単一画像では移動バーなし、空フォルダでは一覧・戻る・アップロードに到達できる。
+- [ ] **失敗を確認**　`npx playwright test responsive-layout scene-sidebar-media scene-controls-loading` で幅ずれと新操作の不足を確認する。
+- [ ] **共通化**　`#scene-list` は1つの横スクロール一覧に移し、`setSceneListOpen(open: boolean): void` で開閉、選択中カード、Esc、フォーカス復帰を扱う。左右の幅保存・リサイズ、開閉タイマー、`with-sidebar`、各読込処理の左位置指定を削除。上部操作、下部バー、編集中バッジを写真に重ねる。安全領域を考慮し、動きを減らす設定では開閉アニメーションを省く。
+- [ ] **移動を接続**　`stepScene(delta: -1 | 1): void` は表示順にフォルダを除外して循環。表示画像が一覧外なら前後を無効にし、一覧とホームは残す。写真選択と同じ `loadScene` へ渡し、ジャンプ時だけ既存の振り返りを使う。新操作も `guardHotspotFormOperation`、読込・保存中の制御、背景クリック除外に追加する。
+- [ ] **写真管理**　編集時の「⋯」から追加・設定・ホーム・プロパティ・確認付き削除を維持。横方向の並べ替えと狭い画面用の前後移動を既存の `saveSceneOrder` に接続し、失敗時は元の順に戻す。現在のフォルダのDriveと添付用Driveを区別する。`reorderScenes` 失敗時は `expect(afterIds).toEqual(beforeIds)` で表示順と内部順の両方を検査する。
+- [ ] **確認**　上記に加え `node --test tests/mobile-public-ui.test.js tests/scene-sidebar-media.test.js tests/responsive-layout.test.js tests/scene-foundation-ui.test.js` が成功。順序保存失敗、公開画面の管理操作不可、共有・QR、画質、ジャイロ、全画面、テーマも回帰試験に残す。既存の一覧操作テストは先に一覧を開く形に直し、`npx playwright test folder-cache thumbnail-delivery metadata-prefetch` も通す。
+- [ ] **コミット**　`git commit -m "Overlay shared tour navigation and scene tools"`。
+
+### 4　表示する写真を優先し、不要な取得を減らす
+
+**対象**　`app.html` の `buildSceneSidebar(images)`、`startSceneThumbnailQueue()`、`preloadJumpScenes(hotspots)`。試験は `tests/scene-sidebar-media.test.js`、`tests/browser/thumbnail-delivery.spec.js`、`tests/browser/metadata-prefetch.spec.js`、`tests/browser/hotspot-prefetch.spec.js`。
+
+- [ ] **試験を追加**　`100枚を閉じた一覧で一括取得しない`。公開閲覧で初回の一覧を閉じ、`expect(thumbnailRequests).toHaveLength(0)`。開いたら可視カードと左右各1枚以内、同時2件以下。末尾までスクロールして最後の画像が表示される。通信節約・2G・先読み無効でジャンプ20件を与え、前景以外は `expect(jumpImageRequests).toHaveLength(0)`。
+- [ ] **失敗を確認**　`npx playwright test thumbnail-delivery metadata-prefetch hotspot-prefetch`。表示前の先読みと全件取得を確認し、サムネイル、原画像、マーカー情報の要求を別々に数える。
+- [ ] **一覧を整理**　一度だけ整列してカードを作り、初期描画の再挿入・仮SVG生成を削る。`arrangeSceneItemsInDom` の利用は実際の並べ替え・復旧に絞る。`IntersectionObserver` で一覧を基準に対象を絞り、閉じると新規取得を止める。再表示・フォルダ変更で監視をリセットし、古い応答の排除、キャッシュ、編集時の縮小画像生成、直リンク失敗時のGAS取得は維持。空・未表示時にはタイマーを回し続けない。
+- [ ] **先読みを整理**　ジャンプ全件への `new Image()` と専用の既読集合を削る。ジャンプ先の情報優先は既存の最大4件を維持し、原画像はホバー・フォーカス後180msの `scheduleSceneImagePrefetch(fileId)` に集約。通信節約・低速・高画質・編集中の抑止、指定した配信方式、添付の遅延取得を保つ。
+- [ ] **確認**　同じブラウザ試験と `node --test tests/scene-sidebar-media.test.js tests/metadata-prefetch.test.js tests/hotspot-prefetch.test.js` が成功。切替前の応答が別のカードに出ず、サムネイル失敗時も名前で選べる。比較時の画像要求は初回の350ms待機を過ぎてから数え、一覧を開くと実際に取得が始まることも確認する。
+- [ ] **コミット**　`git commit -m "Limit tour image requests to visible cards and navigation intent"`
+
+### 5　端に固定した編集パネルと閲覧用の解説
+
+**対象**　`index.html`、`styles.html`、`app.html`。既存の `openPopup(clientX, clientY, editArgs)`、`onSaveClick()`、`onMarkerClick(evt, args)`、`closePopup(options)` を引き継ぐ。試験は `tests/browser/responsive-layout.spec.js`、`tests/responsive-hotspot-form.test.js`、`tests/browser/audio-hotspot.spec.js`。
+
+- [ ] **試験を追加**　`入力位置はクリック位置によらない`。左右両端から開き、既存の `readPopupGeometry(page)` で `expect(Math.round(viewport.right - popup.right)).toBe(12)`、`expect(popup.width).toBe(340)`。700px以下への変更とキーボード表示相当の高さ縮小で、入力、選択写真、音声、座標を保持して保存・取消に到達可能。別の場所へ移動しようとしてもフォームが残る。両テーマで `expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5)` を検査する。
+- [ ] **失敗を確認**　`npx playwright test responsive-layout -g "入力位置|hotspot draft|hotspot form guard"`。現在はクリック位置で左座標が変わる。
+- [ ] **レイアウト**　`#hotspot-popup` と閲覧時の `#active-info-popup` に共通の端配置を適用する。既存の `visualViewport` 監視を使い、クリック座標によるパネル位置の計算を廃止。入力中にDOMを作り直さない。右上の操作と重ならないよう上端を確保し、位置調整時だけ小さな操作列に畳む。
+- [ ] **操作とデータ**　左の「＋」または従来の背景クリックで新規追加、既存マーカーを選択して編集。右クリック・タッチ・キーボードからも編集、移動、削除に到達可能にする。新規の「解説／移動／クイズ」は既存の `info`、`jump`、`info + markerIcon=quiz` に対応。既存編集の種類は保持し、単一画像で移動先を要求しない。写真・音声・リンク・外観は展開式。クイズの問題と答え、既存の添付IDを保持する。
+- [ ] **保全試験**　`解説と写真と音声を同じスポットで開ける` で `await expect(popup).toContainText('チャペルの解説')` と写真・音声の表示、自動再生なしを検査。保存失敗とトークン失効時の既存試験も通す。閉じた後の遅延応答で別の解説を上書きしない。
+- [ ] **確認**　`npx playwright test responsive-layout audio-hotspot hotspot-prefetch` と `node --test tests/responsive-hotspot-form.test.js tests/hotspot-edit-session.test.js tests/hotspot-data-integrity.test.js` で失敗0件。
+- [ ] **コミット**　`git commit -m "Dock hotspot forms and preserve media and draft state"`
+
+### 6　マーカーの位置調整と取り消し
+
+**対象**　`app.html`、`index.html`、`styles.html`、`tests/marker-style-move.test.js`、`tests/browser/responsive-layout.spec.js`。新規は `hotspotDraftState.coordinates`、既存のフォームは `pendingPitch` と `pendingYaw` を保存元にする。
+
+- [ ] **試験を追加**　`位置調整中だけマーカーをドラッグできる`。360°・2Dで変更→戻す→やり直す→取消を行い、`expect(restored).toEqual(original)`、`expect(writeCalls).toHaveLength(0)`。保存時のみ1回書き込む。背景ドラッグ、Esc、指の離脱、2D画像の余白で誤保存しない。
+- [ ] **失敗を確認**　`npx playwright test responsive-layout -g "位置調整中"`。現行の移動処理ではドラッグ終了時に位置が変わらない。
+- [ ] **実装**　「位置を調整」中に限りマーカーからのドラッグを捕捉し、背景は見回しに使う。従来のクリックによる位置指定も残す。360°は `viewer.mouseEventToCoords`、2Dは画像内の百分率。ドラッグ完了ごとに座標ペアだけを記録し、変更後のやり直し履歴、保存・取消後の全履歴を消す。編集フォーム内から即時保存の `commitHotspotMove` を呼ばない。
+- [ ] **確認**　同ブラウザ試験と `node --test tests/marker-style-move.test.js` で成功。既存のメニューからの移動も含め、保存失敗時に元マーカーと添付を保持する。
+- [ ] **コミット**　`git commit -m "Adjust hotspot positions and undo unsaved moves"`
+
+### 7　視点を維持するプレビュー
+
+**対象**　`app.html`、`index.html`、`styles.html`、`tests/browser/harness-server.js`、`tests/browser/viewer-v2-features.spec.js`、`tests/browser/responsive-layout.spec.js`。
+
+- [ ] **試験を追加**　`編集とプレビューの往復で再読込しない`。テスト用ビューアに画角の取得・変更と自動回転の呼出記録を加える。`expect([id, yaw, pitch, hfov, loads]).toEqual(before)`、`expect(autoRotateStarts).toBe(0)`。プレビューの編集専用メニューは隠し「編集に戻る」のみ残す。2Dと単一画像、プレビューで別の写真へ移動して戻る場合も試す。
+- [ ] **失敗を確認**　`npx playwright test viewer-v2-features -g "プレビュー"`。現状は編集終了時に `startAutoRotate(-1.5)` を呼ぶ。
+- [ ] **実装**　`toggleMode(options)` を入口にする。切替に伴う強制回転を外し、画像の再読込やビューア再生成を行わない。表示は `isEditMode`、権限は `canEdit` に従い、プレビューでも公開URLの権限やキャッシュ条件を書き換えない。保存中・移動処理中の切替は止め、全画面終了待ちと強制終了時の後始末を維持する。
+- [ ] **確認**　`npx playwright test viewer-v2-features responsive-layout scene-controls-loading` と `node --test tests/edit-token.test.js tests/share-url.test.js tests/qr-code.test.js tests/gyro-state.test.js` が成功。公開・内部・権限なしで編集を開けず、全画面・ジャイロ・共有に回帰がない。
+- [ ] **コミット**　`git commit -m "Preview published interactions without resetting the viewpoint"`
+
+### 8　回帰・速度比較・引き渡し
+
+**対象**　`docs/tour-editor-results.md`、`README.md`、`README.en.md`。比較元は `18b9dc1`。初回の本体変更前に同じ条件で基準値を採り、既存の作業ツリーは巻き戻さない。
+
+- [ ] **比較**　同じ端末・画像・配信方式で初回、初移動、再訪を各5回。既存の `perf=1`、`window.__SCENE_PERF_RECORDS__`、ブラウザ通信記録から操作可能までの時間の中央値、原画像・縮小画像・GAS要求数、転送量を記録する。ローカルの模擬値、実画像の描画、実GASの結果を分ける。計測できない欄には未確認と書く。
+- [ ] **判定**　閉じた一覧でのサムネイル要求100→0、節約時のジャンプ画像要求20→0、100カード初期挿入200→100、プレビュー切替の画像再取得0を実測で確認する。最初の3指標は公開閲覧の初回、未操作、キャッシュなしで比較し、プレビューは編集権限を持つ画面で比較する。所要時間が悪化した場合は前景通信と背景処理を切り分けて再計測する。シーン間のPannellum再利用は生成が遅延の主因と分かった場合の別検証にする。
+- [ ] **回帰**　`node --test "tests/*.test.js"`、`npm run vendor:check`、`npm run test:browser`、`git diff --check` を実行。失敗0件、スキップ理由と未検証範囲を明記。シミュレーターで実機確認を代用した扱いにしない。
+- [ ] **記録**　README両言語から旧サイドバー幅・操作説明を更新し、編集、移動、プレビュー、添付、実測条件と制限を記載。変更差分を自己レビューし、保存データや配信先に変更がないことを確認する。
+- [ ] **コミットとプッシュ**　`git commit -m "Document tour editing and measured navigation costs"`。検証済みの変更を現在の作業ブランチへ通常プッシュし、SHA、検証結果、未確認事項を報告する。
