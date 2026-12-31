@@ -15,6 +15,87 @@ async function waitForFolderCalls(page, count) {
   await page.waitForFunction(n => __HARNESS_CALLS__.filter(c => c.method === 'navigateToFolder' && c.completedAt).length >= n, count);
 }
 
+async function addJump(page, targetId) {
+  await page.evaluate(jumpSceneId => {
+    const center = is2DMode ? 50 : 0;
+    addSpotToViewer({ fileId: currentFileId, jumpSceneId, pitch: center, yaw: center }, 'jump');
+  }, targetId);
+  return page.locator('.hs-marker-jump');
+}
+
+test('子フォルダを閲覧しても表示中の360°写真から元の一覧の案内図へジャンプできる', async ({ page }) => {
+  await openFolders(page);
+  const marker = await addJump(page, 'fixture-scene-2d');
+  await page.evaluate(() => {
+    __HARNESS_BEHAVIOR__.navigateToFolder = { response: { images: [] } };
+  });
+  await page.locator('.scene-folder-item').click();
+  await waitForFolderCalls(page, 1);
+  await marker.hover();
+  const tooltip = await page.locator('.jump-hover-tooltip').textContent();
+  await marker.click();
+  expect(await page.evaluate(() => [currentFileId, folderStack.length, getSceneImageById(currentFileId)]))
+    .toEqual(['fixture-scene-2d', 1, null]);
+  expect(tooltip).toContain('避難経路図');
+  await page.waitForFunction(() => is2DMode && !isSwitching);
+  await expect(page.locator('#scene-prev')).toBeDisabled();
+  await expect(page.locator('#scene-next')).toBeDisabled();
+  await page.locator('#btn-home').click();
+  expect(await page.evaluate(() => [currentFileId, folderStack.length])).toEqual(['fixture-scene-360', 0]);
+});
+
+test('親一覧に戻った後も子の2D案内図から同じ子の写真にジャンプできる', async ({ page }) => {
+  await openFolders(page);
+  await page.evaluate(() => {
+    const images = allImages.filter(img => img.type !== 'folder').map(img => ({
+      ...img, id: 'child-' + img.type, isRootScene: false, isHome: false, parentFolderId: 'fixture-subfolder'
+    }));
+    __HARNESS_BEHAVIOR__.navigateToFolder = { response: { images } };
+  });
+  await page.locator('.scene-folder-item').click();
+  await page.locator('[data-id="child-2D"] .scene-item-name').click();
+  await page.waitForFunction(() => is2DMode && !isSwitching);
+  const marker = await addJump(page, 'child-360');
+  await page.locator('#scene-list-toggle').click();
+  await page.locator('#sidebar-back-btn').click();
+  await marker.click();
+  expect(await page.evaluate(() => [currentFileId, folderStack.length, getSceneImageById(currentFileId)]))
+    .toEqual(['child-360', 0, null]);
+  await page.waitForFunction(() => !is2DMode && !isSwitching);
+  await expect(page.locator('#scene-prev')).toBeDisabled();
+  await expect(page.locator('#scene-next')).toBeDisabled();
+  expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'navigateToFolder'))).toHaveLength(1);
+});
+
+test('開いた一覧で初めて取得したジャンプ先も引き続き選べる', async ({ page }) => {
+  await openFolders(page);
+  const marker = await addJump(page, 'child-map');
+  await page.evaluate(() => {
+    const scene = { ...getSceneImageById('fixture-scene-2d'), id: 'child-map', isRootScene: false, parentFolderId: 'fixture-subfolder' };
+    __HARNESS_BEHAVIOR__.navigateToFolder = { response: { images: [scene] } };
+  });
+  await page.locator('.scene-folder-item').click();
+  await waitForFolderCalls(page, 1);
+  await marker.click();
+  expect(await page.evaluate(() => [currentFileId, folderStack.length])).toEqual(['child-map', 1]);
+});
+
+test('一覧更新で消えたジャンプ先を保存済みの一覧から開かない', async ({ page }) => {
+  await openFolders(page);
+  const marker = await addJump(page, 'fixture-scene-2d');
+  await page.evaluate(() => {
+    __HARNESS_BEHAVIOR__.getConfig = { response: { images: allImages.filter(img => img.id !== 'fixture-scene-2d') } };
+    __HARNESS_BEHAVIOR__.navigateToFolder = { response: { images: [] } };
+  });
+  await page.locator('.scene-folder-item').click();
+  await waitForFolderCalls(page, 1);
+  await page.locator('#scene-refresh-btn').click();
+  await page.waitForFunction(() => !isRefreshingSceneList && !folderStack.length);
+  await marker.click();
+  await expect(page.locator('#toast-msg')).toHaveText('ジャンプ先のシーンが見つかりません。');
+  expect(await page.evaluate(() => currentFileId)).toBe('fixture-scene-360');
+});
+
 test('子フォルダを二度押しても履歴は一段', async ({ page }) => {
   await openFolders(page);
   const pendingDepth = await page.evaluate(() => {

@@ -819,23 +819,20 @@ test('jump tooltips use the latest extensionless scene name then saved label and
   const buildMarker = getFunctionSource(app, 'buildMarkerElement');
   const render2D = getFunctionSource(app, 'render2DHotspots');
   const showTooltip = getFunctionSource(app, 'showJumpTooltip');
-  const displayName = getFunctionSource(app, 'getSceneDisplayName');
-  const jumpDisplayName = getFunctionSource(app, 'getJumpSceneDisplayName');
 
   assert.match(buildMarker, /bindHotspotInteractions\(container,\s*args\)/);
   assert.match(render2D, /bindHotspotInteractions\(marker,\s*hs\)/);
   assert.match(getFunctionSource(app, 'bindHotspotInteractions'), /showJumpTooltip\(container,\s*args\.jumpSceneId,\s*args\.label\)/);
   assert.match(showTooltip, /getJumpSceneDisplayName\(jumpSceneId,\s*savedLabel\)/);
 
-  const scenes = new Map([
-    ['target', { id: 'target', name: '校内.体育館.PNG' }]
-  ]);
   const context = {
-    getSceneImageById(id) { return scenes.get(id) || null; }
+    allImages: [{ id: 'target', name: '校内.体育館.PNG' }],
+    displayedSceneImages: [{ id: 'target', name: '旧体育館.PNG' }, { id: 'map', name: '校舎図.png' }]
   };
-  vm.createContext(context);
-  vm.runInContext(`${displayName}\n${jumpDisplayName}`, context);
+  const names = ['getSceneImageById', 'getRootSceneImageById', 'getJumpSceneImageById', 'getSceneDisplayName', 'getJumpSceneDisplayName'];
+  vm.runInNewContext(names.map(name => getFunctionSource(app, name)).join('\n'), context);
   assert.equal(context.getJumpSceneDisplayName('target', '古い保存名'), '校内.体育館');
+  assert.equal(context.getJumpSceneDisplayName('map', '古い保存名'), '校舎図');
   assert.equal(context.getJumpSceneDisplayName('missing', '保存済みラベル'), '保存済みラベル');
   assert.equal(context.getJumpSceneDisplayName('missing', ''), 'missing');
 });

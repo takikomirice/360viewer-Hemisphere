@@ -998,6 +998,7 @@ var editModeWasDragging = false;  // 直前にドラッグだった場合 true
 var pendingYaw      = null;   // クリック地点のYaw（保存待ち）
 var toastTimer      = null;   // トーストの自動非表示タイマー
 var allImages       = null;   // フォルダモード時の全画像リスト {id, name, imageUrl}
+var displayedSceneImages = null; // 別フォルダを閲覧中も表示中の写真が属する一覧をジャンプ用に保つ
 var homeImageId     = null;   // scenesでホーム設定されたルート画像のファイルID
 var folderStack     = [];     // サブフォルダナビゲーション用スタック [{id, name, items}]
 var pendingSceneListRequest = null; // 子フォルダ取得・ルート更新の応答を識別する
@@ -2414,6 +2415,8 @@ function syncSceneNavigation() {
   nav.hidden = false;
   var ids = getOrderedSceneImageIds(allImages);
   var index = ids.indexOf(currentFileId);
+  if (index >= 0) displayedSceneImages = allImages;
+  else if (!currentFileId) displayedSceneImages = null;
   var busy = isSceneListBusy() || isHotspotFormSessionActive();
   var disabled = busy || !sceneDisplayReady || index < 0 || ids.length < 2;
   // Disabling a focused button blurs it. Do not steal focus if the user moved on.
@@ -3128,6 +3131,7 @@ function refreshSceneList() {
       }
 
       allImages = sortSceneListItems(config.images);
+      displayedSceneImages = null;
       folderStack = []; // ルートに戻るためスタックをクリア
       sceneThumbnailCache.clear();
       buildSceneSidebar(allImages);
@@ -6969,7 +6973,7 @@ function onMarkerClick(evt, args) {
   setSceneListOpen(false);
 
   if (args && args.jumpSceneId) {
-    var target = getSceneImageById(args.jumpSceneId);
+    var target = getJumpSceneImageById(args.jumpSceneId);
     if (target) {
       stopGyroIfActive('jump');
       previousSceneId = currentFileId; // 振り返り視点用: 移動前のシーンIDを記憶
@@ -7829,11 +7833,14 @@ function placeHotspotTooltip(markerEl, tip) {
   tip.style.top = Math.min(top, window.innerHeight - tip.offsetHeight - 8) + 'px';
 }
 
-/**
- * ジャンプ先ホバーツールチップを表示する
- */
+function getJumpSceneImageById(id) {
+  var scene = getSceneImageById(id);
+  if (scene) return scene.type === 'folder' ? null : scene;
+  return displayedSceneImages !== allImages ? getRootSceneImageById(displayedSceneImages, id) : null;
+}
+
 function getJumpSceneDisplayName(jumpSceneId, savedLabel) {
-  var scene = getSceneImageById(jumpSceneId);
+  var scene = getJumpSceneImageById(jumpSceneId);
   var currentName = scene ? getSceneDisplayName(scene) : '';
   return currentName || String(savedLabel || '').trim() || String(jumpSceneId || '');
 }
