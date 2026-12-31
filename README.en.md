@@ -87,8 +87,8 @@ Run **"設定"** → **"編集用URLを生成・更新"** to generate the edit U
 
 #### Method B (iframe embed)
 
-1. Open the viewer and click the **"Embed code"** button in the top right
-2. Copy the generated iframe code (internal or external version)
+1. Open the viewer and click the **link icon** in the top right
+2. Select **iframe** and copy the public embed code.
 3. In Google Sites, click **"Embed"** → **"Embed HTML"** and paste the code
 
 ---
@@ -117,20 +117,20 @@ Theme switching remains available while a scene loads. After the first scene is 
 - Hover over a marker or focus it to see its name. Each 22px marker has a 44px target. Click, tap, or press Enter or Space to open details on the right or, at widths up to 700px, at the bottom.
 - Drag the background to look around with the panel open. Select a photo to enlarge it or press play to hear audio. Esc closes the enlarged photo first, then the panel. Quizzes open as flip cards.
 - Select a jump marker to go to its destination. Panels, quizzes and tooltips use a translucent liquid glass finish. The viewer has no permanent instruction bar.
-- **Viewer controls**
+- **Viewer controls** share one glass toolbar at the top right. It starts expanded. Select the rightmost chevron to collapse it and the three dots to reopen it.
   - **Fullscreen**: Enter fullscreen mode
   - **Home**: Jump to the scene marked as home in `scenes` (folder mode only)
-  - **Quality toggle**: Switch between low-load (fast) ↔ high quality (high)
+  - **Quality** shows the current setting as a speedometer (fast) or HD (high). Select it to switch quality.
   - **Gyro** (mobile only): Tilt your device to control the view
 - **Sharing** generates a public link, iframe or QR code without the edit key.
 - **URL parameters**: `?mode=internal` / `?mode=public` opens a read-only view; `?quality=high` / `?quality=fast` sets the initial quality
 
 ### Edit Mode (for teachers)
 
-1. Open the edit URL from `EDIT_URL` and select **Edit Mode**.
+1. Open the edit URL from `EDIT_URL` and select the pen icon at the top right. It appears only if you have editing permission.
 2. Select **Add** on the left and click a location on the photo. Keyboard activation starts at the center.
 3. Choose an explanation, quiz or jump. Single images cannot have a jump destination. Opening the form closes the photo list and hides the navigation and editing tools.
-4. Fill in the fields and click **"Save"**:
+4. Fill in the form. The white check on blue saves a new marker or updates an existing one. Select × to cancel or, for a new marker, the left arrow to return to the type selector.
    - **Label** (required for ordinary markers; in jump mode the label field is hidden and disabled, new jumps stay blank, and an existing saved label is preserved)
    - **Description**
    - **Link**: External URL (https://...)
@@ -138,9 +138,9 @@ Theme switching remains available while a scene loads. After the first scene is 
    - **Photo** — Upload a JPEG, PNG or WebP in either mode. In folder mode you can also choose a photo from the same folder.
    - **Audio** (optional, one item maximum): Select, trim, adjust, and encode audio to MP3 in the browser, then attach it to the hotspot
    - **Jump to scene** (folder mode only, required): Navigate to another scene on click. View mode shows the latest destination scene name, falling back to the saved label and then the ID only when the target is missing
-5. Select an existing marker to edit it. To open the edit, move and delete menu, right-click the marker, long-press it on a touch screen, or focus it and press **Shift+F10**.
-   - To adjust a position in the form, select **位置を調整**, drag the marker and press **完了**. You can undo and redo unsaved position changes or cancel the adjustment. Clicking or tapping a location on the photo returns directly to the form. Dragging the background leaves the position unchanged. Save the form to apply the change.
-   - Save or cancel the form before opening **Preview**. Switching modes preserves the current photo, direction and zoom. If you navigate in preview, returning to editing keeps you at the new location.
+5. Select a marker to edit it. To open the action menu, right-click or long-press the marker, or focus it and press **Shift+F10**. The icons appear in one row. Use the pencil to edit, the four-way arrow to move or the trash can to delete after confirmation.
+   - Select the **four-way arrow** in the form and drag the marker. The curved left and right arrows undo and redo unsaved position changes. Select × to cancel the adjustment. The check returns to the form without saving. Clicking or tapping the photo sets the position and returns to the form. Dragging the background leaves the position unchanged.
+   - Save or cancel the form, then select the **eye icon** to preview saved changes. Select the pen to resume editing. Both switches preserve the current photo, direction and zoom, even if you navigate during preview.
 6. **In folder mode**: right-click an image in the scene list → "Change settings" (saves name, type, and north correction together), "Set as home", "Show properties", or "Delete photo". Renaming preserves the original image extension. Because 360 and 2D coordinates have different meanings, a scene with saved hotspots cannot switch between those types until its hotspots are deleted
 7. **Upload photo**: Use the **"⬆ Upload photo"** button in the scene list to upload a 360° panorama or 2D flat map directly to Google Drive (requires a folder URL in config)
 8. **Refresh scene list**: In folder mode, click the **refresh button (↻)** at the left of the scene list to reload the image list
