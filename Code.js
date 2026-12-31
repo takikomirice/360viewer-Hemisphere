@@ -5563,8 +5563,8 @@ function assertHotspotSceneTypeUnchanged_(data, currentSceneType) {
   }
 }
 
-/** 写真・ジャンプ参照が同じ設定ルート内の登録画像を指すことを検証する。 */
-function validateHotspotRelatedIds_(data, storageContext, allowedExistingPhotoId, allowedExistingAudioId) {
+/** 添付・ジャンプ参照を検証する。単一画像では更新対象行の既存ジャンプIDのみ保持できる。 */
+function validateHotspotRelatedIds_(data, storageContext, allowedExistingPhotoId, allowedExistingAudioId, allowedExistingJumpSceneId) {
   const photoId = String(data && data.photoId || '').trim();
   const audioIdWasSpecified = !!(data && Object.prototype.hasOwnProperty.call(data, 'audioId'));
   const audioId = String(
@@ -5582,7 +5582,7 @@ function validateHotspotRelatedIds_(data, storageContext, allowedExistingPhotoId
   if (jumpSceneId && (audioId || hasAudioUpload)) {
     throw new Error('ジャンプ用ホットスポットには音声を添付できません。');
   }
-  if (!storageContext.rootFolderId && jumpSceneId) {
+  if (!storageContext.rootFolderId && jumpSceneId && jumpSceneId !== allowedExistingJumpSceneId) {
     throw new Error('単一画像モードではジャンプ先を指定できません。');
   }
   if (photoId) {
@@ -5612,7 +5612,7 @@ function validateHotspotRelatedIds_(data, storageContext, allowedExistingPhotoId
       throw new Error('現在の添付音声を正式な保存先で確認できません。');
     }
   }
-  if (jumpSceneId) getEditableSceneContext_(jumpSceneId);
+  if (storageContext.rootFolderId && jumpSceneId) getEditableSceneContext_(jumpSceneId);
   return { photoId: photoId, audioId: audioId, jumpSceneId: jumpSceneId };
 }
 
@@ -6099,8 +6099,9 @@ function updateHotspot(data, hotspotId) {
 
     const previousRow = allData[targetRowIndex - 2];
     const previousPhotoId = String(previousRow[10] || '').trim();
+    const previousJumpSceneId = String(previousRow[11] || '').trim();
     const previousAudioId = String(previousRow[AUDIO_ID_COL_INDEX] || '').trim();
-    const relatedIds = validateHotspotRelatedIds_(data, storageContext, previousPhotoId, previousAudioId);
+    const relatedIds = validateHotspotRelatedIds_(data, storageContext, previousPhotoId, previousAudioId, previousJumpSceneId);
     const normalizedUpload = data.photoUpload
       ? normalizeHotspotPhotoUpload_(data.photoUpload)
       : null;

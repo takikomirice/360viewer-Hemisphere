@@ -289,6 +289,70 @@ test('saveHotspot accepts a blank label only when a jump destination is preserve
   assert.equal(emptyResult.success, false);
 });
 
+test('single-image updates can only retain the jump ID already in the verified row', () => {
+  const rows = [
+    ['date', 'scene-b', '', '', '', 1, 2, 'circle', 'blue', 'info', '', 'other', 'jump-id', ''],
+    ['date', 'scene-a', '', '', '', 1, 2, 'circle', 'blue', 'info', '', 'garden', 'jump-id', ''],
+    ['date', 'scene-a', '庭', '', '', 1, 2, 'circle', 'blue', 'info', '', '', 'info-id', '']
+  ];
+  const writes = [];
+  const lookups = [];
+  const sheet = {
+    getLastRow() { return rows.length + 1; },
+    getRange(row) {
+      return {
+        getValues() { return rows.map(r => r.slice()); },
+        setValues(values) { writes.push({ row, data: values[0] }); }
+      };
+    },
+    appendRow(data) { writes.push({ data }); }
+  };
+  const context = baseContext({
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => sheet }) },
+    IMAGE_DRIVE_URL_CONFIG_KEY: 'IMAGE_DRIVE_URL',
+    SCENE_TYPE_360: '360',
+    SCENE_TYPE_2D: '2D',
+    getAppConfig_: () => ({ IMAGE_DRIVE_URL: 'scene-a' }),
+    extractDriveFolderId_: () => '',
+    extractDriveFileId_: url => url,
+    getReadableImageContext_(id) { lookups.push(id); return {}; },
+    getEditableSceneContext_(id) {
+      lookups.push(id);
+      if (id !== 'scene-a') throw new Error('未登録の移動先');
+      return { fileId: id, rootFolderId: 'root' };
+    },
+    assertEditToken_(data) {
+      if (data.__editToken !== 'valid') throw new Error('unauthorized');
+    }
+  });
+  installMarkerHelpers(context);
+  vm.runInContext(['normalizeSceneType_', 'getHotspotStorageContext_', 'validateHotspotRelatedIds_', 'buildNormalizedHotspot_',
+    'saveHotspot', 'updateHotspot'].map(getFunctionSource).join('\n'), context);
+  const data = { fileId: 'scene-a', label: '', pitch: 3, yaw: 4, jumpSceneId: 'garden', __editToken: 'valid' };
+  assert.throws(() => context.updateHotspot({ ...data, __editToken: '' }, 'jump-id'), /unauthorized/);
+  assert.equal(context.saveHotspot(data).success, false);
+  assert.equal(context.updateHotspot(data, 'info-id').success, false);
+  assert.equal(context.updateHotspot({ ...data, jumpSceneId: 'other' }, 'jump-id').success, false);
+  assert.equal(context.updateHotspot({ ...data, fileId: 'scene-b' }, 'jump-id').success, false);
+  assert.equal(context.updateHotspot({ ...data, audioId: 'audio' }, 'jump-id').success, false);
+  assert.equal(writes.length, 0);
+
+  const result = context.updateHotspot(data, 'jump-id');
+  assert.equal(result.success, true, result.error);
+  assert.equal(result.hotspot.jumpSceneId, 'garden');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].row, 3);
+  assert.equal(writes[0].data[11], 'garden');
+  assert.equal(context.updateHotspot({ ...data, fileId: '' }, 'jump-id').success, false);
+  assert.deepEqual([...new Set(lookups)], ['scene-a']);
+
+  // フォルダでは同じIDを送っても、行き先の登録状況を再検証する。
+  context.extractDriveFolderId_ = () => 'root';
+  assert.match(context.updateHotspot(data, 'jump-id').error, /未登録の移動先/);
+  assert.equal(lookups.at(-1), 'garden');
+  assert.equal(writes.length, 1);
+});
+
 test('updateHotspot moves a blank-label jump without discarding marker metadata', () => {
   const stored = ['date', 'scene-a', '', '', '', 1, 2, 'diamond', 'pink', 'flag', 'photo-a', 'scene-b', 'jump-id', ''];
   let written = null;
