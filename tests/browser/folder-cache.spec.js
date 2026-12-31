@@ -44,8 +44,8 @@ test('子フォルダを閲覧しても表示中の360°写真から元の一覧
   expect(await page.evaluate(() => [currentFileId, folderStack.length])).toEqual(['fixture-scene-360', 0]);
 });
 
-test('親一覧に戻った後も子の2D案内図から同じ子の写真にジャンプできる', async ({ page }) => {
-  await openFolders(page);
+async function openChildMap(page, mode = 'public') {
+  await openFolders(page, mode);
   await page.evaluate(() => {
     const images = allImages.filter(img => img.type !== 'folder').map(img => ({
       ...img, id: 'child-' + img.type, isRootScene: false, isHome: false, parentFolderId: 'fixture-subfolder'
@@ -55,6 +55,10 @@ test('親一覧に戻った後も子の2D案内図から同じ子の写真にジ
   await page.locator('.scene-folder-item').click();
   await page.locator('[data-id="child-2D"] .scene-item-name').click();
   await page.waitForFunction(() => is2DMode && !isSwitching);
+}
+
+test('親一覧に戻った後も子の2D案内図から同じ子の写真にジャンプできる', async ({ page }) => {
+  await openChildMap(page);
   const marker = await addJump(page, 'child-360');
   await page.locator('#scene-list-toggle').click();
   await page.locator('#sidebar-back-btn').click();
@@ -65,6 +69,28 @@ test('親一覧に戻った後も子の2D案内図から同じ子の写真にジ
   await expect(page.locator('#scene-prev')).toBeDisabled();
   await expect(page.locator('#scene-next')).toBeDisabled();
   expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'navigateToFolder'))).toHaveLength(1);
+});
+
+test('親一覧に戻った後の画質変更と一括取込が表示中の子の写真に反映される', async ({ page }) => {
+  await openChildMap(page, 'edit');
+  await page.locator('#mode-toggle').click();
+  await page.locator('#scene-list-toggle').click();
+  await page.locator('#sidebar-back-btn').click();
+  await expect(page.locator('.scene-folder-item')).toBeVisible();
+  const before = await page.evaluate(() => sceneLoadGeneration);
+  await page.locator('#quality-toggle-btn').click();
+  await page.waitForFunction(() => !isSwitching);
+  expect.soft(await page.evaluate(() => [sceneLoadGeneration, currentFileId, imageQualityMode]))
+    .toEqual([before + 1, 'child-2D', 'high']);
+  await page.evaluate(() => {
+    __HARNESS_BEHAVIOR__.bulkImportStudentSheet = { response: { success: true, count: 1 } };
+    __HARNESS_BEHAVIOR__.loadHotspots = { response: { hotspots: [
+      { id: 'imported', fileId: currentFileId, label: '取込分', pitch: 20, yaw: 30 }
+    ] } };
+    document.querySelector('[data-action="import-student-data"]').click();
+  });
+  await expect(page.locator('[data-hotspot-id="imported"]')).toBeVisible();
+  expect(await page.evaluate(() => [folderStack.length, currentFileId])).toEqual([0, 'child-2D']);
 });
 
 test('開いた一覧で初めて取得したジャンプ先も引き続き選べる', async ({ page }) => {

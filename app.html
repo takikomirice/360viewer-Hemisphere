@@ -998,7 +998,7 @@ var editModeWasDragging = false;  // 直前にドラッグだった場合 true
 var pendingYaw      = null;   // クリック地点のYaw（保存待ち）
 var toastTimer      = null;   // トーストの自動非表示タイマー
 var allImages       = null;   // フォルダモード時の全画像リスト {id, name, imageUrl}
-var displayedSceneImages = null; // 別フォルダを閲覧中も表示中の写真が属する一覧をジャンプ用に保つ
+var displayedSceneImages = null; // 別フォルダを閲覧中も表示中の写真が属する一覧を保持
 var homeImageId     = null;   // scenesでホーム設定されたルート画像のファイルID
 var folderStack     = [];     // サブフォルダナビゲーション用スタック [{id, name, items}]
 var pendingSceneListRequest = null; // 子フォルダ取得・ルート更新の応答を識別する
@@ -3188,6 +3188,13 @@ function getSceneImageById(fileId) {
     if (allImages[i].id === fileId) return allImages[i];
   }
   return null;
+}
+
+// 現在の一覧を優先し、再表示とジャンプに限り、表示元の一覧も参照する。
+function getKnownSceneImageById(id) {
+  var scene = getRootSceneImageById(allImages, id);
+  if (scene || displayedSceneImages === allImages) return scene;
+  return getRootSceneImageById(displayedSceneImages, id);
 }
 
 function isCurrentSceneSettingsRequest(generation, fileId) {
@@ -5443,12 +5450,11 @@ function toggleQuality() {
   updateQualityToggleBtn();
 
   // 現在表示中のシーン画像データを取得して再ロード
-  var imgData = getSceneImageById(currentFileId);
+  var imgData = getKnownSceneImageById(currentFileId);
   if (!imgData) return;
 
-  var newImgData = Object.assign({}, imgData);
   previousSceneId = null; // 画質切り替え時は振り返り視点ではなく退避した視点を使う
-  loadScene(newImgData, savedYaw, savedPitch);
+  loadScene(imgData, savedYaw, savedPitch);
 }
 
 // =============================================
@@ -6985,7 +6991,7 @@ function onMarkerClick(evt, args) {
   setSceneListOpen(false);
 
   if (args && args.jumpSceneId) {
-    var target = getJumpSceneImageById(args.jumpSceneId);
+    var target = getKnownSceneImageById(args.jumpSceneId);
     if (target) {
       stopGyroIfActive('jump');
       previousSceneId = currentFileId; // 振り返り視点用: 移動前のシーンIDを記憶
@@ -7845,14 +7851,8 @@ function placeHotspotTooltip(markerEl, tip) {
   tip.style.top = Math.min(top, window.innerHeight - tip.offsetHeight - 8) + 'px';
 }
 
-function getJumpSceneImageById(id) {
-  var scene = getSceneImageById(id);
-  if (scene) return scene.type === 'folder' ? null : scene;
-  return displayedSceneImages !== allImages ? getRootSceneImageById(displayedSceneImages, id) : null;
-}
-
 function getJumpSceneDisplayName(jumpSceneId, savedLabel) {
-  var scene = getJumpSceneImageById(jumpSceneId);
+  var scene = getKnownSceneImageById(jumpSceneId);
   var currentName = scene ? getSceneDisplayName(scene) : '';
   return currentName || String(savedLabel || '').trim() || String(jumpSceneId || '');
 }
@@ -10144,7 +10144,7 @@ function reloadImportedScene() {
   var fileId = pendingImportSceneId;
   pendingImportSceneId = '';
   if (fileId !== currentFileId) return;
-  var currentImg = getSceneImageById(fileId) || (folderStack.length && getRootSceneImageById(folderStack[0].items, fileId));
+  var currentImg = getKnownSceneImageById(fileId);
   if (currentImg) loadScene(currentImg);
 }
 

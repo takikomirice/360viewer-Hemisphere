@@ -829,7 +829,7 @@ test('jump tooltips use the latest extensionless scene name then saved label and
     allImages: [{ id: 'target', name: '校内.体育館.PNG' }],
     displayedSceneImages: [{ id: 'target', name: '旧体育館.PNG' }, { id: 'map', name: '校舎図.png' }]
   };
-  const names = ['getSceneImageById', 'getRootSceneImageById', 'getJumpSceneImageById', 'getSceneDisplayName', 'getJumpSceneDisplayName'];
+  const names = ['getRootSceneImageById', 'getKnownSceneImageById', 'getSceneDisplayName', 'getJumpSceneDisplayName'];
   vm.runInNewContext(names.map(name => getFunctionSource(app, name)).join('\n'), context);
   assert.equal(context.getJumpSceneDisplayName('target', '古い保存名'), '校内.体育館');
   assert.equal(context.getJumpSceneDisplayName('map', '古い保存名'), '校舎図');
