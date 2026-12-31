@@ -374,6 +374,53 @@ for (const operation of ['子フォルダ', 'ホーム', '更新', '写真の選
   });
 }
 
+async function startMarkerMove(page, sceneType) {
+  await openHarness(page, { sceneType });
+  await enterEditMode(page);
+  await page.evaluate(() => {
+    const center = is2DMode ? 50 : 0;
+    addSpotToViewer({ fileId: currentFileId, label: '移動元', pitch: center, yaw: center }, 'moving');
+    __HARNESS_BEHAVIOR__.updateHotspot = { delay: 600 };
+  });
+  await page.locator('[data-hotspot-id="moving"]').click({ button: 'right' });
+  await page.locator('#hs-ctx-move-btn').click();
+  await expect(page.locator('#cancel-hotspot-move')).toBeVisible();
+}
+
+for (const [sceneType, next] of [['360', '2D'], ['2D', '360']]) {
+  for (const action of ['キャンセル', '削除する']) {
+    test(`マーカー移動中の写真削除確認で位置を更新しない ${sceneType} ${action}`, async ({ page }) => {
+      await startMarkerMove(page, sceneType);
+      await page.locator('#scene-list-toggle').click();
+      await page.locator('.scene-item.active .scene-menu-button').click();
+      await page.locator('#scene-context-menu [data-action="delete"]').click();
+      await page.getByRole('alertdialog').getByRole('button', { name: action }).click();
+      await page.waitForFunction(() => !pendingSceneWrites && !isSwitching);
+      const deleted = action === '削除する';
+      const displayed = deleted ? next : sceneType;
+      expect(await page.evaluate(() => ({
+        moves: __HARNESS_CALLS__.filter(c => c.method === 'updateHotspot').length,
+        deletes: __HARNESS_CALLS__.filter(c => c.method === 'deleteImageFile').map(c => c.args[0].fileId),
+        moving: hotspotMoveState.active,
+        current: currentFileId
+      }))).toEqual({
+        moves: 0, deletes: deleted ? ['fixture-scene-' + sceneType.toLowerCase()] : [],
+        moving: false, current: 'fixture-scene-' + displayed.toLowerCase()
+      });
+      await expect(page.locator(displayed === '2D' ? '#flat-map-img' : '.playwright-panorama-surface')).toBeVisible();
+    });
+  }
+}
+
+test('マーカー移動の保存中は写真削除確認を開かない', async ({ page }) => {
+  await startMarkerMove(page, '360');
+  await page.mouse.click(600, 420);
+  expect(await page.evaluate(() => {
+    requestSceneDelete(getSceneImageById(currentFileId));
+    return [hotspotMoveState.saving, !!document.getElementById('delete-confirmation')];
+  })).toEqual([true, false]);
+});
+
 for (const [sceneType, outcome] of [['360', 'success'], ['2D', 'error'], ['360', 'failure']]) {
   test(`表示写真の削除待ちに編集を始めず、応答後に表示中の写真を編集できる ${sceneType} ${outcome}`, async ({ page }) => {
     await openHarness(page, { sceneType });

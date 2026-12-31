@@ -3831,6 +3831,8 @@ function onHotspotMoveClick() {
 function requestSceneDelete(img) {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('delete-scene')) return false;
   if (!canEdit || !isEditMode || !img || !img.id) return;
+  if ((hotspotMoveState.active || hotspotMoveState.previewElement) &&
+      !cancelHotspotMove('', { silent: true })) return;
   var sceneName = String((img && img.name) || '');
   openDeleteConfirmation(
     '「' + sceneName + '」を削除しますか？\n' +
