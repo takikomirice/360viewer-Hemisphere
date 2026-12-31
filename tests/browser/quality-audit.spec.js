@@ -39,7 +39,7 @@ test('opt-in startup timing includes config and records the first display only',
   expect(record.status).toBe('loaded');
   expect(record.configDuration).toBeGreaterThanOrEqual(0);
   expect(record.duration).toBeGreaterThanOrEqual(record.configDuration);
-  expect(logs[0]).not.toMatch(/https:|fixture-scene|editToken/);
+  expect(logs[0]).not.toMatch(/https:|fixture-scene|editToken|__actor|playwright-owner/);
   await page.locator('#scene-list-toggle').click();
   await page.locator('.scene-item-name').nth(1).click();
   await expect(page.locator('#loading')).toBeHidden();

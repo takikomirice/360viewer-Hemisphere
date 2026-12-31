@@ -585,6 +585,7 @@ test('move preview start creates one matching ghost and dims the original marker
   let cancelled = 0;
   const context = {
     canEdit: true,
+    canEditHotspot: () => true,
     isEditMode: true,
     currentFileId: 'scene-a',
     is2DMode: false,
@@ -723,7 +724,7 @@ test('pointer handlers distinguish panorama drags from simple clicks and use poi
   }
 });
 
-test('move commit uses live 360/2D conversion, tokenized updateHotspot, and generation guards', () => {
+test('move commit uses live 360/2D conversion, authenticated updateHotspot, and generation guards', () => {
   const commit = getFunctionSource(app, 'commitHotspotMove');
   const currentRequest = getFunctionSource(app, 'isCurrentHotspotMoveRequest');
 
@@ -733,7 +734,7 @@ test('move commit uses live 360/2D conversion, tokenized updateHotspot, and gene
   assert.match(commit, /hotspotMoveState\.mode2D\s*\?\s*'2D'\s*:\s*'360'/);
   assert.match(commit, /hotspotMoveState\.saving\s*=\s*true/);
   assert.match(commit, /isCurrentHotspotMoveRequest\(/);
-  assert.match(commit, /\.updateHotspot\(withEditToken\(saveData\),\s*target\.id\)/);
+  assert.match(commit, /runEditRequest\('updateHotspot', saveData, \[target\.id\]\)/);
   assert.match(commit, /target\.pitch\s*=\s*coordinates\.pitch/);
   assert.match(commit, /target\.yaw\s*=\s*coordinates\.yaw/);
   assert.match(commit, /cancelHotspotMove\(/);
@@ -985,6 +986,7 @@ test('independent hotspot mutations in the same scene remain current together', 
   const context = {
     hotspotMutationGeneration: 0,
     pendingHotspotMutationRequests: {},
+    canEdit: true,
     sceneLoadGeneration: 8,
     currentFileId: 'scene-a'
   };
@@ -1079,7 +1081,7 @@ test('scene settings do not open when an in-flight hotspot move cannot be cancel
   let documentReads = 0;
   let cancelCalls = 0;
   const context = {
-    canEdit: true,
+    canManage: true,
     isEditMode: true,
     hotspotMoveState: { active: true, previewElement: {} },
     hasPendingHotspotMutationForScene() { return false; },
@@ -1107,7 +1109,7 @@ test('scene settings do not open while the same scene has a pending hotspot CRUD
   let cancelCalls = 0;
   const toasts = [];
   const context = {
-    canEdit: true,
+    canManage: true,
     isEditMode: true,
     pendingHotspotMutationRequests: {
       1: { id: 1, fileId: 'scene-a', operation: 'create', targetId: '' },
@@ -1192,11 +1194,6 @@ test('an older save success cannot close a popup now owned by another request or
 test('deleting during an unsent move preview cancels and cleans the move before the delete request', () => {
   let cancelCalls = 0;
   let deleteCalls = 0;
-  const runner = {
-    withSuccessHandler() { return this; },
-    withFailureHandler() { return this; },
-    deleteHotspot() { deleteCalls += 1; }
-  };
   const context = {
     openDeleteConfirmation(message, onConfirm) { onConfirm(); },
     isEditMode: true,
@@ -1212,8 +1209,11 @@ test('deleting during an unsent move preview cancels and cleans the move before 
     cancelHotspotMove() { cancelCalls += 1; return true; },
     currentFileId: 'scene-a',
     createHotspotMutationRequest(fileId) { return { id: 1, fileId }; },
-    google: { script: { run: runner } },
-    withEditToken(payload) { return payload; },
+    runEditRequest(method) {
+      assert.equal(method, 'deleteHotspot');
+      deleteCalls += 1;
+      return new Promise(() => {});
+    },
     showToast() {}
   };
   vm.createContext(context);

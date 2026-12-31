@@ -597,7 +597,7 @@ test('プレビューからの共有URLとQRと埋め込みは公開用の視点
   await openHarness(page);
   await enterEditMode(page);
   await page.evaluate(() => {
-    appBaseUrl = location.origin + '/?mode=edit&editKey=secret&token=' + editToken;
+    appBaseUrl = location.origin + '/?mode=edit&editKey=secret&__actor=' + actorKey;
     viewer.setYaw(42);
     viewer.setPitch(-23);
   });
@@ -612,7 +612,7 @@ test('プレビューからの共有URLとQRと埋め込みは公開用の視点
   await expect(output).toHaveValue(expected);
   await page.locator('label:has(input[value="iframe"])').click();
   expect(await output.inputValue()).toContain(`src="${expected}"`);
-  expect(await output.inputValue()).not.toMatch(/editKey|secret|token/i);
+  expect(await output.inputValue()).not.toMatch(/editKey|secret|token|__actor|playwright-owner/i);
 });
 
 test('編集権限がなくなったときは編集中の表示とプレビュー操作を残さない', async ({ page }) => {
@@ -628,12 +628,8 @@ test('編集権限がなくなったときは編集中の表示とプレビュ�
   await expect(page.locator('#fullscreen-btn')).toBeEnabled();
 });
 
-for (const query of ['mode=public', 'mode=internal', '', 'mode=edit', 'mode=edit&editKey=invalid']) {
+for (const query of ['mode=public', 'mode=internal', '', 'mode=edit&role=viewer', 'mode=edit&editKey=invalid']) {
   test(`編集権限のないURLでプレビューと編集を開けない ${query || 'default'}`, async ({ page }) => {
-    // GAS はキーが不正または未指定の編集URLにトークンを発行しない。
-    if (query.startsWith('mode=edit')) {
-      await page.addInitScript(() => Object.defineProperty(window, '__EDIT_TOKEN__', { value: '' }));
-    }
     await page.goto('/?' + query);
     await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
     await page.evaluate(() => toggleMode());
@@ -678,7 +674,7 @@ test('scene drag handles reorder only photos, preserve selection, and save one c
     folderId: 'fixture-root-folder',
     orderedFileIds: ['fixture-scene-2d', 'fixture-scene-360']
   });
-  expect(call.args[0].__editToken).toBeTruthy();
+  expect(call.args[0].__actor).toBeTruthy();
 
   await page.waitForTimeout(850);
   await page.locator('#scene-list .scene-item').first().click();

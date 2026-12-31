@@ -1,85 +1,80 @@
 // @section state
 var isEditMode      = false;  // 現在編集モードかどうか
-var appMode         = String((document.body && document.body.getAttribute('data-app-mode')) || ''); // URLパラメータ: 'public' | 'internal' | ''
-var editToken       = String(window.__EDIT_TOKEN__ || '');
-var editTokenRefreshPromise = null;
-var canEdit         = !!editToken;
+var appMode         = String((document.body && document.body.getAttribute('data-app-mode')) || '');
+var actorKey        = String(window.__EDIT_ACCESS__ && window.__EDIT_ACCESS__.actorKey || '');
+var canEdit         = !!(appMode === 'edit' && actorKey && window.__EDIT_ACCESS__.canEdit);
+var canManage       = canEdit && window.__EDIT_ACCESS__.canManage === true;
+var editableHotspotIds = new Set();
 // @section access
-function withEditToken(payload) {
-  var next = {};
-  if (payload && typeof payload === 'object') {
-    Object.keys(payload).forEach(function (key) {
-      next[key] = payload[key];
-    });
+function endEditAccess() {
+  if (!canEdit) return;
+  var drafting = isHotspotFormSessionActive() || hotspotMoveState.active || sceneSettingsTargetId;
+  var saving = hotspotSaveUiRequestId || hotspotMoveState.saving || isSavingSceneSettings;
+  canEdit = canManage = false;
+  actorKey = '';
+  window.__EDIT_ACCESS__ = null;
+  editableHotspotIds.clear();
+  clearHotspotCache();
+  toggleMode({ forceExit: true });
+  closeScenePropertiesDialog();
+  closeSceneContextMenu();
+  document.body.classList.remove('preview-mode');
+  document.querySelectorAll('.scene-menu-button, .scene-drag-handle, .scene-drop-zone').forEach(function (node) {
+    node.remove();
+  });
+  var confirmation = document.getElementById('delete-confirmation');
+  if (confirmation) confirmation.close();
+  document.querySelectorAll('#hotspot-popup input:not([type=radio]):not([type=checkbox]), #hotspot-popup textarea, #hotspot-popup select, ' +
+    '#scene-settings-name, #scene-settings-north-value, #upload-file-input').forEach(function (field) {
+    field.value = '';
+  });
+  document.getElementById('upload-status').textContent = '';
+  window.dispatchEvent(new Event('edit-access-lost'));
+  var message = '編集権限を確認できないため閲覧専用に切り替えました。' +
+    (saving ? '保存できませんでした。' : '') +
+    (drafting ? '下書きは未保存です。入力内容を破棄しました。' : '') +
+    'Google アカウントを確認して再読み込みしてください。';
+  document.getElementById('edit-access-warning').textContent = message;
+  updateAccessNotice();
+  showToast(message, 'error');
+}
+
+function runEditRequest(method, payload, extraArgs) {
+  function denied(code) {
+    return Object.assign(new Error(code), { code: code });
   }
-  next.__editToken = editToken;
-  return next;
-}
-
-function isExpiredEditTokenError(error) {
-  return String(error && error.message || error || '').indexOf(
-    '編集権限が確認できません。通常の編集画面を開き直してください。'
-  ) !== -1;
-}
-
-function refreshHotspotEditToken() {
-  if (editTokenRefreshPromise) return editTokenRefreshPromise;
-  var request = new Promise(function (resolve, reject) {
-    if (!canEdit || !google.script.url || typeof google.script.url.getLocation !== 'function') {
-      reject(new Error('編集権限を更新できません。configの最新の編集URLを確認してください。'));
-      return;
+  if (!canEdit || !actorKey) return Promise.reject(denied('EDIT_FORBIDDEN'));
+  var actor = actorKey;
+  function checkAccess(error) {
+    var message = String(error && (error.code || error.message) || error || '');
+    var match = message.match(/\b(IDENTITY_UNAVAILABLE|ACCOUNT_CHANGED|EDIT_FORBIDDEN|OWNER_ONLY)\b/);
+    if (!canEdit || actor !== actorKey) throw denied('EDIT_FORBIDDEN');
+    if (match) {
+      endEditAccess();
+      throw denied(match[1]);
     }
-    // GAS iframeのURLではなく、現在開いている編集URLから取得する。キーは保存しない。
-    google.script.url.getLocation(function (location) {
-      var params = location && location.parameter || {};
-      if (params.mode !== 'edit' || !params.editKey) {
-        reject(new Error('編集権限を更新できません。configの最新の編集URLを確認してください。'));
-        return;
-      }
-      google.script.run.withSuccessHandler(function (result) {
-        if (!result || typeof result.editToken !== 'string' || !result.editToken) {
-          reject(new Error('編集権限を更新できませんでした。もう一度お試しください。'));
-          return;
-        }
-        editToken = result.editToken;
-        resolve();
-      }).withFailureHandler(reject).refreshEditToken({ mode: params.mode, editKey: params.editKey });
-    });
-  });
-  editTokenRefreshPromise = request.then(function () {
-    editTokenRefreshPromise = null;
-  }, function (error) {
-    editTokenRefreshPromise = null;
-    throw error;
-  });
-  return editTokenRefreshPromise;
-}
-
-function runHotspotEditRequest(method, payload, extraArgs, canRetry) {
-  function send() {
-    return new Promise(function (resolve, reject) {
-      var runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
-      runner[method].apply(runner, [withEditToken(payload)].concat(extraArgs || []));
-    });
   }
-  var requestToken = editToken;
-  return send().catch(function (error) {
-    // この拒否は対象APIの副作用より前に発生する。通信エラーや部分成功は再送しない。
-    if (!isExpiredEditTokenError(error) || !canEdit || (canRetry && !canRetry())) throw error;
-    var renewed = editToken !== requestToken ? Promise.resolve() : refreshHotspotEditToken();
-    return renewed.then(function () {
-      if (canRetry && !canRetry()) throw error;
-      return send();
-    });
+  return new Promise(function (resolve, reject) {
+    var runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+    runner[method].apply(runner, [Object.assign({}, payload, { __actor: actor })].concat(extraArgs || []));
+  }).then(function (result) {
+    checkAccess(result && (result.code || result.error));
+    return result;
+  }, function (error) {
+    checkAccess(error);
+    throw error;
   });
 }
 
 function getHotspotEditFailureMessage(error, formClosed) {
-  var message = String(error && error.message || error || '');
-  var retained = formClosed ? '' : '入力内容は保持しています。';
-  return /編集権限/.test(message)
-    ? '編集権限を確認できませんでした。' + retained + 'configの最新の編集URLを確認してください。'
-    : '通信エラーが発生しました。' + retained + '再度お試しください。';
+  if (!canEdit) return '保存できませんでした。下書きは未保存です。Google アカウントを確認してください。';
+  var message = /編集権限/.test(String(error && error.message || error || ''))
+    ? '編集権限を確認できませんでした。' : '通信エラーが発生しました。';
+  return message + (formClosed ? '' : '入力内容は保持しています。') + '再度お試しください。';
+}
+
+function canEditHotspot(target) {
+  return canEdit && isEditMode && !!target && (canManage || editableHotspotIds.has(target.id));
 }
 
 function normalizeDeliveryMode(value) {
@@ -112,12 +107,12 @@ function updateViewingModeClasses() {
 
 function updateAccessNotice() {
   var viewOnlyNotice = document.getElementById('view-only-notice');
-  var editKeyWarning = document.getElementById('edit-key-warning');
+  var editAccessWarning = document.getElementById('edit-access-warning');
   var showViewOnly = !appMode && !canEdit && appMode !== 'public' && appMode !== 'internal';
   var showEditWarning = appMode === 'edit' && !canEdit && appMode !== 'public' && appMode !== 'internal';
 
   if (viewOnlyNotice) viewOnlyNotice.classList.toggle('visible', showViewOnly);
-  if (editKeyWarning) editKeyWarning.classList.toggle('visible', showEditWarning);
+  if (editAccessWarning) editAccessWarning.classList.toggle('visible', showEditWarning);
 }
 // @section mode
 // =============================================
@@ -147,6 +142,7 @@ function toggleMode(options) {
   var opts = options || {};
   var toggle = document.getElementById('mode-toggle');
   if (!canEdit) {
+    canManage = false;
     toggle.hidden = true;
     updateViewingModeClasses();
   }
@@ -204,8 +200,8 @@ function toggleMode(options) {
     // --- 編集モードへ ---
     closeQuizModal({ restoreFocus: false });
     closePhotoLightbox({ restoreFocus: false });
-    if (bulkInputGroup) bulkInputGroup.style.display = 'flex';
-    if (uploadBtn) uploadBtn.style.display = 'block';
+    if (canManage && bulkInputGroup) bulkInputGroup.style.display = 'flex';
+    if (canManage && uploadBtn) uploadBtn.style.display = 'block';
     badge.classList.add('edit-active');
     modeLabel.textContent = '編集中';
     badge.setAttribute('aria-label', '編集中');

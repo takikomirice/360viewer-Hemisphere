@@ -70,20 +70,20 @@ test('scene settings modal is responsive and scroll-safe', () => {
   assert.match(styles, /\.scene-context-menu-btn:disabled/);
 });
 
-test('scene settings requests are tokenized and saving is guarded against double submission', () => {
+test('scene settings requests are authenticated and saving is guarded against double submission', () => {
   const app = read(appPath);
   const openMenu = getFunctionSource(app, 'openSceneContextMenu');
   const openSettings = getFunctionSource(app, 'openSceneSettingsModal');
   const saveSettings = getFunctionSource(app, 'saveSceneSettings');
 
   assert.match(openMenu, /settingsButton\.disabled\s*=\s*!isEditMode/);
-  assert.match(openSettings, /if\s*\(\s*!canEdit\s*\|\|\s*!isEditMode/);
-  assert.match(openSettings, /\.getSceneSettings\(withEditToken\(\{\s*fileId:/);
-  assert.match(saveSettings, /if\s*\(\s*!canEdit\s*\|\|\s*!isEditMode/);
+  assert.match(openSettings, /if\s*\(\s*!canManage\s*\|\|\s*!isEditMode/);
+  assert.match(openSettings, /runEditRequest\('getSceneSettings', \{\s*fileId:/);
+  assert.match(saveSettings, /if\s*\(\s*!canManage\s*\|\|\s*!isEditMode/);
   assert.match(saveSettings, /if\s*\(\s*isSavingSceneSettings\s*\)\s*return/);
   assert.match(saveSettings, /isSavingSceneSettings\s*=\s*true/);
   assert.match(saveSettings, /scene-settings-save-btn/);
-  assert.match(saveSettings, /\.updateSceneSettings\(withEditToken\(/);
+  assert.match(saveSettings, /runEditRequest\('updateSceneSettings', /);
   assert.match(saveSettings, /name:\s*sceneName/);
   assert.match(saveSettings, /sceneName\s*=\s*String\([^)]*scene-settings-name/);
   assert.match(saveSettings, /[\\u0000-\\u001F\\u007F]/);
@@ -197,7 +197,7 @@ test('normalized settings merge preserves image URLs and updates current display
   assert.match(reload, /loadScene\(/);
 });
 
-test('home action is edit-mode and root-only, tokenized, and never navigates immediately', () => {
+test('home action is edit-mode and root-only, authenticated, and never navigates immediately', () => {
   const app = read(appPath);
   const openMenu = getFunctionSource(app, 'openSceneContextMenu');
   const requestHome = getFunctionSource(app, 'requestSetHomeScene');
@@ -206,14 +206,14 @@ test('home action is edit-mode and root-only, tokenized, and never navigates imm
   assert.match(openMenu, /!isEditMode/);
   assert.match(openMenu, /!isRootSceneItem\(img\)/);
   assert.match(openMenu, /isSceneHome\(img\)/);
-  assert.match(requestHome, /if\s*\(\s*!canEdit\s*\|\|\s*!isEditMode/);
-  assert.match(requestHome, /\.setHomeScene\(withEditToken\(\{\s*fileId:/);
+  assert.match(requestHome, /if\s*\(\s*!canManage\s*\|\|\s*!isEditMode/);
+  assert.match(requestHome, /runEditRequest\('setHomeScene', \{\s*fileId:/);
   assert.match(requestHome, /homeImageId\s*=/);
   assert.match(requestHome, /buildSceneSidebar\(allImages\)/);
   assert.doesNotMatch(requestHome, /loadScene\(/);
 });
 
-test('upload home checkbox is root-only and its tokenized payload includes setAsHome', () => {
+test('upload home checkbox is root-only and its authenticated payload includes setAsHome', () => {
   const index = read(indexPath);
   const app = read(appPath);
   const syncUpload = getFunctionSource(app, 'syncUploadHomeOption');

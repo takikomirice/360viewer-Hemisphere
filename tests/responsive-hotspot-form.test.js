@@ -136,13 +136,13 @@ test('edit-only scene and hotspot attachment Drive controls are accessible and u
   assert.doesNotMatch(index, />写真フォルダ<|>音声フォルダ</);
 
   const open = getFunctionSource(app, 'openHotspotFolderInDrive');
-  assert.match(open, /!canEdit\s*\|\|\s*!isEditMode/);
+  assert.match(open, /!canManage\s*\|\|\s*!isEditMode/);
   assert.match(open, /guardHotspotFormOperation\(/);
   assert.match(open, /hotspotFolderOpenPending/);
   assert.match(open, /window\.open\(/);
-  assert.ok(open.indexOf('window.open(') < open.indexOf('google.script.run'), 'blank tab must open before the asynchronous GAS API call');
+  assert.ok(open.indexOf('window.open(') < open.indexOf('runEditRequest('), 'blank tab must open before the asynchronous GAS API call');
   assert.match(open, /if\s*\(!popupTab\)[\s\S]*showToast[\s\S]*return false/);
-  assert.match(open, /getHotspotFolderUrlForEdit\(withEditToken\(\{\}\)\)/);
+  assert.match(open, /runEditRequest\('getHotspotFolderUrlForEdit', \{\}\)/);
   assert.match(open, /popupTab\.close\(\)/);
   assert.match(open, /setHotspotFolderButtonBusy\(false\)/);
 
@@ -167,7 +167,7 @@ test('edit-only scene and hotspot attachment Drive controls are accessible and u
 
 test('Drive controls follow the current mode, permission and folder context', () => {
   const sync = getFunctionSource(app, 'syncDriveFolderButtons');
-  for (const [canEdit, isEditMode, rootFolderId, expected] of [
+  for (const [canManage, isEditMode, rootFolderId, expected] of [
     [true, true, 'folder', ['open-folder-btn', 'open-hotspot-folder-btn']],
     [true, true, '', ['open-hotspot-folder-topbar-btn']],
     [true, false, 'folder', []],
@@ -177,7 +177,7 @@ test('Drive controls follow the current mode, permission and folder context', ()
   ]) {
     const visible = [];
     vm.runInNewContext(sync + '\nsyncDriveFolderButtons()', {
-      canEdit, isEditMode, rootFolderId,
+      canManage, isEditMode, rootFolderId,
       document: { getElementById() { return null; } },
       syncDriveFolderButton_(id, show) { if (show) visible.push(id); }
     });

@@ -75,7 +75,7 @@ test('thumbnail queue caps simultaneous requests, displays arrivals, and ignores
   let observer;
   const c = load(['requestSceneThumbnail', 'startSceneThumbnailQueue'], {
     sceneThumbnailGeneration: 0, sceneThumbnailObserver: null, sceneThumbnailCache: new Map(), sceneThumbnailActive: 0, sceneThumbnailResume: null,
-    isSwitching: false, sceneDisplayReady: true, canEdit: false, scenePrefetchActive: false,
+    isSwitching: false, sceneDisplayReady: true, canManage: false, scenePrefetchActive: false,
     sceneThumbnailDirectEnabled: false, scenePerformanceEnabled: false,
     document: { getElementById: () => list },
     IntersectionObserver: class {

@@ -96,7 +96,7 @@ test('閉じた編集一覧は新しい生成を止め、再表示で末尾の�
   await page.locator('#scene-list').evaluate(list => { list.scrollLeft = list.scrollWidth; });
   await expect(page.locator('.scene-thumbnail').last()).toHaveClass(/loaded/);
   const calls = await prepared();
-  expect(calls.every(c => c.__editToken === 'playwright-edit-token')).toBe(true);
+  expect(calls.every(c => c.__actor === 'playwright-owner')).toBe(true);
   expect(calls.some(c => c.fileId === 'scene-99')).toBe(true);
   expect(calls.length).toBeLessThan(20);
 });
