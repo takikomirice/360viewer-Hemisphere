@@ -95,9 +95,9 @@
 |---|---|---|
 | 1 | Astra medium 計測 `18b9dc1`→`ed04692`（照合8件）、Astra high 試作 `391110f`→`6d1cadc`→`9783434`→`3e126f0`→`5d3ebf6`（15件成功） | 計測と試作を別々の Gemini 4 Neon high が監査。軽微な3点修正とガラス調の追加も再監査合格、統合済み |
 | 2 | Astra high `391110f`→`ed0d2f6`→`80c5fb8`。指摘を再現した9件を含むブラウザ21件、Node 103件成功 | Gemini 4 Neon high の3点を修正し再監査合格。`1479d84` 統合後も21件成功 |
-| 3 | Astra xhigh `0d01fc8`→`ab59446`→`05cb66c`→`6bf887e`。対象357件成功、撮影用10件除外。修正後107件、Node 460件、vendor 成功 | Gemini 4 Neon xhigh の5点を修正。公開カードは幅390で94×86.1、1360で122.4×105px。編集時は操作域確保のため高さ最低88px。再監査合格、`2523baa` 統合 |
-| 4 | 未着手 | 未確認 |
-| 5 | 未着手 | 未確認 |
+| 3 | Astra xhigh `0d01fc8`→`ab59446`→`05cb66c`→`6bf887e`。対象357件成功、撮影用10件除外。修正後107件、Node 460件、vendor 成功 | Gemini 4 Neon xhigh の5点を修正。公開カードは幅390で94×86.1、1360で122.4×105px。編集時は操作域確保のため高さ最低88px。再監査合格、`2523baa` 統合後のブラウザ375件成功、撮影専用10件除外 |
+| 4 | Astra xhigh `a22e0ed`、4284で開始 | 起点照合済み |
+| 5 | Astra xhigh `a22e0ed`、4285で開始 | 起点照合済み |
 | 6 | 未着手 | 未確認 |
 | 7 | 未着手 | 未確認 |
 | 8 | 未着手 | 未確認 |
@@ -180,10 +180,10 @@
 
 **対象**　`app.html` の `buildSceneSidebar(images)`、`startSceneThumbnailQueue()`、`preloadJumpScenes(hotspots)`。試験は `tests/scene-sidebar-media.test.js`、`tests/browser/thumbnail-delivery.spec.js`、`tests/browser/metadata-prefetch.spec.js`、`tests/browser/hotspot-prefetch.spec.js`。
 
-- [ ] **試験を追加**　`100枚を閉じた一覧で一括取得しない`。公開閲覧で初回の一覧を閉じ、`expect(thumbnailRequests).toHaveLength(0)`。開いたら可視カードと左右各1枚以内、同時2件以下。末尾までスクロールして最後の画像が表示される。通信節約・2G・先読み無効でジャンプ20件を与え、前景以外は `expect(jumpImageRequests).toHaveLength(0)`。
-- [ ] **失敗を確認**　`npx playwright test thumbnail-delivery metadata-prefetch hotspot-prefetch`。表示前の先読みと全件取得を確認し、サムネイル、原画像、マーカー情報の要求を別々に数える。
-- [ ] **一覧を整理**　一度だけ整列してカードを作り、初期描画の再挿入・仮SVG生成を削る。`arrangeSceneItemsInDom` の利用は実際の並べ替え・復旧に絞る。`IntersectionObserver` で一覧を基準に対象を絞り、閉じると新規取得を止める。再表示・フォルダ変更で監視をリセットし、古い応答の排除、キャッシュ、編集時の縮小画像生成、直リンク失敗時のGAS取得は維持。空・未表示時にはタイマーを回し続けない。
-- [ ] **先読みを整理**　ジャンプ全件への `new Image()` と専用の既読集合を削る。ジャンプ先の情報優先は既存の最大4件を維持し、原画像はホバー・フォーカス後180msの `scheduleSceneImagePrefetch(fileId)` に集約。通信節約・低速・高画質・編集中の抑止、指定した配信方式、添付の遅延取得を保つ。
+- [x] **試験を追加**　`100枚を閉じた一覧で一括取得しない`。公開閲覧で初回の一覧を閉じ、`expect(thumbnailRequests).toHaveLength(0)`。開いたら可視カードと左右各1枚以内、同時2件以下。末尾までスクロールして最後の画像が表示される。通信節約・2G・先読み無効でジャンプ20件を与え、前景以外は `expect(jumpImageRequests).toHaveLength(0)`。
+- [x] **失敗を確認**　`npx playwright test thumbnail-delivery metadata-prefetch hotspot-prefetch`。表示前の先読みと全件取得を確認し、サムネイル、原画像、マーカー情報の要求を別々に数える。
+- [x] **一覧を整理**　一度だけ整列してカードを作り、初期描画の再挿入・仮SVG生成を削る。`arrangeSceneItemsInDom` の利用は実際の並べ替え・復旧に絞る。`IntersectionObserver` で一覧を基準に対象を絞り、閉じると新規取得を止める。再表示・フォルダ変更で監視をリセットし、古い応答の排除、キャッシュ、編集時の縮小画像生成、直リンク失敗時のGAS取得は維持。空・未表示時にはタイマーを回し続けない。
+- [x] **先読みを整理**　ジャンプ全件への `new Image()` と専用の既読集合を削る。ジャンプ先の情報優先は既存の最大4件を維持し、原画像はホバー・フォーカス後180msの `scheduleSceneImagePrefetch(fileId)` に集約。通信節約・低速・高画質・編集中の抑止、指定した配信方式、添付の遅延取得を保つ。
 - [ ] **確認**　同じブラウザ試験と `node --test tests/scene-sidebar-media.test.js tests/metadata-prefetch.test.js tests/hotspot-prefetch.test.js` が成功。切替前の応答が別のカードに出ず、サムネイル失敗時も名前で選べる。比較時の画像要求は初回の350ms待機を過ぎてから数え、一覧を開くと実際に取得が始まることも確認する。
 - [ ] **コミット**　`git commit -m "Limit tour image requests to visible cards and navigation intent"`
 
@@ -191,9 +191,9 @@
 
 **対象**　`index.html`、`styles.html`、`app.html`。既存の `openPopup(clientX, clientY, editArgs)`、`onSaveClick()`、`onMarkerClick(evt, args)`、`closePopup(options)` を引き継ぐ。試験は `tests/browser/responsive-layout.spec.js`、`tests/responsive-hotspot-form.test.js`、`tests/browser/audio-hotspot.spec.js`。
 
-- [ ] **試験を追加**　`入力位置はクリック位置によらない`。左右両端から開き、既存の `readPopupGeometry(page)` で `expect(Math.round(viewport.right - popup.right)).toBe(12)`、`expect(popup.width).toBe(340)`。700px以下への変更とキーボード表示相当の高さ縮小で、入力、選択写真、音声、座標を保持して保存・取消に到達可能。別の場所へ移動しようとしてもフォームが残る。両テーマで `expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5)` を検査する。
-- [ ] **閲覧試験を追加**　`解説パネルを開いたまま見回して選択を切り替える`。幅701pxと700pxで右端・下部の切替を検査する。ホバー・フォーカスだけでは詳細を開かず、タップは1回で開く。背景ドラッグで視点だけが変わり、AからBに切り替えても `await expect(page.locator('#active-info-popup')).toHaveCount(1)`。Bだけが強調され、Aの再生は停止し、遅れて届いたAの添付がBに入らない。
-- [ ] **失敗を確認**　`npx playwright test responsive-layout -g "入力位置|解説パネル|hotspot draft|hotspot form guard"`。現在はPCのクリック位置で解説と編集フォームの座標が変わる。
+- [x] **試験を追加**　`入力位置はクリック位置によらない`。左右両端から開き、既存の `readPopupGeometry(page)` で `expect(Math.round(viewport.right - popup.right)).toBe(12)`、`expect(popup.width).toBe(340)`。700px以下への変更とキーボード表示相当の高さ縮小で、入力、選択写真、音声、座標を保持して保存・取消に到達可能。別の場所へ移動しようとしてもフォームが残る。両テーマで `expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5)` を検査する。
+- [x] **閲覧試験を追加**　`解説パネルを開いたまま見回して選択を切り替える`。幅701pxと700pxで右端・下部の切替を検査する。ホバー・フォーカスだけでは詳細を開かず、タップは1回で開く。背景ドラッグで視点だけが変わり、AからBに切り替えても `await expect(page.locator('#active-info-popup')).toHaveCount(1)`。Bだけが強調され、Aの再生は停止し、遅れて届いたAの添付がBに入らない。
+- [x] **失敗を確認**　`npx playwright test responsive-layout -g "入力位置|解説パネル|hotspot draft|hotspot form guard"`。現在はPCのクリック位置で解説と編集フォームの座標が変わる。
 - [ ] **レイアウト**　`#hotspot-popup` と閲覧時の `#active-info-popup` に共通の端配置を適用する。既存の `visualViewport` 監視を使い、クリック座標によるパネル位置の計算を廃止。入力中にDOMを作り直さない。右上の操作と重ならないよう上端を確保し、位置調整時だけ小さな操作列に畳む。
 - [ ] **リキッドガラス調**　スポット関連のウインドウと吹き出しを既存の操作部に合わせ、明暗両テーマ・明暗の写真・ぼかし非対応時の可読性と操作性を確認する。
 - [ ] **選択と解除**　360°・2Dとも既存の `showLabelTooltip`、`showJumpTooltip` と `onMarkerClick` を利用する。選択中のマーカーとパネルを対応付け、`closeActiveInfoPopup` で強調解除・再生停止・フォーカス復帰を扱う。切替時には旧マーカーへフォーカスを戻さず、`isCurrentInfoPopupRequest` による古い応答の除外を維持する。
