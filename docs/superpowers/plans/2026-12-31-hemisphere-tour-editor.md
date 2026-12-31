@@ -96,8 +96,8 @@
 | 1 | Astra medium 計測 `18b9dc1`→`ed04692`（照合8件）、Astra high 試作 `391110f`→`6d1cadc`→`9783434`→`3e126f0`→`5d3ebf6`（15件成功） | 計測と試作を別々の Gemini 4 Neon high が監査。軽微な3点修正とガラス調の追加も再監査合格、統合済み |
 | 2 | Astra high `391110f`→`ed0d2f6`→`80c5fb8`。指摘を再現した9件を含むブラウザ21件、Node 103件成功 | Gemini 4 Neon high の3点を修正し再監査合格。`1479d84` 統合後も21件成功 |
 | 3 | Astra xhigh `0d01fc8`→`ab59446`→`05cb66c`→`6bf887e`。対象357件成功、撮影用10件除外。修正後107件、Node 460件、vendor 成功 | Gemini 4 Neon xhigh の5点を修正。公開カードは幅390で94×86.1、1360で122.4×105px。編集時は操作域確保のため高さ最低88px。再監査合格、`2523baa` 統合後のブラウザ375件成功、撮影専用10件除外 |
-| 4 | Astra xhigh `a22e0ed`、4284で開始 | 起点照合済み |
-| 5 | Astra xhigh `a22e0ed`、4285で開始 | 起点照合済み |
+| 4 | Astra xhigh `a22e0ed`→`ea1b2df`→`1d500a0`。ブラウザ31件、Node 34件成功。再訪時の直リンク失敗5件すべてGASへ切替 | Gemini 4 Neon xhigh 再監査合格。`38ea002` 統合後もブラウザ31件、指定Node 28件成功 |
+| 5 | Astra xhigh `a22e0ed`→`8aa1b6b`。ブラウザ294件＋追加14件、撮影用10件除外、Node 460件、vendor成功。全モードの下部案内を撤去 | Claude Code Opus 5.6 xhigh に監査依頼 |
 | 6 | 未着手 | 未確認 |
 | 7 | 未着手 | 未確認 |
 | 8 | 未着手 | 未確認 |
@@ -184,8 +184,11 @@
 - [x] **失敗を確認**　`npx playwright test thumbnail-delivery metadata-prefetch hotspot-prefetch`。表示前の先読みと全件取得を確認し、サムネイル、原画像、マーカー情報の要求を別々に数える。
 - [x] **一覧を整理**　一度だけ整列してカードを作り、初期描画の再挿入・仮SVG生成を削る。`arrangeSceneItemsInDom` の利用は実際の並べ替え・復旧に絞る。`IntersectionObserver` で一覧を基準に対象を絞り、閉じると新規取得を止める。再表示・フォルダ変更で監視をリセットし、古い応答の排除、キャッシュ、編集時の縮小画像生成、直リンク失敗時のGAS取得は維持。空・未表示時にはタイマーを回し続けない。
 - [x] **先読みを整理**　ジャンプ全件への `new Image()` と専用の既読集合を削る。ジャンプ先の情報優先は既存の最大4件を維持し、原画像はホバー・フォーカス後180msの `scheduleSceneImagePrefetch(fileId)` に集約。通信節約・低速・高画質・編集中の抑止、指定した配信方式、添付の遅延取得を保つ。
-- [ ] **確認**　同じブラウザ試験と `node --test tests/scene-sidebar-media.test.js tests/metadata-prefetch.test.js tests/hotspot-prefetch.test.js` が成功。切替前の応答が別のカードに出ず、サムネイル失敗時も名前で選べる。比較時の画像要求は初回の350ms待機を過ぎてから数え、一覧を開くと実際に取得が始まることも確認する。
-- [ ] **コミット**　`git commit -m "Limit tour image requests to visible cards and navigation intent"`
+- [x] **確認**　同じブラウザ試験と `node --test tests/scene-sidebar-media.test.js tests/metadata-prefetch.test.js tests/hotspot-prefetch.test.js` が成功。切替前の応答が別のカードに出ず、サムネイル失敗時も名前で選べる。比較時の画像要求は初回の350ms待機を過ぎてから数え、一覧を開くと実際に取得が始まることも確認する。
+- [x] **コミット**　`git commit -m "Limit tour image requests to visible cards and navigation intent"`
+
+- [x] **監査指摘の修正・再試験**　メタデータの先読み再開を確認し、通信節約設定単独の試験を分け、不要なログを除く。
+- [x] **再監査**　修正後の動作と試験を確認する。
 
 ### Task 5　端に固定した編集パネルと閲覧用の解説
 
@@ -194,14 +197,16 @@
 - [x] **試験を追加**　`入力位置はクリック位置によらない`。左右両端から開き、既存の `readPopupGeometry(page)` で `expect(Math.round(viewport.right - popup.right)).toBe(12)`、`expect(popup.width).toBe(340)`。700px以下への変更とキーボード表示相当の高さ縮小で、入力、選択写真、音声、座標を保持して保存・取消に到達可能。別の場所へ移動しようとしてもフォームが残る。両テーマで `expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5)` を検査する。
 - [x] **閲覧試験を追加**　`解説パネルを開いたまま見回して選択を切り替える`。幅701pxと700pxで右端・下部の切替を検査する。ホバー・フォーカスだけでは詳細を開かず、タップは1回で開く。背景ドラッグで視点だけが変わり、AからBに切り替えても `await expect(page.locator('#active-info-popup')).toHaveCount(1)`。Bだけが強調され、Aの再生は停止し、遅れて届いたAの添付がBに入らない。
 - [x] **失敗を確認**　`npx playwright test responsive-layout -g "入力位置|解説パネル|hotspot draft|hotspot form guard"`。現在はPCのクリック位置で解説と編集フォームの座標が変わる。
-- [ ] **レイアウト**　`#hotspot-popup` と閲覧時の `#active-info-popup` に共通の端配置を適用する。既存の `visualViewport` 監視を使い、クリック座標によるパネル位置の計算を廃止。入力中にDOMを作り直さない。右上の操作と重ならないよう上端を確保し、位置調整時だけ小さな操作列に畳む。
-- [ ] **リキッドガラス調**　スポット関連のウインドウと吹き出しを既存の操作部に合わせ、明暗両テーマ・明暗の写真・ぼかし非対応時の可読性と操作性を確認する。
-- [ ] **選択と解除**　360°・2Dとも既存の `showLabelTooltip`、`showJumpTooltip` と `onMarkerClick` を利用する。選択中のマーカーとパネルを対応付け、`closeActiveInfoPopup` で強調解除・再生停止・フォーカス復帰を扱う。切替時には旧マーカーへフォーカスを戻さず、`isCurrentInfoPopupRequest` による古い応答の除外を維持する。
-- [ ] **種類別の確認**　写真拡大から解説に戻る操作とEscの順序、クイズの中央表示、矢印からの直接移動を確認する。閉じた解説や古い強調が残らないことを検査する。
-- [ ] **操作とデータ**　左の「＋」または従来の背景クリックで新規追加、既存マーカーを選択して編集。右クリック・タッチ・キーボードからも編集、移動、削除に到達可能にする。新規の「解説／移動／クイズ」は既存の `info`、`jump`、`info + markerIcon=quiz` に対応。既存編集の種類は保持し、単一画像で移動先を要求しない。写真・音声・リンク・外観は展開式。クイズの問題と答え、既存の添付IDを保持する。
-- [ ] **保全試験**　`解説と写真と音声を同じスポットで開ける` で `await expect(popup).toContainText('チャペルの解説')` と写真・音声の表示、自動再生なしを検査。保存失敗とトークン失効時の既存試験も通す。閉じた後の遅延応答で別の解説を上書きしない。
-- [ ] **確認**　`npx playwright test responsive-layout audio-hotspot hotspot-prefetch` と `node --test tests/responsive-hotspot-form.test.js tests/hotspot-edit-session.test.js tests/hotspot-data-integrity.test.js` で失敗0件。
-- [ ] **コミット**　`git commit -m "Dock hotspot forms and preserve media and draft state"`
+- [x] **レイアウト**　`#hotspot-popup` と閲覧時の `#active-info-popup` に共通の端配置を適用する。既存の `visualViewport` 監視を使い、クリック座標によるパネル位置の計算を廃止。入力中にDOMを作り直さない。右上の操作と重ならないよう上端を確保し、位置調整時だけ小さな操作列に畳む。
+- [x] **リキッドガラス調**　スポット関連のウインドウと吹き出しを既存の操作部に合わせ、明暗両テーマ・明暗の写真・ぼかし非対応時の可読性と操作性を確認する。
+- [x] **選択と解除**　360°・2Dとも既存の `showLabelTooltip`、`showJumpTooltip` と `onMarkerClick` を利用する。選択中のマーカーとパネルを対応付け、`closeActiveInfoPopup` で強調解除・再生停止・フォーカス復帰を扱う。切替時には旧マーカーへフォーカスを戻さず、`isCurrentInfoPopupRequest` による古い応答の除外を維持する。
+- [x] **種類別の確認**　写真拡大から解説に戻る操作とEscの順序、クイズの中央表示、矢印からの直接移動を確認する。閉じた解説や古い強調が残らないことを検査する。
+- [x] **操作とデータ**　左の「＋」または従来の背景クリックで新規追加、既存マーカーを選択して編集。右クリック・タッチ・キーボードからも編集、移動、削除に到達可能にする。新規の「解説／移動／クイズ」は既存の `info`、`jump`、`info + markerIcon=quiz` に対応。既存編集の種類は保持し、単一画像で移動先を要求しない。写真・音声・リンク・外観は展開式。クイズの問題と答え、既存の添付IDを保持する。
+- [x] **保全試験**　`解説と写真と音声を同じスポットで開ける` で `await expect(popup).toContainText('チャペルの解説')` と写真・音声の表示、自動再生なしを検査。保存失敗とトークン失効時の既存試験も通す。閉じた後の遅延応答で別の解説を上書きしない。
+- [x] **確認**　`npx playwright test responsive-layout audio-hotspot hotspot-prefetch` と `node --test tests/responsive-hotspot-form.test.js tests/hotspot-edit-session.test.js tests/hotspot-data-integrity.test.js` で失敗0件。
+- [x] **コミット**　`git commit -m "Dock hotspot forms and preserve media and draft state"`
+
+- [x] **閲覧案内の撤去**　追加指定により「ドラッグで視点変更｜マーカーをクリックで詳細表示」の案内バーを全モードから取り除く。見回しと選択操作は維持する。
 
 ### Task 6　マーカーの位置調整と取り消し
 
