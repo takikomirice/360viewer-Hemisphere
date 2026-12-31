@@ -13,6 +13,9 @@
   --light: #ffffff60;
   --edge: #ffffffa6;
   --accent: #086cce;
+  --paper: #f5f9fd;
+  --field: white;
+  --line: #cad7e5;
   --gap: clamp(10px,1.4vw,20px);
   --foot: max(18px,env(safe-area-inset-bottom));
   --top: max(var(--gap),env(safe-area-inset-top));
@@ -25,13 +28,18 @@
   --light: #ffffff18;
   --edge: #ffffff45;
   --accent: #8eccff;
+  --paper: #152535;
+  --field: #203449;
+  --line: #47617b;
+  color-scheme: dark;
 }
 * {box-sizing:border-box}
 body {margin:0; background:#25282e; overflow:hidden; user-select:none}
 [hidden], #pano .pnlm-load-box {display:none!important}
 #pano {position:absolute; inset:0; background:#25282e; isolation:isolate}
 button {color:inherit; font:inherit; cursor:pointer; background:none; border:0; padding:0; touch-action:manipulation}
-button:focus-visible {outline:3px solid var(--accent); outline-offset:2px}
+:focus-visible {outline:3px solid var(--accent); outline-offset:2px}
+button:disabled {cursor:default; opacity:.6}
 svg {display:block; width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round}
 .glass {
   background:linear-gradient(120deg,var(--light),transparent 50%,#ffffff15),var(--glass);
@@ -71,13 +79,74 @@ button:active {transform:scale(.95)}
 .card .photo {display:block; width:100%; aspect-ratio:1.5; background-image:url(thumbs.webp); background-size:100% 600%; border-radius:9px; margin-bottom:4px}
 .card[aria-current=true] {box-shadow:inset 0 0 0 2px var(--accent); background:var(--light); color:var(--accent)}
 #pano .waypoint {display:grid; justify-items:center; gap:6px; color:white; font:600 12px/1.4 'Yu Gothic UI',sans-serif; white-space:nowrap}
-.waypoint b {display:grid; place-items:center; width:36px; height:36px; border-radius:50%; border:1px solid white; background:#132d4370; box-shadow:0 0 0 4px #ffffff38,0 2px 9px #0004,inset 0 0 8px #ffffff60; backdrop-filter:blur(4px); transition:.18s}
+.waypoint b,.pin {display:grid; place-items:center; width:36px; height:36px; border-radius:50%; border:1px solid white; background:#132d4370; box-shadow:0 0 0 4px #ffffff38,0 2px 9px #0004,inset 0 0 8px #ffffff60; backdrop-filter:blur(4px); transition:.18s}
 .waypoint:hover b,.waypoint:focus-visible b {background:#126ed6cc; transform:translateY(-3px)}
 .waypoint svg {width:21px; height:21px; stroke-width:2.6}
 .waypoint span {background:#101d2ea6; text-shadow:0 1px 2px #0005; border:1px solid #ffffff60; padding:2px 9px; border-radius:20px; backdrop-filter:blur(8px)}
 #restore {bottom:var(--foot); right:var(--gap); color:white; background:#0c172154}
 .clean .chrome,.clean .pnlm-hotspot-base,body:has(#strip:not([hidden])) .guide {display:none}
 #status {position:fixed; top:42%; left:50%; transform:translate(-50%,-50%); border-radius:20px; padding:8px 16px; z-index:2; font-size:13px; font-weight:600}
+#badge,#mode,#add,.action,footer button {border-radius:24px; padding:7px 13px; white-space:nowrap}
+#badge {background:#ffe6c4; color:#853700; font:700 12px/1.3 sans-serif; padding:5px 9px}
+#mode,.primary {background:#065fb9; color:white}
+#mode {font-size:13px; font-weight:700; min-height:32px}
+#author,#notice,.panel,#adjust,#tip {position:fixed; z-index:3}
+#notice,#tip {padding:5px 10px; border-radius:14px; font-size:13px; font-weight:600; pointer-events:none}
+#notice {top:calc(var(--top) + 49px); left:var(--gap); font-size:12px; color:white; background:#101d2ed9}
+#author {top:calc(var(--top) + 84px); left:var(--gap)}
+#add {display:flex; align-items:center; gap:6px; font-weight:700; min-height:44px}
+#add[aria-pressed=true] {background:#ffe6c4; color:#853700}
+.pin {color:white; background:#075ebc; font:bold 21px Georgia,serif}
+.pin::after {content:""; position:absolute; inset:-4px}
+.pin:hover,.pin:focus-visible {background:#05377b}
+.guide button[aria-pressed=true] {outline:3px solid white; outline-offset:3px; box-shadow:0 0 0 9px #066adb; border-radius:20px}
+#tip {z-index:4; max-width:calc(100vw - 16px); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; background-color:var(--paper)}
+#media label {display:inline-flex; align-items:center; gap:4px; margin-right:12px; min-height:34px}
+#media small {display:block}
+#media input {width:17px; height:17px; margin:0}
+body:has(#adjust:not([hidden])) .guide button[aria-pressed=true] {touch-action:none; cursor:move}
+.panel,dialog {color:var(--ink); background:var(--paper); box-shadow:0 8px 36px #07152244; border:1px solid var(--edge); border-radius:20px; padding:0; overflow:hidden; font-size:14px}
+.panel {top:calc(var(--top) + 52px); bottom:var(--foot); right:max(12px,env(safe-area-inset-right)); width:340px; display:flex; flex-direction:column; max-height:574px}
+#detail {bottom:calc(var(--foot) + 58px); max-height:430px}
+header,footer,#adjust {display:flex; align-items:center; gap:8px; padding:10px 14px; flex:none}
+header {justify-content:space-between; border-bottom:1px solid var(--line)}
+h2 {font-size:17px; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+header .round {flex:none; font-size:22px; background:var(--field)}
+.content {overflow:auto; padding:15px; overscroll-behavior:contain}
+.content>* {display:block; margin:0 0 14px}
+.content>:last-child {margin:0}
+label,summary {font-weight:600}
+input,select,textarea {accent-color:var(--accent); font:inherit; font-weight:400; color:inherit; background:var(--field)}
+input:not([type=checkbox]),select,textarea {display:block; width:100%; border:1px solid var(--line); border-radius:9px; padding:9px; margin-top:5px; resize:none}
+details {padding:10px 0; border-block:1px solid var(--line)}
+summary {cursor:pointer}
+details label {display:block; margin-top:10px}
+footer {border-top:1px solid var(--line); justify-content:flex-end; margin-top:auto}
+footer button,.action {min-height:40px; font-weight:700}
+.action:not(.primary) {background:var(--field); border:1px solid var(--line)}
+footer .action {margin-right:auto; padding-inline:10px}
+footer .primary {padding-inline:23px}
+#adjust {bottom:var(--foot); left:50%; transform:translateX(-50%); border-radius:32px; padding:6px}
+#adjust button {min-height:40px}
+#detail p,dialog p {white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; line-height:1.75}
+#detail a {color:var(--accent); overflow-wrap:anywhere}
+#detail audio,#photo {width:100%}
+img {display:block; width:100%; aspect-ratio:1.8; object-fit:cover; border-radius:12px}
+dialog {width:min(420px,90vw); text-align:center; overflow:auto; padding:16px}
+dialog::backdrop {background:#07152299; backdrop-filter:blur(4px)}
+#zoom {width:min(92vw,135vh)}
+#zoom button {margin-top:12px}
+#quiz p {font-size:18px; font-weight:700}
+#quiz .answer {animation:flip .25s ease-out}
+@keyframes flip {from {transform:rotateY(90deg)}}
+@media(max-width:700px) {
+  .panel {top:auto; right:8px; left:8px; width:auto; height:48dvh; max-height:calc(100dvh - var(--top) - var(--foot) - 86px)}
+  #detail {height:40dvh; max-height:calc(100dvh - var(--top) - var(--foot) - 135px)}
+  .brand:has(#badge:not([hidden])) span {display:none}
+  header,footer {padding:7px 10px}
+  footer {gap:4px}
+  .content {padding:12px}
+}
 @media(max-width:650px) {
   :root {--foot:max(14px,env(safe-area-inset-bottom))}
   .brand {font-size:13px; height:36px; padding:0 10px 0 7px; gap:4px}
@@ -93,8 +162,30 @@ button:active {transform:scale(.95)}
   .round, #current {position:relative}
   .round::after, #current::after {content:""; position:absolute; inset:-5px -2px}
   #menu button {min-height:44px}
+  #mode {position:relative}
+  #mode::after {content:""; position:absolute; inset:-6px -2px}
 }
-@media(max-height:500px) {:root {--top:10px; --foot:10px}}
+@media(max-width:430px) {
+  .brand {padding-inline:5px}
+  .tools {gap:3px; padding-inline:3px}
+  .tools .round::after {inset:-5px -1px}
+  #mode {padding-inline:8px; font-size:12px}
+}
+@media(max-width:360px) {
+  .brand span {display:none}
+  .brand:has(#badge:not([hidden])) svg {display:none}
+  .tools {gap:1px}
+  .tools .round::after,#mode::after {inset:-5px 0}
+  footer button {padding-inline:9px}
+}
+@media(max-height:500px) {
+  :root {--top:max(10px,env(safe-area-inset-top)); --foot:max(10px,env(safe-area-inset-bottom))}
+  .waypoint {position:relative}
+  .waypoint span {position:absolute; right:calc(100% + 8px); top:6px}
+  .content {padding:10px 14px}
+  header,footer {padding:6px 12px}
+  #photo img {aspect-ratio:3}
+}
 @media(prefers-reduced-motion:reduce) {* {transition:none!important; animation:none!important}}
 </style>
 </head>
@@ -108,9 +199,10 @@ button:active {transform:scale(.95)}
     <path d="M5 25Q15 25 26 17T32 11Q35 24 5 25" fill="#034db0"/>
     <path d="M4 17C-7 33 41 15 30 10" stroke="#fff" stroke-width="2.4"/>
     <path d="M9 14Q10 7 19 6" stroke="white" opacity=".72" stroke-width="2"/>
-  </svg>Hemisphere
+  </svg><span>Hemisphere</span><strong id="badge" hidden>編集中</strong>
 </div>
 <div class="tools glass chrome" role="group" aria-label="表示操作">
+  <button id="mode">編集</button>
   <button class="round" id="home" aria-label="最初の場所に戻る" title="最初の場所に戻る"><svg viewBox="0 0 24 24"><path d="M3 10 12 2.8 21 10v10a1 1 0 0 1-1 1h-5v-8H9v8H4a1 1 0 0 1-1-1z"/></svg></button>
   <button class="round" id="theme" aria-label="ダーク表示" title="ダーク表示" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.6 1.6m12.8 12.8L20 20M4 20l1.6-1.6M18.4 5.6 20 4"/></svg></button>
   <button class="round" id="full" aria-label="全画面表示" title="全画面表示" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5m-6 0H4a1 1 0 0 1-1-1v-5"/></svg></button>
@@ -128,6 +220,41 @@ button:active {transform:scale(.95)}
   <button class="round" id="grid" aria-controls="strip" aria-expanded="false" aria-label="場所の一覧" title="場所の一覧"><svg viewBox="0 0 24 24"><rect x="2" y="2" width="8" height="8" rx="2"/><rect x="14" y="2" width="8" height="8" rx="2"/><rect x="2" y="14" width="8" height="8" rx="2"/><rect x="14" y="14" width="8" height="8" rx="2"/></svg></button>
 </nav>
 <nav id="strip" aria-label="ツアーの場所" class="glass chrome" hidden></nav>
+<div id="notice" class="chrome" hidden>モック・保存はこの画面のみ</div>
+<div id="author" class="chrome" hidden>
+  <button id="add" class="glass" aria-pressed="false" aria-label="スポットを追加"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg><span>追加</span></button>
+</div>
+<div id="tip" class="glass" role="tooltip" hidden></div>
+<form class="panel" id="editor" aria-labelledby="form-title" hidden>
+  <header><h2 id="form-title">スポットを編集</h2><button type="button" class="round" id="dismiss" aria-label="編集を取り消して閉じる">×</button></header>
+  <div class="content">
+    <label>種類<select id="kind"><option value="info">解説</option><option value="jump">移動</option><option value="quiz">クイズ</option></select></label>
+    <label><span id="title-label">タイトル</span><input id="title" maxlength="60" required></label>
+    <label id="destination">移動先<select id="target"></select></label>
+    <label id="description"><span id="text-label">説明</span><textarea id="text" rows="3"></textarea></label>
+    <div id="media">
+      <label><input type="checkbox" id="image"> 写真</label>
+      <label><input type="checkbox" id="sound"> 音声</label>
+      <small>サンプルの写真・確認音を使用</small>
+    </div>
+    <details id="options">
+      <summary>リンク・外観</summary>
+      <label>リンク<input type="url" id="link" pattern="https?://.+" placeholder="https://"></label>
+      <label>アイコン<select id="icon"><option>i</option><option>★</option><option>◎</option></select></label>
+    </details>
+  </div>
+  <footer><button type="button" class="action" id="move">位置を調整</button><button type="button" id="cancel">取消</button><button class="primary">保存</button></footer>
+</form>
+<div id="adjust" class="glass" hidden>
+  <button class="action" id="undo">戻す</button><button class="action" id="redo">やり直す</button>
+  <button class="action" id="finish">調整を終了</button>
+</div>
+<aside id="detail" class="panel" aria-labelledby="name" hidden>
+  <header><h2 id="name"></h2><button class="round" id="close" aria-label="解説を閉じる">×</button></header>
+  <div class="content" id="body"></div>
+</aside>
+<dialog id="zoom" aria-label="写真の拡大表示"><img alt="チャペルの内観"><button class="action">写真を閉じる</button></dialog>
+<dialog id="quiz" aria-label="クイズ"><p></p><button id="flip" class="primary action">答えを見る</button> <button class="action" id="end">閉じる</button></dialog>
 <button id="restore" class="round" aria-label="操作を表示" hidden><svg viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></svg></button>
 <script>
 const $ = id => document.getElementById(id);
@@ -145,26 +272,155 @@ const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fov = () => Math.min(102, Math.max(67, innerWidth / innerHeight * 74));
 const scenes = {};
 let active = 0;
+let editing = false, adding = false, selected = null, draft = null, serial = 0;
+const dock = document.querySelector('.dock');
+
+function spot(data) {
+  return { id: ++serial, kind:'info', cssClass:'guide', createTooltipFunc:marker, ...data };
+}
+
+function marker(node) {
+  const item = this;
+  const button = document.createElement('button');
+  button.setAttribute('aria-label', item.title);
+  button.setAttribute('aria-pressed', 'false');
+  if (item.kind === 'jump') {
+    button.className = 'waypoint';
+    button.innerHTML = '<b><svg viewBox="0 0 24 24"><path d="m5 12 7-7 7 7m-14 7 7-7 7 7"/></svg></b><span></span>';
+    button.querySelector('span').textContent = item.title;
+  } else {
+    button.className = 'pin';
+    button.textContent = item.kind === 'quiz' ? '?' : item.icon || 'i';
+    button.onfocus = () => {
+      if (draft || selected === button) return;
+      const tip = $('tip');
+      tip.textContent = item.title;
+      tip.hidden = false;
+      const rect = button.getBoundingClientRect();
+      tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, rect.x + (rect.width - tip.offsetWidth)/2)) + 'px';
+      tip.style.top = (rect.top > tip.offsetHeight + 12 ? rect.top - tip.offsetHeight - 10 : rect.bottom + 10) + 'px';
+    };
+    button.onpointerenter = e => { if (e.pointerType === 'mouse') button.onfocus(); };
+    button.onblur = button.onpointerleave = hideTip;
+  }
+  button.onclick = () => {
+    if (draft || !viewer.isLoaded()) return;
+    panels();
+    hideTip();
+    closeDetail();
+    if (editing) edit(item);
+    else if (item.kind === 'jump') go(item.target);
+    else if (item.kind === 'quiz') showQuiz(item);
+    else showDetail(button, item);
+  };
+  node.append(button);
+}
+
+function hideTip() { $('tip').hidden = true; }
+
+// A local test sound keeps the packed mock playable offline (8-bit mono WAV).
+function testSound() {
+  const samples = new Uint8Array(64000);
+  for (let i = 0; i < samples.length; i++) {
+    samples[i] = 128 + 28 * Math.sin(i * Math.PI / 10) * Math.exp(-(i % 8000) / 1200);
+  }
+  const header = new Uint8Array([82,73,70,70,36,250,0,0,87,65,86,69,102,109,116,32,16,0,0,0,
+    1,0,1,0,64,31,0,0,64,31,0,0,1,0,8,0,100,97,116,97,0,250,0,0]);
+  return URL.createObjectURL(new Blob([header, samples], { type:'audio/wav' }));
+}
+const soundUrl = testSound();
+
+function closeDetail(restore = false) {
+  if (!selected) return;
+  $('body').querySelector('audio')?.pause();
+  $('body').replaceChildren();
+  $('detail').hidden = true;
+  selected.setAttribute('aria-pressed', 'false');
+  if (restore) selected.focus({ preventScroll:true });
+  selected = null;
+  hideTip();
+}
+
+function showDetail(button, item) {
+  selected = button;
+  button.setAttribute('aria-pressed', 'true');
+  $('name').textContent = item.title;
+  const body = $('body');
+  if (item.image) {
+    const photo = document.createElement('button');
+    photo.id = 'photo';
+    photo.setAttribute('aria-label', '写真を拡大');
+    const img = new Image();
+    img.alt = 'チャペルの内観';
+    img.src = places[0][1];
+    photo.append(img);
+    photo.onclick = () => {
+      $('zoom').querySelector('img').src = img.src;
+      $('zoom').showModal();
+    };
+    body.append(photo);
+  }
+  if (item.sound) {
+    const audio = new Audio(soundUrl);
+    audio.controls = true;
+    body.append(audio);
+  }
+  if (item.text) {
+    const p = document.createElement('p');
+    p.textContent = item.text;
+    body.append(p);
+  }
+  if (item.link) {
+    const link = document.createElement('a');
+    link.href = item.link;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = '関連ページを開く ↗';
+    body.append(link);
+  }
+  $('detail').hidden = false;
+  body.scrollTop = 0;
+}
+
+$('close').onclick = () => closeDetail(true);
+$('zoom').querySelector('button').onclick = () => $('zoom').close();
+$('end').onclick = () => $('quiz').close();
+function showQuiz(item) {
+  const question = $('quiz').querySelector('p');
+  question.className = '';
+  question.textContent = item.title;
+  $('flip').textContent = '答えを見る';
+  $('flip').onclick = () => {
+    const answer = question.classList.toggle('answer');
+    question.textContent = answer ? item.text : item.title;
+    $('flip').textContent = answer ? '問題に戻る' : '答えを見る';
+  };
+  $('quiz').showModal();
+}
+
 places.forEach(([name, panorama, yaw, pitch], i) => {
   const target = (i + 1) % places.length;
-  scenes[i] = { panorama, yaw, pitch, hotSpots: [{
-    yaw, pitch: -10, cssClass: 'guide',
-    createTooltipFunc(node) {
-      const jump = document.createElement('button');
-      jump.className = 'waypoint';
-      jump.innerHTML = '<b><svg viewBox="0 0 24 24"><path d="m5 12 7-7 7 7m-14 7 7-7 7 7"/></svg></b><span>' + places[target][0] + 'へ</span>';
-      jump.onclick = () => go(target);
-      node.append(jump);
-    }
-  }] };
+  scenes[i] = { panorama, yaw, pitch, hotSpots: [
+    spot({ yaw, pitch:-10, kind:'jump', target, title:places[target][0] + 'へ' })
+  ] };
+  $('target').add(new Option(name, i));
   const card = document.createElement('button');
   card.className = 'card';
   card.innerHTML = '<span class="photo" style="background-position:center ' + i * 20 + '%"></span>' + name;
   card.onclick = () => go(i);
   $('strip').append(card);
 });
+scenes[0].hotSpots.push(
+  spot({ yaw:19, pitch:17, title:'ステンドグラス', image:true, sound:true,
+    text:'高窓から差し込む光が、時間帯によってチャペルの表情を変えます。', link:'https://polyhaven.com/a/chapel_day' }),
+  spot({ yaw:34, pitch:14, title:'礼拝席', text:'中央の通路を挟んで、木製の長椅子が並んでいます。' })
+);
 
 function panels(open) {
+  if (open) {
+    closeDetail();
+    setAdding(false);
+  }
   for (const id of ['menu','strip']) {
     $(id).hidden = id !== open;
     document.querySelectorAll('[aria-controls="' + id + '"]').forEach(b => b.setAttribute('aria-expanded', id === open));
@@ -172,7 +428,9 @@ function panels(open) {
   if (open === 'strip') $('strip').children[active].scrollIntoView({block:'nearest',inline:'center'});
 }
 function go(i) {
-  if (!viewer.isLoaded()) return;
+  if (!viewer.isLoaded() || draft) return;
+  closeDetail();
+  setAdding(false);
   if ($('strip').contains(document.activeElement)) $('grid').focus();
   if ($('menu').contains(document.activeElement)) $('more').focus();
   panels();
@@ -187,11 +445,149 @@ function update() {
   [...$('strip').children].forEach((card,i) => card.setAttribute('aria-current', i === active));
 }
 function clean(hide) {
+  closeDetail();
+  setAdding(false);
   panels();
   document.body.classList.toggle('clean', hide);
   $('restore').hidden = !hide;
   $(hide ? 'restore' : 'more').focus({preventScroll:true});
 }
+
+function setAdding(on) {
+  adding = on;
+  $('add').setAttribute('aria-pressed', on);
+  $('add').querySelector('span').textContent = on ? '写真を選択・取消' : '追加';
+}
+$('add').onclick = () => {
+  panels();
+  setAdding(!adding);
+  if (adding) $('pano').focus();
+};
+$('mode').onclick = () => {
+  panels();
+  setAdding(false);
+  closeDetail();
+  editing = !editing;
+  $('badge').hidden = $('author').hidden = !editing;
+  $('notice').hidden = false;
+  $('mode').textContent = editing ? 'プレビュー' : '編集に戻る';
+};
+
+function fields() {
+  const kind = $('kind').value;
+  $('form-title').textContent = $('kind').selectedOptions[0].text + 'を編集';
+  $('title-label').textContent = kind === 'quiz' ? '問題' : 'タイトル';
+  $('text-label').textContent = kind === 'quiz' ? '答え' : '説明';
+  $('text').required = kind === 'quiz';
+  $('description').hidden = kind === 'jump';
+  $('destination').hidden = kind !== 'jump';
+  $('media').hidden = $('options').hidden = $('link').disabled = kind !== 'info';
+}
+$('target').onchange = () => {
+  const title = $('title');
+  if (!title.value || places.some(([name]) => title.value === name + 'へ')) {
+    title.value = $('target').selectedOptions[0].text + 'へ';
+  }
+};
+$('kind').onchange = () => {
+  fields();
+  if ($('kind').value === 'jump') $('target').onchange();
+};
+
+function showDraft() {
+  viewer.removeHotSpot(draft.pin.id);
+  const [pitch, yaw] = draft.points[draft.index];
+  Object.assign(draft.pin, { pitch, yaw });
+  viewer.addHotSpot(draft.pin);
+  draft.pin.div.querySelector('button').setAttribute('aria-pressed', 'true');
+  $('undo').disabled = draft.index === 0;
+  $('redo').disabled = draft.index === draft.points.length - 1;
+}
+
+function adjust(on) {
+  $('editor').hidden = on;
+  $('adjust').hidden = !on;
+  if (on) $('pano').focus();
+  else $('move').focus();
+}
+$('move').onclick = () => adjust(true);
+$('finish').onclick = () => adjust(false);
+$('undo').onclick = () => { draft.index--; showDraft(); };
+$('redo').onclick = () => { draft.index++; showDraft(); };
+
+function lockDraft(locked) {
+  $('home').disabled = $('mode').disabled = $('more').disabled = locked;
+  dock.hidden = $('author').hidden = locked;
+  $('editor').hidden = !locked;
+}
+function edit(original, point) {
+  setAdding(false);
+  const pin = original ? { ...original } : spot({ title:'新しいスポット' });
+  draft = { original, pin, points:[point || [pin.pitch, pin.yaw]], index:0 };
+  $('kind').value = pin.kind;
+  $('title').value = original ? pin.title : '';
+  $('target').value = pin.target ?? (active + 1) % places.length;
+  $('text').value = pin.text || '';
+  $('image').checked = !!pin.image;
+  $('sound').checked = !!pin.sound;
+  $('link').value = pin.link || '';
+  $('icon').value = pin.icon || 'i';
+  $('options').open = false;
+  fields();
+  showDraft();
+  lockDraft(true);
+  $('editor').querySelector('.content').scrollTop = 0;
+  $('title').focus({ preventScroll:true });
+}
+function finishEdit(item) {
+  viewer.removeHotSpot(draft.pin.id);
+  if (item) viewer.addHotSpot(item);
+  draft = null;
+  lockDraft(false);
+  (item ? item.div.querySelector('button') : $('add')).focus({ preventScroll:true });
+}
+$('dismiss').onclick = $('cancel').onclick = () => finishEdit(draft.original);
+$('editor').onsubmit = e => {
+  e.preventDefault();
+  finishEdit({ ...draft.pin, kind:$('kind').value, title:$('title').value, text:$('text').value,
+    target:Number($('target').value), image:$('image').checked, sound:$('sound').checked,
+    link:$('link').value, icon:$('icon').value });
+};
+
+function place(point) {
+  if (!viewer.isLoaded()) return;
+  if (adding) edit(null, point);
+  else if (!$('adjust').hidden) {
+    draft.points.splice(++draft.index, Infinity, point);
+    showDraft();
+  }
+}
+let start;
+$('pano').addEventListener('pointerdown', e => {
+  panels();
+  hideTip();
+  start = e;
+  if ($('adjust').hidden || !draft.pin.div.contains(e.target)) return;
+  const pin = draft.pin.div;
+  pin.setPointerCapture(e.pointerId);
+  pin.onpointermove = move => {
+    pin.style.translate = (move.clientX - e.clientX) + 'px ' + (move.clientY - e.clientY) + 'px';
+  };
+  pin.onlostpointercapture = () => {
+    pin.style.translate = '';
+    pin.onpointermove = pin.onpointerup = null;
+  };
+  pin.onpointerup = end => {
+    if (Math.hypot(end.clientX - e.clientX, end.clientY - e.clientY) > 5) place(viewer.mouseEventToCoords(end));
+  };
+});
+$('pano').addEventListener('click', e => {
+  if (e.target.closest('button') || !start || Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 6) return;
+  place(viewer.mouseEventToCoords(e));
+});
+$('pano').addEventListener('keydown', e => {
+  if (e.target === $('pano') && e.key === 'Enter') place([viewer.getPitch(), viewer.getYaw()]);
+});
 $('home').onclick = () => go(0);
 $('prev').onclick = () => go((active+places.length-1)%places.length);
 $('next').onclick = () => go((active+1)%places.length);
@@ -204,9 +600,16 @@ $('restore').onclick = () => clean(false);
 $('full').hidden = !document.fullscreenEnabled;
 $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 document.onfullscreenchange = () => $('full').setAttribute('aria-pressed', !!document.fullscreenElement);
-$('pano').addEventListener('pointerdown', () => panels());
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    if (document.querySelector('dialog[open]')) return;
+    if (draft) {
+      if (!$('adjust').hidden) adjust(false);
+      return;
+    }
+    if (selected) closeDetail(true);
+    setAdding(false);
+    hideTip();
     if (!$('restore').hidden) clean(false);
     if (!$('strip').hidden) $('grid').focus();
     if (!$('menu').hidden) $('more').focus();

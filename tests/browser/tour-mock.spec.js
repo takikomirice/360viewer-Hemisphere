@@ -1,0 +1,207 @@
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { test, expect } = require('@playwright/test');
+
+const output = path.resolve(__dirname, '../../output/playwright');
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const view = page => page.evaluate(() => ({
+  pano: document.querySelector('#pano canvas').getBoundingClientRect().toJSON(),
+  camera: [viewer.getScene(), viewer.getPitch(), viewer.getYaw(), viewer.getHfov()]
+}));
+
+test.beforeAll(() => execFileSync(process.execPath, [path.resolve(__dirname, '../../docs/mockups/tour/pack.cjs')]));
+test.beforeEach(async ({ page }) => {
+  await page.goto(pathToFileURL(path.join(output, 'Hemisphere.html')).href);
+  await expect(page.locator('#place')).toHaveText('チャペル');
+});
+
+test('閲覧で6地点を巡り、一覧とホームからも移動できる', async ({ page }) => {
+  for (const name of ['回廊', '中庭', '講堂', 'カフェテリア', '屋外コート', 'チャペル']) {
+    await button(page, '次の場所').click();
+    await expect(page.locator('#place')).toHaveText(name);
+  }
+  await button(page, '場所の一覧').click();
+  await button(page, '中庭').click();
+  await expect(page.locator('#count')).toHaveText('3 / 6');
+  await button(page, '最初の場所に戻る').click();
+  await expect(page.locator('#place')).toHaveText('チャペル');
+});
+
+for (const [width, height] of [[1360, 810], [390, 844], [844, 390]]) {
+  test.describe(`${width}×${height}`, () => {
+    const touch = width !== 1360;
+    test.use({ viewport: { width, height }, hasTouch: touch });
+    const select = target => touch ? target.tap() : target.click();
+    const capture = (page, state) => page.screenshot({ path: path.join(output, 'tour-mock', `${width}-${state}.png`) });
+
+    test('編集パネルを開閉しても画角が変わらない', async ({ page }) => {
+      const before = await view(page);
+      await expect(button(page, '編集')).toBeVisible();
+      await select(button(page, '編集'));
+      await expect(page.getByText('モック・保存はこの画面のみ')).toBeVisible();
+      await select(button(page, '場所の一覧'));
+      await select(button(page, 'スポットを追加'));
+      const point = [Math.round(width * .26), Math.round(height * .34)];
+      if (touch) await page.touchscreen.tap(...point);
+      else await page.mouse.click(...point);
+      const editor = page.getByRole('form');
+      await expect(editor).toBeVisible();
+      await expect(page.locator('#strip')).toBeHidden();
+      await expect(page.locator('.dock')).toBeHidden();
+      await expect(button(page, 'プレビュー')).toBeDisabled();
+      const panel = await editor.boundingBox();
+      if (width === 1360) expect(Math.round(panel.x + panel.width)).toBe(1348);
+      if (width > 700) expect(panel.width).toBe(340);
+      expect(panel.y + panel.height).toBeLessThanOrEqual(height);
+      expect(panel.y).toBeGreaterThan(await page.locator('.tools').evaluate(el => el.getBoundingClientRect().bottom));
+      await expect(button(page, '保存')).toBeInViewport({ ratio: 1 });
+      await expect(button(page, '取消')).toBeInViewport({ ratio: 1 });
+      const pin = page.locator('#pano [aria-pressed=true]');
+      await expect(pin).toBeVisible();
+      const spot = await pin.boundingBox();
+      expect(Math.abs(spot.x + spot.width/2 - point[0])).toBeLessThan(2);
+      expect(Math.abs(spot.y + spot.height/2 - point[1])).toBeLessThan(2);
+      expect(spot.x + spot.width < panel.x || spot.y + spot.height < panel.y).toBe(true);
+      expect(await view(page)).toEqual(before);
+      await page.getByLabel('タイトル').fill('入口');
+      await capture(page, 'edit');
+      await select(button(page, '保存'));
+      await expect(editor).toBeHidden();
+      await select(button(page, '入口'));
+      await page.getByLabel('タイトル').fill('取り消す変更');
+      await select(button(page, '取消'));
+      await select(button(page, 'プレビュー'));
+      await select(button(page, '入口'));
+      await expect(page.getByRole('heading', { name: '入口' })).toBeVisible();
+      await select(button(page, '編集に戻る'));
+      await expect(page.getByRole('heading', { name: '入口' })).toBeHidden();
+      const after = await view(page);
+      expect(after.pano).toEqual(before.pano);
+      expect(after.camera).toEqual(before.camera);
+    });
+
+    test('解説を開いたまま見回し、添付付きから短い説明へ切り替える', async ({ page }) => {
+      const photo = button(page, 'ステンドグラス');
+      const short = button(page, '礼拝席');
+      const detail = page.getByRole('complementary');
+      await expect(photo).toBeVisible();
+      if (!touch) {
+        await photo.hover();
+        await expect(page.getByRole('tooltip')).toHaveText('ステンドグラス');
+        await page.mouse.move(10, 180);
+        await expect(page.getByRole('tooltip')).toBeHidden();
+        await short.focus();
+        await expect(page.getByRole('tooltip')).toHaveText('礼拝席');
+        await expect(detail).toBeHidden();
+      }
+      const before = await view(page);
+      await select(photo);
+      await expect(photo).toHaveAttribute('aria-pressed', 'true');
+      await expect(detail.getByRole('heading')).toHaveText('ステンドグラス');
+      expect(await view(page)).toEqual(before);
+      await expect(detail.locator('audio')).toHaveJSProperty('paused', true);
+      const anchor = await detail.boundingBox();
+      expect(anchor.y + anchor.height).toBeLessThan((await page.locator('.dock').boundingBox()).y);
+      await capture(page, 'detail');
+      await select(button(page, '写真を拡大'));
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(detail).toBeVisible();
+      const audio = await detail.locator('audio').elementHandle();
+      await audio.evaluate(el => el.play());
+      const x = Math.round(width * .24);
+      if (touch) {
+        const session = await page.context().newCDPSession(page);
+        for (const [type, dx] of [['touchStart', 0], ['touchMove', -18], ['touchEnd', -18]]) {
+          await session.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + dx, y: 140 }] });
+        }
+      } else {
+        await page.mouse.move(x, 140);
+        await page.mouse.down();
+        await page.mouse.move(x - 18, 140, { steps: 4 });
+        await page.mouse.up();
+      }
+      await expect.poll(async () => (await view(page)).camera[2]).not.toBe(before.camera[2]);
+      await expect(detail).toBeVisible();
+      await select(short);
+      await expect(detail.getByRole('heading')).toHaveText('礼拝席');
+      await expect(detail.locator('img, audio, a')).toHaveCount(0);
+      expect(await audio.evaluate(el => el.paused)).toBe(true);
+      expect(await detail.boundingBox()).toEqual(anchor);
+      await expect(page.locator('#pano [aria-pressed=true]')).toHaveCount(1);
+      await expect(short).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Escape');
+      await expect(detail).toBeHidden();
+      await expect(page.locator('#pano [aria-pressed=true]')).toHaveCount(0);
+      if (width === 844) {
+        await select(short);
+        await select(button(page, '場所の一覧'));
+        await expect(page.locator('#strip')).toBeVisible();
+        await select(button(page, '場所の一覧'));
+        await select(short);
+        await select(button(page, '次の場所'));
+        await expect(page.locator('#place')).toHaveText('回廊');
+      }
+    });
+  });
+}
+
+test('位置調整と回転で入力を保ち、クイズの答えを確認して移動する', async ({ page }) => {
+  await expect(button(page, '編集')).toBeVisible();
+  await button(page, '編集').click();
+  await button(page, '礼拝席').click();
+  await page.getByLabel('種類').selectOption({ label: 'クイズ' });
+  await page.getByLabel('問題').fill('ここはどこ？');
+  await page.getByLabel('答え').fill('チャペル');
+  await button(page, '位置を調整').click();
+  await expect(page.getByRole('form')).toBeHidden();
+  const pin = page.locator('#pano [aria-pressed=true]');
+  const original = await pin.boundingBox();
+  await page.mouse.click(360, 200);
+  const moved = await pin.boundingBox();
+  expect(moved).not.toEqual(original);
+  await button(page, '戻す').click();
+  expect(await pin.boundingBox()).toEqual(original);
+  await button(page, 'やり直す').click();
+  expect(await pin.boundingBox()).toEqual(moved);
+  await page.mouse.move(moved.x + moved.width / 2, moved.y + moved.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(300, 240, { steps: 5 });
+  await page.mouse.up();
+  expect((await pin.boundingBox()).x).toBeLessThan(moved.x - 50);
+  await button(page, '調整を終了').click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByLabel('答え')).toHaveValue('チャペル');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await button(page, '保存').click();
+  await button(page, 'プレビュー').click();
+  await button(page, 'ここはどこ？').press('Space');
+  await button(page, '答えを見る').click();
+  await expect(page.getByRole('dialog')).toContainText('チャペル');
+  await page.keyboard.press('Escape');
+  await button(page, 'ステンドグラス').press('Enter');
+  await expect(page.getByRole('complementary')).toBeVisible();
+  await button(page, '回廊へ').click();
+  await expect(page.locator('#place')).toHaveText('回廊');
+  await expect(page.getByRole('complementary')).toBeHidden();
+  await button(page, '編集に戻る').click();
+  await expect(page.locator('#place')).toHaveText('回廊');
+});
+
+test('編集した移動先とラベルをプレビューに反映し、解説の音声を止める', async ({ page }) => {
+  await button(page, '編集').click();
+  await button(page, '回廊へ').click();
+  await page.getByLabel('移動先').selectOption({ label: '中庭' });
+  await expect(page.getByLabel('タイトル')).toHaveValue('中庭へ');
+  await button(page, '保存').click();
+  await button(page, 'プレビュー').click();
+  await button(page, 'ステンドグラス').click();
+  const audio = await page.locator('audio').elementHandle();
+  await audio.evaluate(el => el.play());
+  await button(page, '中庭へ').click();
+  await expect(page.locator('#place')).toHaveText('中庭');
+  expect(await audio.evaluate(el => el.paused)).toBe(true);
+  await button(page, '最初の場所に戻る').click();
+  await expect(button(page, '中庭へ')).toBeVisible();
+});
