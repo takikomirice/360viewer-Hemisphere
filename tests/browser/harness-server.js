@@ -700,10 +700,10 @@ function browserHarnessReady(options) {
   });
 }
 
-function renderPage(requestUrl) {
+function renderPage(requestUrl, template) {
   const url = new URL(requestUrl, `http://${host}:${port}`);
   const options = {
-    mode: normalizeMode(url.searchParams.get('mode')),
+    mode: template ? template.initialMode : normalizeMode(url.searchParams.get('mode')),
     sceneType: normalizeSceneType(url.searchParams.get('sceneType')),
     storageMode: normalizeStorageMode(url.searchParams.get('storageMode')),
     hotspotDelay: normalizeDelay(url.searchParams.get('hotspotDelay')),
@@ -718,7 +718,9 @@ function renderPage(requestUrl) {
     !url.searchParams.has('__editToken') && url.searchParams.get('deliveryLab') !== '1';
   const role = editEntry ? url.searchParams.get('role') || 'owner' : 'viewer';
   const canEdit = role === 'owner' || role === 'editor';
-  const editAccess = { canEdit, canManage: role === 'owner', actorKey: canEdit ? 'playwright-' + role : '' };
+  const editAccess = editEntry
+    ? { canEdit, canManage: role === 'owner', actorKey: canEdit ? 'playwright-' + role : '' }
+    : null;
 
   let html = readSource('index.html');
   html = html.replace(
@@ -731,7 +733,7 @@ function renderPage(requestUrl) {
   );
   html = html.replace('<?!= include("styles") ?>', readSource('styles.html'));
   html = html.replace(/<\?!=\s*initialMode\s*\?>/g, options.mode);
-  html = html.replace('<?!= JSON.stringify(editAccess) ?>', JSON.stringify(editEntry ? editAccess : null));
+  html = html.replace('<?!= JSON.stringify(editAccess) ?>', JSON.stringify(template ? template.editAccess : editAccess));
 
   const bootstrap = [
     '<style>',
