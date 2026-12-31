@@ -1,17 +1,17 @@
 # 360° Viewer - Hemisphere
 
 An embeddable 360° panorama viewer for Google Sites — a self-hosted Thinglink alternative built with GAS + Pannellum.
-Teachers can add hotspot markers (with labels, descriptions, links, and photos) to 360° images or 2D flat maps, and students can view them interactively. Supports a **Quiz mode (flip card)** for inquiry-based learning.
+The installer and registered editors can add hotspots with labels, descriptions, links, photos and audio to 360° images or 2D maps. Visitors can explore the tour and answer **flip-card quizzes**.
 Runs as a **container-bound** Google Apps Script (bound to a Google Spreadsheet).
 
-> **Language note:** The UI (buttons, menus, dialogs) is currently in Japanese.
-> If you'd like to use this in another language, you are welcome to translate the text in `index.html` and `Code.js` yourself. Contributions are also welcome!
+> The interface is currently in Japanese. Setup instructions below include the Japanese menu labels.
 
 ---
 
 ## Table of Contents
 
 - [Setup](#setup)
+- [Register and suspend editors](#register-and-suspend-editors)
 - [Usage](#usage)
 - [Bulk Input Sheet Integration](#bulk-input-sheet-integration)
 - [Tech Stack](#tech-stack)
@@ -25,11 +25,15 @@ Runs as a **container-bound** Google Apps Script (bound to a Google Spreadsheet)
 
 ## Setup
 
+> **School rollout is on hold.** Visitor identification, Google authorization prompts, retirement of old deployments and rejection of saves from old sessions or suspended accounts remain unverified in a school environment. Use only synthetic data and test accounts in an approved, isolated environment. Until the deployment can identify individual visitors reliably, allow public viewing only. Do not import a real roster.
+
+**Existing tours** require [migration and recovery](docs/member-migration.md) before switching over. Skip the fresh setup below. Stop writes, back up the tour privately and run **設定 → 移行前の点検（読取のみ）** to check counts and issues. Retire or update every old deployment. Verify that both old links and previously opened tabs cannot save before selecting **既存ツアーを移行・再開**. If interrupted, recheck the backup and resume with the same installer, parent spreadsheet and script. Keep old versions offline and do not switch over until migration is verified.
+
 ### ① Prepare a 360° image on Google Drive
 
 1. Upload an equirectangular 360° image to Google Drive
    (Or upload directly from the viewer's edit mode using the photo upload feature)
-2. Right-click the file (or folder) → **"Share"** → set to **"Anyone with the link"** as **"Viewer"**
+2. Limit sharing to the intended audience. For anonymous direct viewing, grant “Anyone with the link” viewer access only to approved test images or their dedicated folder.
 3. Copy the link
    - **Single image**: share link to the file
    - **Multiple images**: share link to the folder (lists all images in the folder)
@@ -39,25 +43,22 @@ Runs as a **container-bound** Google Apps Script (bound to a Google Spreadsheet)
 
 ### ② Create a Google Spreadsheet
 
-1. Create a new spreadsheet at [Google Sheets](https://sheets.google.com)
+1. As the installer, create a blank, private spreadsheet in [Google Sheets](https://sheets.google.com). Keep it outside shared drives and public image folders. Only the installer can own and access the parent spreadsheet, bound script and backups. Never share them with editors.
 
 ---
 
 ### ③ Add Apps Script to the Spreadsheet
 
 1. In the spreadsheet menu, click **"Extensions"** → **"Apps Script"**
-2. From the left panel, click **"+ New file"** and create these 7 files: `Code.js`, `index.html`, `styles.html`, `app.html`, `appsscript.json`, `delivery-lab.html`, `progressive-client.html` (the last two provide the delivery comparison lab).
-3. Paste each repository file into its matching Apps Script file. Because this is a multi-file project, using [clasp](#local-development-clasp) below is normally recommended
-   - **Note**: The audio editor UI is integrated into `index.html`, its CSS into `styles.html`, and the pinned vendor code, audio editor, and 360Viewer client into `app.html` in dependency order. All three HTML files are required
-4. (Optional) For bulk input sheet integration, run **"設定"** → **"一括入力用スプシを作成"** in the spreadsheet menu. This creates and links the official input sheet.
+2. Use the [seven distribution files](docs/DEVELOPMENT.md) from the repository root. Paste `Code.js` into the script file (`Code.gs`), create matching HTML files for `index.html`, `styles.html`, `app.html`, `delivery-lab.html` and `progressive-client.html`, and show the manifest in project settings to update `appsscript.json`. You can also use [clasp](#local-development-clasp).
+3. The default manifest uses only Drive v3 as an advanced service. For [optional Classroom access](docs/classroom-setup.md), retain Drive and all existing scopes, add Classroom v1 and the three listed scopes, and authorize the changes as the installer.
 
 ---
 
-### ④ Generate the initial config sheet and set the image URL
+### ④ Register the installer and set the image URL
 
-1. In the spreadsheet, run **"設定"** → **"初期設定・更新"**
-2. In the **"config"** sheet, enter the Google Drive URL you copied in step ① into **cell B2**
-3. Setup creates or repairs `config`, `info`, `scenes`, the roster and ownership records. Keep the parent spreadsheet private to the installer.
+1. Reopen the parent spreadsheet as the installer. Run **設定 → 初期設定・更新** and grant the required permissions. This binds the sole administrator to the parent spreadsheet and script. If setup fails, follow the [recovery instructions](docs/member-migration.md) before entering any data.
+2. Check for `config`, `info`, `scenes` and three sheets containing only headers (`members`, `groups` and `hotspotOwners`). Paste the Drive URL from step ① into `IMAGE_DRIVE_URL` (B2 in a new `config` sheet).
 
 ---
 
@@ -66,14 +67,16 @@ Runs as a **container-bound** Google Apps Script (bound to a Google Spreadsheet)
 1. In the Apps Script editor, click **"Deploy"** → **"New deployment"**
 2. Settings:
    - **Type**: Web app
-   - **Execute as**: Me (requires spreadsheet access)
-   - **Who has access**: Choose based on your audience
-     - Internal only: `Anyone in your organization`
-     - Public: `Anyone`
+   - **Execute as** the installer (“Me”).
+   - **Who has access** should match the approved test audience. The supplied `ANYONE_ANONYMOUS` setting includes anonymous visitors. Check organizational restrictions before sharing.
 3. Click **"Deploy"** → copy the **Web app URL**
 4. Paste the deployed HTTPS `/exec` URL directly into `WEB_APP_URL` on the `config` sheet.
 
-Open the deployed URL with `?mode=edit` in a separate tab using your registered Google account. Only the installer can edit initially. Registered editors can add hotspots and change those within their assigned scope. Only the installer can manage images, settings, folders, bulk imports and the roster. Use `?mode=public` for embeds and QR codes.
+Open `/exec?mode=edit` directly while signed in to the registered Google account. Only the installer can edit initially. Test [registration and suspension](#register-and-suspend-editors) on this same deployment in separate browsers with the installer, registered, unregistered, suspended and anonymous users. Running as the installer can leave visitor identity unavailable. The installer’s own session or a development preview alone cannot establish readiness for school use.
+
+The edit URL for the same deployment and membership do not expire. If Google signs you out, sign back in with the same account and reopen the link. Legacy links with a shared key open read-only. Unidentified, unregistered or suspended users can only view the tour. The server checks access again on each write. Losing access discards unsaved drafts. Saves are never retried automatically. After a connection failure, [check the saved result](docs/hotspot-edit-session-recovery.md) before retrying.
+
+Use `/exec?mode=public` for embeds and QR codes. The edit page cannot be embedded.
 
 ---
 
@@ -82,7 +85,7 @@ Open the deployed URL with `?mode=edit` in a separate tab using your registered 
 #### Method A (URL embed)
 
 1. Open your Google Sites page in edit mode
-2. In the right panel, click **"Embed"** → **"Embed URL"** and paste the deployed URL
+2. In the right panel, click **"Embed"** → **"Embed URL"** and paste the public viewing URL
 3. Click **"Insert"** → resize and save
 
 #### Method B (iframe embed)
@@ -92,6 +95,18 @@ Open the deployed URL with `?mode=edit` in a separate tab using your registered 
 3. In Google Sites, click **"Embed"** → **"Embed HTML"** and paste the code
 
 ---
+
+## Register and suspend editors
+
+As the installer, open `/exec?mode=edit`, select the pen, then **その他の操作 (…) → メンバー管理**. To create a group first, use **班を作成**.
+
+1. Select **メールで追加** and paste test addresses separated by spaces, commas or line breaks. Alternatively, select **Classroomから追加**, choose an active class and section you teach, check names with **メールを表示**, then select individuals or **全選択** (select all). If Classroom is unavailable, use the email option.
+2. Select **班と範囲へ** to choose a group and editing scope. Use **追加内容を確認** to review new, existing, duplicate and invalid entries. Confirm with **○人を登録** (register the displayed number). Imports preserve existing groups, scopes and suspensions. Use **設定** on the individual row to change group or scope. This manual import sends no invitations, writes nothing to Classroom and never syncs withdrawals or transfers.
+3. Use **停止** on an individual or group row to suspend editing, including saves from tabs that were already open. Use **再開** separately for each suspension. When both are cleared, reopen the edit URL.
+
+Editors can create hotspots, explanations, quizzes and photo or audio attachments. By default, they can move, change or delete only their own work (**自分のみ**). **自分と同じ班** also covers work created in a group if the author and the person editing it both currently belong to that same active group. **編集者全員** covers work with an identifiable editor.
+
+Only the installer can change hotspots created by the installer, carried over from a previous version, imported in bulk, missing an author or sharing a duplicate ID. The installer also manages source images and maps, scene order, the home scene, sharing settings, media folders, bulk imports and membership.
 
 ## Usage
 
@@ -125,7 +140,7 @@ Theme switching remains available while a scene loads. After the first scene is 
 - **Sharing** generates a public link, iframe or QR code for viewing only.
 - **URL parameters**: `?mode=internal` / `?mode=public` opens a read-only view; `?quality=high` / `?quality=fast` sets the initial quality
 
-### Edit Mode (for teachers)
+### Edit Mode (installer and registered editors)
 
 1. Open the deployed `/exec?mode=edit` URL and select the pen icon at the top right. It appears only if you have editing permission.
 2. Select **+** on the left and click a location on the photo. Keyboard activation starts at the center.
@@ -138,13 +153,13 @@ Theme switching remains available while a scene loads. After the first scene is 
    - **Photo** — Upload a JPEG, PNG or WebP in either mode. In folder mode you can also choose a photo from the same folder.
    - **Audio** (optional, one item maximum): Select, trim, adjust, and encode audio to MP3 in the browser, then attach it to the hotspot
    - **Jump to scene** (folder mode only, required): Navigate to another scene on click. View mode shows the latest destination scene name, falling back to the saved label and then the ID only when the target is missing
-5. Select a marker to edit it. To open the action menu, right-click or long-press the marker, or focus it and press **Shift+F10**. The icons appear in one row. Use the pencil to edit, the four-way arrow to move or the trash can to delete after confirmation.
+5. Select a marker within your editing scope. To open the action menu, right-click or long-press the marker, or focus it and press **Shift+F10**. The icons appear in one row. Use the pencil to edit, the four-way arrow to move or the trash can to delete after confirmation.
    - Select the **four-way arrow** in the form and drag the marker. The curved left and right arrows undo and redo unsaved position changes. Select × to cancel the adjustment. The check returns to the form without saving. Clicking or tapping the photo sets the position and returns to the form. Dragging the background leaves the position unchanged.
    - Save or cancel the form, then select the **eye icon** to preview saved changes. Select the pen to resume editing. Both switches preserve the current photo, direction and zoom, even if you navigate during preview.
-6. **In folder mode**: right-click an image in the scene list → "Change settings" (saves name, type, and north correction together), "Set as home", "Show properties", or "Delete photo". Renaming preserves the original image extension. Because 360 and 2D coordinates have different meanings, a scene with saved hotspots cannot switch between those types until its hotspots are deleted
-7. **Upload photo**: Use the **"⬆ Upload photo"** button in the scene list to upload a 360° panorama or 2D flat map directly to Google Drive (requires a folder URL in config)
+6. **Folder mode (installer only)**: right-click an image in the scene list → "Change settings" (saves name, type, and north correction together), "Set as home", "Show properties", or "Delete photo". Renaming preserves the original image extension. Because 360 and 2D coordinates have different meanings, a scene with saved hotspots cannot switch between those types until its hotspots are deleted
+7. **Upload photo (installer only)**: Use the **"⬆ Upload photo"** button in the scene list to upload a 360° panorama or 2D flat map directly to Google Drive (requires a folder URL in config)
 8. **Refresh scene list**: In folder mode, click the **refresh button (↻)** at the left of the scene list to reload the image list
-9. **Bulk input sheet integration** (folder mode): Use "Update bulk input sheet list" and "Import from bulk input sheet" to register hotspots in bulk (see [details](#bulk-input-sheet-integration))
+9. **Bulk input sheet integration** (installer only, folder mode): Use "Update bulk input sheet list" and "Import from bulk input sheet" to register hotspots in bulk (see [details](#bulk-input-sheet-integration))
 
 Supported image extensions (jpg/jpeg/png/gif/webp) are hidden in the scene list, settings dialog, photo and jump selectors, and jump tooltips. The formal Drive name and the `scenes` value keep their extension, and "Show properties" displays that formal name.
 
@@ -177,7 +192,7 @@ Use **移動を取り消す** or Esc to cancel before choosing a destination. St
 
 ### Hotspot Attachment Folder
 
-The edit-mode “Hotspot folder” button opens the following authoritative root beside the container spreadsheet. Attachment folders are kept outside `IMAGE_DRIVE_URL` and excluded from scene listing, public subfolder traversal, scene registration, and scene deletion.
+The installer’s “Hotspot folder” button in edit mode opens the following root beside the container spreadsheet. Attachment folders are kept outside `IMAGE_DRIVE_URL` and excluded from scene listing, public subfolder traversal, scene registration, and scene deletion.
 
 ```text
 Hemisphere Hotspot
@@ -243,7 +258,7 @@ Great for inquiry-based or fieldwork learning where students interact with "ques
 
 ## Bulk Input Sheet Integration
 
-This feature lets you enter hotspot data in a spreadsheet and import it all at once from edit mode.
+After setup, the installer can import hotspots from a separate spreadsheet. Only the installer can modify these hotspots.
 
 ### Setup
 
@@ -266,7 +281,7 @@ This feature lets you enter hotspot data in a spreadsheet and import it all at o
 
 ### Operations in Edit Mode
 
-- **Update bulk input sheet list**: Run from the bulk input menu at the top of the editor. Sets dropdown validation for columns B, F, and G based on the folder's image names. (Can also be run from **"設定"** → **"一括入力用スプシを更新"**.)
+- **Update bulk input sheet list**: Run from **その他の操作** in edit mode. Sets dropdown validation for columns B, F, and G based on the folder's image names. (Can also be run from **"設定"** → **"一括入力用スプシを更新"**.)
 - **Import from bulk input sheet**: Imports only rows whose target, photo, and jump names resolve to exactly one configured image, then marks those rows as "Done". Ordinary markers require a label; jump rows preserve a blank label. Missing or duplicate-name references and blank-label ordinary rows remain pending.
 
 ### Settings Menu (Bulk Input)
@@ -296,10 +311,13 @@ This feature lets you enter hotspot data in a spreadsheet and import it all at o
 
 ```text
 360viewer/
-├── Code.js             ← GAS backend (server-side)
+├── src/                ← Editable server and client sources
+├── Code.js             ← Generated GAS backend
+├── delivery-lab.html   ← Delivery comparison page
+├── progressive-client.html ← Progressive delivery client
 ├── index.html          ← Main HTML shell, includes styles and app
 ├── styles.html         ← CSS loaded from index.html
-├── app.html            ← Pinned audio vendors, audio editor, and viewer JavaScript
+├── app.html            ← Generated audio vendors, audio editor and viewer JavaScript
 ├── vendor/             ← Third-party license texts
 ├── scripts/            ← Vendor synchronization and integrity checks
 ├── appsscript.json     ← GAS project settings (timezone Asia/Tokyo, V8, web app config, etc.)
@@ -318,8 +336,8 @@ This feature lets you enter hotspot data in a spreadsheet and import it all at o
 The local harness renders the real `index.html`, `styles.html`, and `app.html` files used by GAS. It replaces only `google.script.run`, Pannellum, and image fixtures; production code never imports the harness.
 
 ```powershell
-npm install
-npm run vendor:check
+npm ci
+npm run check
 npx playwright install chromium  # Only when no usable Chrome/Chromium is installed
 npm run preview:ui
 ```
@@ -340,17 +358,14 @@ Using [clasp](https://github.com/google/clasp):
 
 1. Install clasp: `npm install -g @google/clasp`
 2. Log in: `clasp login`
-3. Set the `scriptId` in `.clasp.json` to your GAS project ID (use `clasp create` for a new project)
-4. Push code: `clasp push` / Pull code: `clasp pull`
-5. `appsscript.json` is deployed automatically by clasp
+3. Copy `.clasp.json.example` to `.clasp.json` and set `scriptId` to the script bound to the isolated test spreadsheet.
+4. Follow the [GAS workflow](docs/codex-gas-workflow.md). Rebuild and test changed sources, check the destination, all seven files and site-specific settings before uploading. Updating the script source and updating the deployed web app are separate operations.
 
 ---
 
 ## Releases
 
-The latest version is **[v3.0.0](https://github.com/takikomirice/360viewer-Hemisphere/releases/tag/v3.0.0)**, featuring scene thumbnail cards, faster scene navigation, and reusable photo/audio loading. Existing spreadsheet data remains compatible. See the [release notes and upgrade instructions (Japanese)](docs/releases/v3.0.0.md). Update all seven Apps Script files, then update the existing web app deployment to a new version; publishing a GitHub release alone does not update the public web app.
-
-See [GitHub Releases](https://github.com/takikomirice/360viewer-Hemisphere/releases) for version-specific changes and upgrade instructions.
+The [v3.0.0 notes](docs/releases/v3.0.0.md) and [GitHub Releases](https://github.com/takikomirice/360viewer-Hemisphere/releases) describe earlier versions. Use the [migration guide](docs/member-migration.md) to switch existing tours to membership-based editing.
 
 ---
 
@@ -384,6 +399,8 @@ The audio vendor bundle in `app.html` and the license texts in `vendor/` are syn
 
 ## Spreadsheet Sheet Structure
 
+The private `members` sheet stores editor IDs, emails, groups, scopes and suspensions. `groups` stores group IDs, names and suspensions. `hotspotOwners` records the hotspot ID, author ID and group at creation. Use member management for roster changes and leave ownership records intact.
+
 ### config sheet (settings)
 
 | Column | Content |
@@ -400,8 +417,6 @@ The primary settings appear in this order; other existing settings remain after 
 4. `WEB_APP_URL`
 
 `HOTSPOT_FOLDER_URL` is the display-only URL of the authoritative root. Script Properties are authoritative: `HOTSPOT_FOLDER_ID` identifies `Hemisphere Hotspot`, `HOTSPOT_PHOTO_FOLDER_ID` identifies its direct `photos` child, and `HOTSPOT_AUDIO_FOLDER_ID` identifies its direct `audio` child. If absent, all three folders are created lazily on the first attachment save or folder-open action. Legacy `HOTSPOT_PHOTO_FOLDER_URL` and `HOTSPOT_AUDIO_FOLDER_URL` rows are removed only after a successful migration and only when blank or verified to reference the authoritative child; unexpected values remain with a warning.
-
-The edit URL and membership do not expire. Legacy links containing a shared key open in read-only mode. The server checks the current Google account and membership on each write. A suspended or unidentified user can only view the tour. Loss of access discards unsaved drafts, so avoid switching accounts while editing. Network failures do not trigger automatic retries. Reload to check whether a save succeeded.
 
 ### scenes sheet (per-image settings)
 
@@ -443,7 +458,7 @@ Public northOffset extraction is allowed only for an existing `scenes` row whose
 | M | Hotspot ID |
 | N | Audio ID (one optional MP3 file ID in `Hemisphere Hotspot/audio`) |
 
-The `config`, `info`, and `scenes` sheets are created or repaired via **"Initial Setup"** menu → **"Generate initial setup sheet"**.
+Use **設定 → 初期設定・更新** to create `config`, `info` and `scenes` on a new installation. Existing tours require migration first.
 The `info` sheet is also auto-created on the first run of `saveHotspot`.
 The exact legacy 13-column schema is migrated by appending only column N; existing column-M hotspot IDs are never moved or regenerated. Unknown column layouts fail closed instead of being guessed. Bulk input creates hotspots without audio and does not overwrite audio IDs on existing rows.
 Legacy `star` shapes are normalized to `circle` when read, but loading does not rewrite the sheet automatically. Saving an edited legacy marker may persist `circle`.
@@ -454,21 +469,17 @@ Legacy `star` shapes are normalized to `circle` when read, but loading does not 
 
 | Symptom | What to check |
 | ------- | ------------- |
-| Panorama image not showing | Check that Drive sharing is set to "Anyone with the link"; check that the URL is entered in config sheet cell B2 |
-| Cannot save | Confirm the script is container-bound; recheck script execution permissions |
+| Panorama image not showing | Check `IMAGE_DRIVE_URL` and the installer’s access to the image. Direct delivery also requires viewer access to the image. |
+| Cannot save | Follow the [recovery guide](docs/hotspot-edit-session-recovery.md) to check the account, individual and group suspensions, scope and saved result. |
 | Cannot embed in Google Sites | Check the "Who has access" setting in your deployment |
 | Hotspots not showing | Check that the sheet name is `info` |
 | Photo upload fails | Check that `IMAGE_DRIVE_URL` in config is set to a **folder** URL (not a file URL) |
-| Audio encoding or attachment fails | Check the input format, duration, channel count, and that the generated MP3 is at most 4 MiB. Also check GAS request/execution limits, Drive capacity, and edit-URL authorization; retry with a shorter source |
-| Public audio cannot be loaded | Redeploy the latest web app, then verify that the `info` scene ID, hotspot ID, and audio ID match a file inside the authoritative managed audio folder |
+| Audio encoding or attachment fails | Check the input format, duration, channel count and the 4 MiB MP3 limit. Check GAS request and execution limits, Drive capacity, account permissions and the saved result before retrying. |
+| Public audio cannot be loaded | Check deployment and migration status, then verify that the `info` scene ID, hotspot ID and audio ID match a file inside the managed audio folder. |
 | Bulk input sheet not working | Check that ScriptProperties `STUDENT_SHEET_ID` is valid, `IMAGE_DRIVE_URL` is a folder URL, and the script can edit the official input sheet. The create menu command reuses a valid existing ID. |
 | Gyro not working / not shown | Supported on smartphones and tablets only. Requires HTTPS, browser support for DeviceOrientation, and may require user permission |
 | Home button not shown | Must be in folder mode (folder URL in `IMAGE_DRIVE_URL`); check that at least one image exists |
 
 ### About Image Delivery
 
-Images are currently served via the direct URL `https://lh3.googleusercontent.com/d/{fileId}=s0`.
-This is an unofficial Google endpoint and may stop working without notice if Google changes its specifications.
-
-**If images stop loading**, consider switching to Base64 conversion:
-In `Code.js`, replace the URL generation in `getImageDataUri` / `getHotspotPhotoDataUri` / `getConfig` with a Base64 Data URI approach using `DriveApp.getFileById(fileId).getBlob()`.
+The default `delivery=auto` tries a direct image URL first and falls back to a Base64 data URI from Apps Script. Use `delivery=base64` to request that format immediately. The installer still needs access to the image.

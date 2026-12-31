@@ -159,7 +159,7 @@
 
 ### U　設置手順と英語化へ引き継ぐ
 
-- [ ] `README.md`、`README.en.md`、`docs/codex-gas-workflow.md`、`docs/hotspot-edit-session-recovery.md` を更新する。設置者の登録、編集入口、Classroomの任意設定、メール貼付、停止・再開、Google再ログイン、移行・復旧を説明する。旧キーを通常の導入手順に残さない。
+- [x] `README.md`、`README.en.md`、`docs/codex-gas-workflow.md`、`docs/hotspot-edit-session-recovery.md` を更新する。設置者の登録、編集入口、Classroomの任意設定、メール貼付、停止・再開、Google再ログイン、移行・復旧を説明する。旧キーを通常の導入手順に残さない。
 - [ ] `docs/DEVELOPMENT.md` に権限表、エラーコード、原本と生成物、合成データでの試験手順を記載。メンバー管理とClassroomの表示箇所を後続の翻訳一覧に渡す。氏名・メール・班名は翻訳対象から除外する。`npm run check` でREADMEに依存する既存試験も照合する。主担当は T と U の統合後に全試験を再確認する。
 
 ### R1・R2　独立監査
@@ -191,3 +191,4 @@
 - D　Orca `hem-class-d`、GPT-6.3 Astra xhigh、`85f2221` → `042dfaa`。旧認可廃止と日英READMEの該当箇所を更新、仮接続の指定67件とブラウザ158件が成功。
 - D・E・F・H 統合　主担当が管理者専用7関数と画面を接続し、外部42関数を照合。重複IDは写真削除前に曖昧な記録を除き、失敗時は写真を保持。配布用GASと合成サービスを接続した画面試験を追加。D 67件、E 52件、H 204件、全Node 600件、編集・名簿のブラウザ31件が成功。実環境項目は保留。
 - B 追加確認　主担当の自己レビューで、停止と権限変更を同時に送ると画面とは異なりサーバーが受け付けることを再現。該当チェックを一度外し、同じ担当（Orca GPT-6.3 Astra xhigh、`8cd1244` → `172fa93`）に修正を戻した。主担当も名簿20件、全Node 601件の成功と書込0件を再確認して更新。
+- U　Orca `hem-class-u`、GPT-6.3 Astra high、`8cd1244` → `ccd7179`。日英README、GASの作業手順、復旧、開発ガイドの5本を更新。担当はNode 600件・ブラウザ31件とリンクを照合、主担当はB追加修正を含むNode 601件を確認。Tとの統合後の全試験確認を残す。
