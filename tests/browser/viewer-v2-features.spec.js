@@ -95,6 +95,69 @@ for (const [storageMode, sceneType] of [['folder', '360'], ['folder', '2D'], ['s
   });
 }
 
+for (const sceneType of ['360', '2D']) {
+  test(`右上の操作の開閉はメニューを閉じ、フォーカスと視点を保つ ${sceneType}`, async ({ page }) => {
+    await openHarness(page, { sceneType, viewport: { width: 320, height: 740 } });
+    const toggle = page.locator('#toolbar-toggle');
+    const actions = page.locator('#tour-actions');
+    await expect(toggle).toHaveAccessibleName('操作を畳む');
+    await expect(toggle).toHaveAttribute('aria-controls', 'tour-actions');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(toggle.locator('svg:visible path')).toHaveCount(1);
+    const mode = page.locator('#mode-toggle');
+    const pen = mode.locator('.pen-icon');
+    await expect(pen).toBeVisible();
+    await enterEditMode(page);
+    await expect(mode.locator('svg circle')).toBeVisible();
+    if (sceneType === '360') await page.evaluate(() => { viewer.setYaw(47); viewer.setPitch(-16); viewer.setHfov(72); });
+    const before = await readView(page);
+    const image = page.locator(sceneType === '2D' ? '#flat-map-img' : '#panorama');
+    const rect = await image.boundingBox();
+    const position = await toggle.boundingBox();
+    await page.locator('#bulk-input-trigger').click();
+    await expect(page.locator('#bulk-input-dropdown')).toBeVisible();
+    await toggle.click();
+    await expect(toggle).toBeFocused();
+    expect(await toggle.boundingBox()).toEqual(position);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toHaveAccessibleName('操作を開く');
+    await expect(toggle).toHaveAttribute('title', '操作を開く');
+    await expect(page.locator('.topbar-right svg:visible')).toHaveCount(1);
+    await expect(toggle.locator('svg:visible circle')).toHaveCount(3);
+    await expect(actions).toBeHidden();
+    await expect(actions.getByRole('button')).toHaveCount(0);
+    await page.keyboard.press('Shift+Tab');
+    expect(await actions.evaluate(el => el.contains(document.activeElement))).toBe(false);
+    await toggle.press('Enter');
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAccessibleName('操作を畳む');
+    await expect(page.locator('#bulk-input-trigger')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#bulk-input-dropdown')).toBeHidden();
+    await expect(mode).toBeEnabled();
+    expect(await readView(page)).toEqual(before);
+    expect(await image.boundingBox()).toEqual(rect);
+    await mode.click();
+    await expect(pen).toBeVisible();
+    await expect(mode.locator('.preview-icon')).toBeHidden();
+  });
+}
+
+test('画質ボタンは現在の状態と次の操作をアイコンと読み上げで区別する', async ({ page }) => {
+  await openHarness(page, { mode: 'public' });
+  const button = page.locator('#quality-toggle-btn');
+  for (const [current, next, icon] of [['速度優先', '高画質', 'fast'], ['高画質', '速度優先', 'high']]) {
+    const label = '現在は' + current + '。' + next + 'に切り替える';
+    await expect(button).toHaveAccessibleName(label);
+    await expect(button).toHaveAttribute('title', label);
+    await expect(button.locator('svg:visible')).toHaveCount(1);
+    await expect(button.locator('.quality-' + icon)).toBeVisible();
+    await expect(page.locator('#quality-toggle-label[role=status]')).toHaveText(current);
+    await button.click();
+    await expect(button).toBeEnabled();
+  }
+  await expect(button.locator('.quality-fast')).toBeVisible();
+});
+
 test('単一画像の狭い画面でもプレビューと追加・画質ボタンが重ならない', async ({ page }) => {
   await openHarness(page, { storageMode: 'single' });
   await enterEditMode(page);
@@ -105,7 +168,8 @@ test('単一画像の狭い画面でもプレビューと追加・画質ボタ�
     }
   }
   await page.locator('#mode-toggle').click();
-  await expect(page.locator('#toggle-label')).toBeVisible();
+  await expect(page.locator('#mode-toggle')).toHaveAccessibleName('編集に戻る');
+  await expect(page.locator('#toggle-icon')).toBeVisible();
 });
 
 test('プレビューの一覧で管理操作を隠し、移動先の写真と視点のまま編集に戻る', async ({ page }) => {
@@ -117,7 +181,8 @@ test('プレビューの一覧で管理操作を隠し、移動先の写真と�
   await expect(page.locator('#scene-context-menu')).toBeVisible();
   const toggle = page.locator('#mode-toggle');
   await toggle.click();
-  await expect(page.locator('#toggle-label')).toBeVisible();
+  await expect(page.locator('#mode-toggle')).toHaveAccessibleName('編集に戻る');
+  await expect(page.locator('#toggle-icon')).toBeVisible();
   await expect(actions).toBeHidden();
   await page.locator('.scene-item').first().click({ button: 'right' });
   await expect(page.locator('#scene-context-menu')).toBeHidden();
@@ -133,8 +198,8 @@ test('プレビューの一覧で管理操作を隠し、移動先の写真と�
   const destination = await readView(page);
   await toggle.click();
   expect(await readView(page)).toEqual(destination);
-  await expect(page.locator('#toggle-label')).toHaveText('プレビュー');
-  await expect(page.locator('#toggle-label')).toBeVisible();
+  await expect(toggle).toHaveAccessibleName('プレビュー');
+  await expect(toggle.locator('#toggle-icon circle')).toBeVisible();
   await page.locator('#scene-list-toggle').click();
   await expect(page.locator('.scene-item.active .scene-menu-button')).toBeVisible();
 });

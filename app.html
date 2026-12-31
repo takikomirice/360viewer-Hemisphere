@@ -1281,17 +1281,14 @@ function getCurrentTheme() {
   return normalizeTheme(document.documentElement.getAttribute('data-theme')) || 'light';
 }
 
-function syncThemeToggleButtons(theme) {
+function syncThemeToggleButton(theme) {
   theme = normalizeTheme(theme) || getCurrentTheme();
   var isDark = theme === 'dark';
   var label = isDark ? 'ライトテーマに切り替える' : 'ダークテーマに切り替える';
-  ['toolbar-theme-toggle', 'floating-theme-toggle'].forEach(function (id) {
-    var button = document.getElementById(id);
-    if (!button) return;
-    button.setAttribute('aria-label', label);
-    button.setAttribute('title', label);
-    button.setAttribute('aria-pressed', isDark ? 'true' : 'false');
-  });
+  var button = document.getElementById('toolbar-theme-toggle');
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  button.setAttribute('aria-pressed', String(isDark));
 }
 
 function applyTheme(theme, persist) {
@@ -1305,7 +1302,7 @@ function applyTheme(theme, persist) {
       // 埋め込み先でストレージが無効でも、現在のページにはテーマを適用する。
     }
   }
-  syncThemeToggleButtons(normalized);
+  syncThemeToggleButton(normalized);
   return normalized;
 }
 
@@ -3529,6 +3526,17 @@ function onSceneContextMenuClick(evt) {
   }
 }
 
+function toggleToolbar(button) {
+  var actions = document.getElementById('tour-actions');
+  var opening = actions.hidden;
+  if (!opening) closeBulkInputDropdown();
+  actions.hidden = !opening;
+  button.setAttribute('aria-expanded', String(opening));
+  button.title = opening ? '操作を畳む' : '操作を開く';
+  button.setAttribute('aria-label', button.title);
+  button.focus({ preventScroll: true });
+}
+
 function closeBulkInputDropdown() {
   var group = document.getElementById('bulk-input-group');
   var trigger = document.getElementById('bulk-input-trigger');
@@ -5438,17 +5446,11 @@ function initViewer(imageUrl, spots, northOffset, initialYaw, initialPitch, init
  */
 function updateQualityToggleBtn() {
   var btn = document.getElementById('quality-toggle-btn');
-  var lbl = document.getElementById('quality-toggle-label');
-  if (!btn || !lbl) return;
-  if (imageQualityMode === 'high') {
-    btn.classList.remove('mode-fast');
-    btn.classList.add('mode-high');
-    lbl.textContent = '高画質';
-  } else {
-    btn.classList.remove('mode-high');
-    btn.classList.add('mode-fast');
-    lbl.textContent = '速度優先';
-  }
+  var high = imageQualityMode === 'high';
+  btn.classList.toggle('mode-high', high);
+  btn.title = high ? '現在は高画質。速度優先に切り替える' : '現在は速度優先。高画質に切り替える';
+  btn.setAttribute('aria-label', btn.title);
+  document.getElementById('quality-toggle-label').textContent = high ? '高画質' : '速度優先';
 }
 
 /**
@@ -5488,6 +5490,7 @@ function updateGyroBtn() {
   btn.classList.toggle('gyro-active', isGyroActive);
   btn.title = isGyroActive ? 'ジャイロOFF' : 'ジャイロON';
   if (gyroPermissionPending) btn.title = 'ジャイロの起動を確認中';
+  btn.setAttribute('aria-label', btn.title);
   btn.disabled = btn.hidden || !sceneDisplayReady || gyroPermissionPending;
   btn.setAttribute('aria-busy', gyroPermissionPending ? 'true' : 'false');
   btn.setAttribute('aria-pressed', isGyroActive ? 'true' : 'false');
@@ -7868,7 +7871,7 @@ function placeHotspotTooltip(markerEl, tip) {
   var left = Math.min(Math.max(8, center - tip.offsetWidth / 2), window.innerWidth - tip.offsetWidth - 8);
   var header = document.getElementById('tour-header').getBoundingClientRect();
   var minTop = Math.max(8, header.bottom + 8);
-  var tools = document.getElementById('viewer-tools').getBoundingClientRect();
+  var tools = document.querySelector('.topbar-right').getBoundingClientRect();
   if (left + tip.offsetWidth > tools.left) minTop = Math.max(minTop, tools.bottom + 8);
   var top = rect.top - tip.offsetHeight - 12;
   if (top < minTop) top = Math.max(minTop, rect.bottom + 12);
@@ -7974,14 +7977,12 @@ function toggleMode(options) {
 
   var badge      = document.getElementById('mode-badge');
   var modeLabel  = document.getElementById('mode-label');
-  var toggleIco  = document.getElementById('toggle-icon');
   var editBanner = document.getElementById('edit-banner');
   editBanner.setAttribute('aria-pressed', 'false');
   var panoramaEl = document.getElementById('panorama');
 
   toggle.title = isEditMode ? 'プレビュー' : '編集に戻る';
   toggle.setAttribute('aria-label', toggle.title);
-  document.getElementById('toggle-label').textContent = toggle.title;
   if (is2DMode) {
     var flatImg = document.getElementById('flat-map-img');
     if (flatImg) flatImg.style.cursor = isEditMode ? 'crosshair' : 'default';
@@ -7998,9 +7999,6 @@ function toggleMode(options) {
     badge.classList.add('edit-active');
     modeLabel.textContent = '編集中';
     badge.setAttribute('aria-label', '編集中');
-    toggleIco.innerHTML =
-      '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>' +
-      '<circle cx="12" cy="12" r="3"/>';
     editBanner.classList.add('visible');
     panoramaEl.style.cursor = 'crosshair';
     if (viewer) viewer.stopAutoRotate();
@@ -8014,9 +8012,6 @@ function toggleMode(options) {
     badge.classList.remove('edit-active');
     modeLabel.textContent = '閲覧中';
     badge.setAttribute('aria-label', '閲覧中');
-    toggleIco.innerHTML =
-      '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>' +
-      '<path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>';
     editBanner.classList.remove('visible');
     panoramaEl.style.cursor = 'grab';
     closePopup({ silent: true });

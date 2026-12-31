@@ -181,29 +181,42 @@
       left: var(--tour-left);
       right: var(--tour-right);
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 8px;
+      height: 46px;
       z-index: 110;
     }
-    #topbar {
+    .topbar-right {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      min-width: 0;
+      border-radius: 23px;
+    }
+    #tour-actions {
       display: flex;
       flex-wrap: wrap;
-      z-index: 1;
+      justify-content: center;
+      min-width: 0;
     }
+    #topbar, #viewer-tools {
+      display: flex;
+      align-items: center;
+    }
+    #viewer-tools button[hidden],
+    #tour-actions[hidden],
     body[data-app-mode="public"] #topbar,
     body[data-app-mode="internal"] #topbar,
     body.topbar-hidden-view #topbar,
     body.is-fullscreen #topbar {
       display: none !important;
     }
-    .topbar-left, .topbar-right, #viewer-tools {
+    .topbar-left {
       display: flex;
+      flex: none;
       align-items: center;
       height: 40px;
-      padding: 0 3px;
-      gap: 2px;
-    }
-    .topbar-left {
+      margin-top: 3px;
       margin-right: auto;
       gap: 7px;
       padding: 0 12px;
@@ -211,35 +224,41 @@
     .topbar-title { font: 700 15px/1 "Segoe UI", sans-serif; letter-spacing: -.45px; }
     .topbar-left svg { width: 21px; height: 21px; color: var(--tour-blue); }
 
-    .theme-toggle {
+    .topbar-right button:not(.bulk-input-item) {
+      flex: none;
+      display: flex;
       align-items: center;
       justify-content: center;
-      width: 44px;
+      width: var(--tool-size, 44px);
       height: 44px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--tour-ink);
+      cursor: pointer;
+    }
+    .topbar-right button:disabled { opacity: .55; cursor: default; }
+    .topbar-right svg { width: 19px; height: 19px; pointer-events: none; }
+    #toolbar-theme-toggle, #toolbar-toggle, #open-hotspot-folder-topbar-btn {
       min-width: 44px;
       min-height: 44px;
-      padding: 0;
-      border: 1px solid rgba(24, 24, 27, 0.18);
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.92);
-      color: #18181B;
-      cursor: pointer;
-      font-family: inherit;
-      pointer-events: auto;
+      background: var(--theme-floating-background);
+      background-clip: padding-box;
+      border: 5px solid transparent;
     }
-    .theme-icon { width: 19px; height: 19px; }
+    #open-hotspot-folder-topbar-btn.loading,
+    #open-hotspot-folder-topbar-btn:disabled { cursor: wait; }
+    #toolbar-toggle { color: var(--tour-blue); }
+    #open-hotspot-folder-topbar-btn { background-color: var(--theme-button-background); }
+    #tour-header button:not(.bulk-input-item):hover { background-color: var(--theme-surface-hover); }
     .theme-icon-sun { display: none; }
     html[data-theme="dark"] .theme-icon-moon { display: none; }
+    #toolbar-toggle[aria-expanded="true"] .expand-icon,
+    #toolbar-toggle[aria-expanded="false"] .collapse-icon,
+    body:not(.edit-mode-active) .preview-icon, .edit-mode-active .pen-icon,
+    #quality-toggle-btn:not(.mode-high) .quality-high, .mode-high .quality-fast { display: none; }
     html[data-theme="dark"] .theme-icon-sun { display: block; }
-
-    #toolbar-theme-toggle { display: flex; }
-    body[data-app-mode="public"], body[data-app-mode="internal"],
-    body.topbar-hidden-view, body.is-fullscreen {
-      --floating-theme-display: flex;
-    }
-    #viewer-tools:not(:has(button.visible)), #viewer-tools #floating-theme-toggle {
-      display: var(--floating-theme-display, none);
-    }
 
     /* ---- 状態バッジ（「閲覧中」/「編集中」） ---- */
     #mode-badge {
@@ -259,31 +278,6 @@
     body[data-app-mode="internal"] #mode-badge,
     body:is(.public-view, .preview-mode) :is(#mode-badge, .scene-menu-button),
     #mode-toggle[hidden] { display: none; }
-    /* ---- モード切り替えボタン ---- */
-    #mode-toggle {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      padding: 7px 15px;
-      border-radius: 20px;
-      background: #FFFFFF;
-      border: 1.5px solid #E4E4E7;
-      font-size: 13px;
-      font-weight: 600;
-      color: #18181B;
-      cursor: pointer;
-      transition: background 0.2s, border-color 0.2s;
-      font-family: inherit;
-    }
-    #mode-toggle:hover {
-      background: #FAFAFA;
-      border-color: #D4D4D8;
-    }
-    #mode-toggle svg {
-      width: 15px; height: 15px;
-      color: #71717A;
-      flex-shrink: 0;
-    }
 
     .access-notice {
       display: none;
@@ -330,97 +324,13 @@
     }
     .access-warning.visible { display: block; }
 
-    /* ---- 埋め込みコードボタン ---- */
-    #embed-btn {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 7px 14px;
-      border-radius: 20px;
-      background: #FFFFFF;
-      border: 1.5px solid #E4E4E7;
-      font-size: 13px;
-      font-weight: 600;
-      color: #18181B;
-      cursor: pointer;
-      transition: background 0.2s, border-color 0.2s;
-      font-family: inherit;
-    }
-    #embed-btn:hover {
-      background: #FAFAFA;
-      border-color: #D4D4D8;
-    }
-    #embed-btn svg {
-      width: 14px; height: 14px;
-      color: #71717A;
-      flex-shrink: 0;
-    }
-
     /* ---- 一括入力グループ（トップバー）ドロップダウン ---- */
-    #bulk-input-group {
-      display: none;
-      position: relative;
-      align-items: center;
-    }
-    #bulk-input-trigger {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 12px;
-      background: #f0fdf4;
-      border: 1.5px solid #bbf7d0;
-      border-radius: 20px;
-      color: #166534;
-      font-size: 12px;
-      font-weight: 700;
-      font-family: inherit;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background 0.15s, border-color 0.15s;
-    }
-
-    #open-hotspot-folder-topbar-btn {
-      display: none;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      min-width: 44px;
-      min-height: 44px;
-      padding: 7px 12px;
-      border: 1.5px solid #93C5FD;
-      border-radius: 20px;
-      background: #EFF6FF;
-      color: #1E3A8A;
-      font-size: 12px;
-      font-weight: 700;
-      font-family: inherit;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
-    }
-    #open-hotspot-folder-topbar-btn:hover:not(:disabled) {
-      background: #DBEAFE;
-      border-color: #60A5FA;
-    }
-    #open-hotspot-folder-topbar-btn svg {
-      width: 15px;
-      height: 15px;
-      flex-shrink: 0;
-    }
-    #open-hotspot-folder-topbar-btn.loading,
-    #open-hotspot-folder-topbar-btn:disabled {
-      cursor: wait;
-      opacity: 0.65;
-    }
-    #bulk-input-trigger:hover {
-      background: #dcfce7;
-      border-color: #4ade80;
-    }
+    #bulk-input-group { display: none; }
     #bulk-input-dropdown {
       display: none;
       position: absolute;
       top: calc(100% + 6px);
-      left: 0;
+      right: 0;
       min-width: 220px;
       background: #FFFFFF;
       border: 1px solid #E4E4E7;
@@ -770,8 +680,13 @@
     @media (max-height: 420px) {
       .scene-list-open #edit-banner,
       .scene-list-open #cancel-hotspot-move { top: calc(var(--tour-top) + 46px); }
+      .scene-list-open { --toast-top: 94px; }
+      .scene-list-open.topbar-hidden-view, .scene-list-open.is-fullscreen { --toast-top: 50px; }
+      @media (min-width: 441px) {
+        .scene-list-open:not(.edit-mode-active) { --toast-top: 50px; }
+      }
       body.scene-list-open #toast {
-        top: calc(var(--tour-top) + 94px);
+        top: calc(var(--tour-top) + var(--toast-top));
         bottom: auto;
         min-height: 32px;
         padding: 4px 10px;
@@ -780,12 +695,10 @@
         transform: translateX(-50%);
         transition-property: opacity;
       }
-      .scene-list-open.topbar-hidden-view #toast { top: calc(var(--tour-top) + 46px); }
-      /* 通知が出ている間は2行分と余白を確保する。 */
-      .edit-mode-active:has(#toast.show) #scene-sidebar { --toast-room: 46px; }
-      .edit-mode-active #scene-sidebar {
-        /* 取消の下端90pxと余白4px、一覧の下側56pxを空ける。 */
-        max-height: calc(100% - var(--tour-top) - var(--tour-foot) - 150px - var(--toast-room, 0px));
+      /* 2行の通知と一覧の下側56pxを確保し、短い画面では一覧内をスクロールする。 */
+      .scene-list-open:has(#toast.show) #scene-sidebar { --toast-room: 46px; }
+      .edit-mode-active #scene-sidebar, .scene-list-open:has(#toast.show) #scene-sidebar {
+        max-height: calc(100% - var(--tour-top) - var(--tour-foot) - var(--toast-top, 94px) - 56px - var(--toast-room, 0px));
         overflow-y: auto;
       }
       @media (max-width: 479px) {
@@ -1723,7 +1636,7 @@
     }
     #scene-nav[hidden], body.hotspot-form-active #scene-nav,
     body.hotspot-form-active #edit-banner { display: none; }
-    #scene-nav button, #viewer-tools button, .scene-actions button {
+    #scene-nav button, .scene-actions button {
       flex: none;
       display: inline-flex;
       align-items: center;
@@ -1737,14 +1650,14 @@
       background: transparent;
       cursor: pointer;
     }
-    #scene-nav svg, #viewer-tools svg, .scene-actions svg {
+    #scene-nav svg, .scene-actions svg {
       width: 18px; height: 18px;
       pointer-events: none;
     }
     #scene-nav svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
     #scene-nav button { background: radial-gradient(circle, var(--tour-glint) 56%, transparent 59%); }
-    #scene-nav button:hover, #viewer-tools button:hover, .scene-actions button:hover { background-color: var(--tour-glint); }
-    #scene-nav button:disabled, #viewer-tools button:disabled, .scene-actions button:disabled { opacity: .55; cursor: default; }
+    #scene-nav button:hover, .scene-actions button:hover { background-color: var(--tour-glint); }
+    #scene-nav button:disabled, .scene-actions button:disabled { opacity: .55; cursor: default; }
     #scene-nav #scene-list-toggle[aria-expanded="true"], #viewer-tools #gyro-toggle-btn.gyro-active {
       background: radial-gradient(circle, #0965c8 56%, transparent 59%);
       color: white;
@@ -2132,11 +2045,6 @@
       text-decoration: underline;
     }
 
-    #viewer-tools button[hidden], #viewer-tools button:not(.visible, .theme-toggle) { display: none; }
-    #quality-toggle-btn { gap: 5px; padding: 0 10px; white-space: nowrap; }
-    .qt-dot { width: 7px; height: 7px; border-radius: 50%; background: #098667; }
-    .mode-high .qt-dot { background: #176adc; }
-
     body.css-fullscreen {
       position: fixed;
       top: 0; left: 0;
@@ -2451,66 +2359,45 @@
       transform: translateY(1px);
     }
 
-    #tour-header :is(.topbar-right > button, #bulk-input-trigger) {
-      min-width: 44px;
-      min-height: 44px;
-      justify-content: center;
-      border: none;
-      border-radius: 24px;
-      padding: 0 10px;
-      color: var(--tour-ink);
-      background: transparent;
-    }
-    #tour-header #toolbar-theme-toggle, #tour-header #floating-theme-toggle,
-    #tour-header #open-hotspot-folder-topbar-btn {
-      background: var(--theme-floating-background);
-      background-clip: padding-box;
-      border: 5px solid transparent;
-    }
-    #tour-header #open-hotspot-folder-topbar-btn { background-color: var(--theme-button-background); }
-
-    #tour-header :is(.topbar-right > button, #bulk-input-trigger):hover { background: var(--theme-surface-hover); }
-    #tour-header #bulk-input-dropdown { left: auto; right: 0; }
-    #tour-header #bulk-input-group { position: static; }
-    #tour-header .topbar-right { position: relative; }
-    #tour-header .topbar-right button > svg { width: 17px; height: 17px; color: inherit; }
-    #tour-header .topbar-right, #viewer-tools { gap: 0; }
-
     #scene-sidebar #upload-btn { background: #095bb5; color: #fff; }
     #drive-folder-actions { gap: 4px; }
     #drive-folder-actions button { background: var(--theme-button-background); color: var(--theme-text); }
     #drive-folder-actions svg { width: 14px; height: 14px; margin-right: 4px; vertical-align: middle; }
     .scene-list-open #toast { bottom: calc(var(--tour-foot) + 240px); }
 
-    @media (max-width: 980px) {
-      #tour-header .topbar-right button:not(.bulk-input-item, #mode-toggle) > span,
-      #toggle-icon { display: none; }
-      #toggle-label { font-size: 12px; padding: 0 6px; white-space: nowrap; }
-      #tour-header :is(.topbar-right > button, #bulk-input-trigger) { padding: 0; }
-    }
     @media (max-width: 700px) {
-      #tour-header { flex-wrap: wrap; justify-content: flex-end; }
-      body:not(.topbar-hidden-view, .is-fullscreen) #viewer-tools {
-        position: absolute;
-        right: 0;
-        top: 50px;
-      }
       .scene-action-label-full, #drive-folder-actions svg { display: none; }
       .scene-action-label-compact { display: inline; }
       .scene-actions button { padding: 0 4px; }
       #sidebar-back-label { font-size: 11px; }
       .access-notice, .access-warning { white-space: normal; }
     }
-    @media (max-width: 500px) {
+    @media (max-width: 590px) {
       .topbar-title { display: none; }
       .topbar-left { padding: 0 8px; }
+      .topbar-right { --tool-size: 40px; }
+    }
+    @media (max-width: 500px) {
       body:not(.public-view, .preview-mode) .topbar-left svg { display: none; }
     }
-    @media (max-width: 370px) {
-      #mode-badge { padding: 5px 2px; }
+    @media (max-width: 440px) {
+      #tour-header { gap: 4px; }
+      .topbar-left { padding: 0 4px; }
+      #mode-badge { padding: 5px 4px; }
       #mode-badge .dot { display: none; }
-      #toggle-label { padding: 0 2px; }
-      body.edit-mode-active .topbar-left { padding: 0; }
+    }
+    /* 2段になるときは4個分の幅に収め、左の追加・取消用の場所を残す。 */
+    @media (max-width: 408px) {
+      body:not(.preview-mode, .topbar-hidden-view, .is-fullscreen) #tour-actions:has(#gyro-toggle-btn.visible) { max-width: 164px; }
+    }
+    @media (max-width: 374px) {
+      .edit-mode-active #tour-actions, .preview-mode #tour-actions:has(#gyro-toggle-btn.visible) { max-width: 164px; }
+      .scene-list-open #cancel-hotspot-move {
+        max-width: 82px;
+        padding: 4px 8px;
+        font-size: 12px;
+        text-wrap: balance;
+      }
     }
 
     /* =============================================
@@ -2567,10 +2454,6 @@
       color: var(--theme-text-soft);
     }
 
-    #mode-toggle,
-    #embed-btn,
-    #open-hotspot-folder-topbar-btn,
-    .theme-toggle,
     .embed-modal-close,
     .share-compact-option,
     .share-qr-copy-btn,
@@ -2584,10 +2467,6 @@
       color: var(--theme-text);
     }
 
-    #mode-toggle:hover,
-    #embed-btn:hover,
-    #open-hotspot-folder-topbar-btn:hover:not(:disabled),
-    .theme-toggle:hover,
     .embed-modal-close:hover,
     .share-compact-option:hover,
     .bulk-input-item:hover,
@@ -2598,13 +2477,6 @@
     .hs-context-btn:hover,
     #upload-modal .btn-upload-cancel:hover {
       background: var(--theme-surface-hover);
-      border-color: var(--theme-border-strong);
-      color: var(--theme-text);
-    }
-
-    #floating-theme-toggle,
-    #toolbar-theme-toggle {
-      background: var(--theme-floating-background);
       border-color: var(--theme-border-strong);
       color: var(--theme-text);
     }

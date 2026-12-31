@@ -13,7 +13,7 @@ for (const viewport of [{ width: 1200, height: 800 }, { width: 390, height: 844 
       await page.setViewportSize(viewport);
       await page.goto(`/?mode=public&delivery=direct&sceneType=${sceneType}`);
       await expect(page.locator('#loading')).toBeHidden();
-      const ids = ['floating-theme-toggle', 'fullscreen-btn', 'btn-home', 'quality-toggle-btn'];
+      const ids = ['toolbar-theme-toggle', 'fullscreen-btn', 'btn-home', 'quality-toggle-btn'];
       const before = await page.evaluate(ids => ids.map(id => {
         const r = document.getElementById(id).getBoundingClientRect();
         return { id, x: r.x, y: r.y, width: r.width, height: r.height };
@@ -39,7 +39,7 @@ for (const viewport of [{ width: 1200, height: 800 }, { width: 390, height: 844 
         for (const key of ['x', 'y', 'width', 'height']) expect(during[i][key], `${ids[i]} ${key}`).toBeCloseTo(before[i][key], 0);
       }
       const theme = await page.locator('html').getAttribute('data-theme');
-      await page.locator('#floating-theme-toggle').click();
+      await page.locator('#toolbar-theme-toggle').click();
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme === 'dark' ? 'light' : 'dark');
       await expect(page.locator('#loading')).toBeVisible();
       await expect(page.locator('#loading')).toBeHidden({ timeout: 10000 });
@@ -62,7 +62,7 @@ test('failed scene keeps disabled controls and theme usable, and retry restores 
     await expect(page.locator(`#${id}`)).toBeDisabled();
   }
   const theme = await page.locator('html').getAttribute('data-theme');
-  await page.locator('#floating-theme-toggle').click();
+  await page.locator('#toolbar-theme-toggle').click();
   await expect(page.locator('html')).not.toHaveAttribute('data-theme', theme);
   await page.evaluate(() => { window.__HARNESS_BEHAVIOR__.pannellum = { outcome: 'loaded' }; });
   await page.getByRole('button', { name: '互換表示で再試行', exact: true }).click();
@@ -148,7 +148,7 @@ test('empty scene clears previous scene controls while leaving the theme usable'
     await expect(page.locator(`#${id}`)).toBeHidden();
     await expect(page.locator(`#${id}`)).toBeDisabled();
   }
-  await page.locator('#floating-theme-toggle').click();
+  await page.locator('#toolbar-theme-toggle').click();
   await expect(page.getByText('写真がありません', { exact: true })).toBeVisible();
 });
 
@@ -158,8 +158,9 @@ test.describe('URLコールバック前の初期表示', () => {
     test(`${mode} では閲覧バッジを隠しテーマ切替だけを表示`, async ({ page }) => {
       await page.goto('/?mode=' + mode);
       await expect(page.locator('#mode-badge')).toBeHidden();
-      await expect(page.locator('#floating-theme-toggle')).toBeVisible();
-      await expect(page.locator('#toolbar-theme-toggle')).toBeHidden();
+      await expect(page.locator('#toolbar-theme-toggle')).toBeVisible();
+      await expect(page.locator('#tour-actions button:visible')).toHaveCount(1);
+      await expect(page.locator('#topbar')).toBeHidden();
     });
   }
 });
@@ -170,11 +171,13 @@ for (const query of ['', 'mode=edit&editKey=invalid']) {
     await page.goto('/?delivery=direct&viewerOutcome=failed&viewerDelay=500&' + query);
     await expect(page.locator('body')).toHaveClass(/public-view/);
     await expect(page.locator('#toolbar-theme-toggle')).toBeVisible();
-    expect(await page.locator('#viewer-tools').isVisible()).toBe(false);
+    await expect(page.locator('#viewer-tools')).toBeHidden();
     await expect(page.getByRole('button', { name: '互換表示で再試行' })).toBeVisible();
     await expect(page.locator('#viewer-tools')).toBeHidden();
+    await expect(page.locator('#toolbar-theme-toggle')).toBeVisible();
     await page.evaluate(() => showSceneEmptyState('空のフォルダ'));
     await expect(page.locator('#viewer-tools')).toBeHidden();
+    await expect(page.locator('#toolbar-theme-toggle')).toBeVisible();
   });
 }
 

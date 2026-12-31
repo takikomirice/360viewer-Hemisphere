@@ -47,22 +47,20 @@ test('initial theme is resolved before the stylesheet is included', () => {
   assert.doesNotMatch(bootstrap, /addEventListener\(\s*['"]change['"]/);
 });
 
-test('public and toolbar theme controls expose the same accessible action', () => {
-  for (const id of ['toolbar-theme-toggle', 'floating-theme-toggle']) {
-    const button = getButtonTag(id);
-    assert.match(button, /\btype="button"/);
-    assert.match(button, /\bclass="[^"]*theme-toggle/);
-    assert.match(button, /\bonclick="toggleTheme\(\)"/);
-    assert.match(button, /\baria-label="[^"]+"/);
-    assert.match(button, /\btitle="[^"]+"/);
-    assert.match(button, /\baria-pressed="(?:true|false)"/);
-  }
+test('one theme button serves both public and editing modes', () => {
+  const button = getButtonTag('toolbar-theme-toggle');
+  assert.equal(index.match(/class="theme-toggle"/g).length, 1);
+  assert.match(button, /\btype="button"/);
+  assert.match(button, /\bonclick="toggleTheme\(\)"/);
+  assert.match(button, /\baria-label="[^"]+"/);
+  assert.match(button, /\btitle="[^"]+"/);
+  assert.match(button, /\baria-pressed="(?:true|false)"/);
 });
 
-test('one shared client theme state applies, persists, and synchronizes both controls', () => {
+test('one shared client theme state applies, persists, and synchronizes the shared button', () => {
   const normalizeTheme = getFunctionBody(app, 'normalizeTheme');
   const applyTheme = getFunctionBody(app, 'applyTheme');
-  const syncControls = getFunctionBody(app, 'syncThemeToggleButtons');
+  const syncControls = getFunctionBody(app, 'syncThemeToggleButton');
   const toggleTheme = getFunctionBody(app, 'toggleTheme');
 
   assert.match(normalizeTheme, /light/);
@@ -70,16 +68,15 @@ test('one shared client theme state applies, persists, and synchronizes both con
   assert.match(applyTheme, /document\.documentElement/);
   assert.match(applyTheme, /localStorage\.setItem/);
   assert.match(applyTheme, /try\s*\{/);
-  assert.match(applyTheme, /syncThemeToggleButtons/);
+  assert.match(applyTheme, /syncThemeToggleButton/);
   assert.match(syncControls, /toolbar-theme-toggle/);
-  assert.match(syncControls, /floating-theme-toggle/);
   assert.match(syncControls, /aria-label/);
   assert.match(syncControls, /title/);
   assert.match(syncControls, /aria-pressed/);
   assert.match(toggleTheme, /applyTheme/);
 });
 
-test('theme CSS defines semantic dark surfaces and mutually exclusive controls', () => {
+test('theme CSS defines semantic dark surfaces and mutually exclusive icons', () => {
   assert.match(styles, /--theme-background\s*:/);
   assert.match(styles, /--theme-surface\s*:/);
   assert.match(styles, /--theme-text\s*:/);
@@ -88,13 +85,10 @@ test('theme CSS defines semantic dark surfaces and mutually exclusive controls',
   assert.match(styles, /html\[data-theme="dark"\]/);
   assert.match(styles, /color-scheme:\s*dark/);
 
-  assert.match(styles, /#floating-theme-toggle\s*\{[\s\S]*?position:\s*fixed/);
-  assert.match(styles, /#floating-theme-toggle\s*\{[\s\S]*?min-width:\s*44px/);
-  assert.match(styles, /#floating-theme-toggle\s*\{[\s\S]*?min-height:\s*44px/);
-  assert.match(styles, /body\[data-app-mode="public"\][\s\S]*?#floating-theme-toggle/);
-  assert.match(styles, /body\[data-app-mode="internal"\][\s\S]*?#floating-theme-toggle/);
-  assert.match(styles, /body\[data-app-mode="public"\][\s\S]*?#toolbar-theme-toggle/);
-  assert.match(styles, /body\[data-app-mode="internal"\][\s\S]*?#toolbar-theme-toggle/);
+  assert.match(styles, /#tour-header\s*\{[^}]*position:\s*fixed/);
+  assert.match(styles, /\.theme-icon-sun\s*\{[^}]*display:\s*none/);
+  assert.match(styles, /html\[data-theme="dark"\] \.theme-icon-moon\s*\{[^}]*display:\s*none/);
+  assert.match(styles, /html\[data-theme="dark"\] \.theme-icon-sun\s*\{[^}]*display:\s*block/);
   assert.match(styles, /\.theme-toggle:focus-visible/);
 });
 

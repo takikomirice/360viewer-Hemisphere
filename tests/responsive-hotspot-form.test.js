@@ -131,7 +131,7 @@ test('edit-only scene and hotspot attachment Drive controls are accessible and u
   assert.match(index, /id="open-hotspot-folder-btn"[^>]*title="HotspotフォルダをGoogle Driveで開く"[^>]*aria-label="HotspotフォルダをGoogle Driveで開く"/);
   assert.match(index, /id="open-hotspot-folder-btn"[\s\S]*?<svg[\s\S]*?<span class="scene-action-label-full">Hotspotフォルダ<\/span>/);
   assert.match(index, /id="open-hotspot-folder-topbar-btn"[^>]*title="HotspotフォルダをGoogle Driveで開く"[^>]*aria-label="HotspotフォルダをGoogle Driveで開く"/);
-  assert.match(index, /id="open-hotspot-folder-topbar-btn"[\s\S]*?<svg[\s\S]*?<span[^>]*>Hotspotフォルダ<\/span>/);
+  assert.match(index, /id="open-hotspot-folder-topbar-btn"[^>]*>\s*<svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>\s*<\/button>/);
   assert.doesNotMatch(index, /id="open-hotspot-(?:photo|audio)-folder/);
   assert.doesNotMatch(index, />写真フォルダ<|>音声フォルダ</);
 

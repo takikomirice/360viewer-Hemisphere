@@ -70,7 +70,7 @@ test('edit and view toolbars overlay the unchanged viewport without measuring of
 });
 
 test('narrow editing controls wrap and keep touch-sized interactive areas', () => {
-  const topbar = getBlock(styles, '#topbar {');
+  const topbar = getBlock(styles, '#tour-actions {');
 
   assert.match(topbar, /flex-wrap:\s*wrap/);
   assert.match(styles, /@media\s*\(max-width:\s*420px\)/);

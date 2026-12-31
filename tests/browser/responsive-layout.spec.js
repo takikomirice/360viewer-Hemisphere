@@ -1186,21 +1186,85 @@ for (const touch of [false, true]) {
   });
 }
 
-for (const mode of ['edit', 'public', 'internal']) {
+for (const mode of ['public', 'internal', 'initial', 'edit', 'preview', 'single']) {
+  test(`右上の操作は一つのガラス面に重ならず収まる ${mode}`, async ({ page }) => {
+    const readOnly = mode === 'public' || mode === 'internal';
+    await openHarness(page, viewports[1], {
+      mode: readOnly ? mode : 'edit', sceneType: '360', storageMode: mode === 'single' ? 'single' : 'folder'
+    });
+    if (!readOnly && mode !== 'initial') await activateEditing(page);
+    if (mode === 'preview') await page.locator('#mode-toggle').click();
+    await page.evaluate(() => {
+      window.DeviceOrientationEvent = function () {};
+      viewer.isOrientationSupported = () => true;
+      syncSceneActionButtons();
+    });
+    await expect(page.locator('#tour-header .tour-glass:not(.topbar-left)')).toHaveCount(1);
+    const toolbar = page.locator('.topbar-right');
+    const editing = mode === 'edit' || mode === 'single';
+    const expected = ['toolbar-theme-toggle', 'quality-toggle-btn', 'toolbar-toggle'];
+    if (mode !== 'single') expected.push('btn-home');
+    if (!readOnly) expected.push('embed-btn', 'mode-toggle');
+    if (editing) expected.push('bulk-input-trigger');
+    else expected.push('fullscreen-btn', 'gyro-toggle-btn');
+    if (mode === 'single') expected.push('open-hotspot-folder-topbar-btn');
+    for (const width of [320, 360, 375, 390, 430, 437, 501, 568, 844, 1360]) {
+      const height = width === 568 ? 300 : width === 844 ? 390 : 810;
+      await page.setViewportSize({ width, height });
+      const buttons = await toolbar.locator('button:visible').evaluateAll(els => els.map(el => {
+        const r = el.getBoundingClientRect();
+        return {
+          ...r.toJSON(), id: el.id, title: el.title, label: el.getAttribute('aria-label'),
+          text: el.innerText.trim(), icons: [...el.querySelectorAll('svg')].filter(svg => svg.getClientRects().length).length,
+          reachable: el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+        };
+      }));
+      expect(buttons.map(b => b.id).sort(), String(width)).toEqual(expected.sort());
+      const glass = await toolbar.evaluate(el => el.getBoundingClientRect().toJSON());
+      assertInsideViewport({ ...glass, visible: true }, { width, height }, 'toolbar');
+      for (const selector of ['.topbar-left', '#edit-banner']) {
+        const other = await page.locator(selector).evaluate(el => el.getBoundingClientRect().toJSON());
+        expect(overlapArea(glass, other), width + ' ' + selector).toBe(0);
+      }
+      const toggle = buttons.find(b => b.id === 'toolbar-toggle');
+      expect(toggle.right).toBe(Math.max(...buttons.map(b => b.right)));
+      expect(toggle.width).toBe(toggle.height);
+      const rows = new Set(buttons.map(b => b.y + b.height / 2));
+      expect(rows.size, String(width)).toBeLessThanOrEqual(width >= (mode === 'initial' ? 430 : 390) || readOnly ? 1 : 2);
+      for (const [i, b] of buttons.entries()) {
+        const id = width + ' ' + b.id;
+        expect(b, id).toMatchObject({ text: '', icons: 1, reachable: true, label: b.title });
+        expect(b.title, id).toBeTruthy();
+        expect(Math.min(b.width, b.height), id).toBeGreaterThanOrEqual(40);
+        expect(overlapArea(glass, b), id).toBeCloseTo(b.width * b.height);
+        for (const other of buttons.slice(0, i)) expect(overlapArea(b, other), id + ' ' + other.id).toBe(0);
+      }
+    }
+  });
+}
+
+for (const mode of ['edit', 'public', 'internal', 'preview']) {
   test(`短い画面で一覧の通知が上部操作や移動取消を隠さない ${mode}`, async ({ page }) => {
-    await openHarness(page, viewports[1], { mode, sceneType: '360' });
+    await openHarness(page, viewports[1], { mode: mode === 'preview' ? 'edit' : mode, sceneType: '360' });
+    if (mode === 'preview') {
+      await activateEditing(page);
+      await page.locator('#mode-toggle').click();
+    }
     if (mode === 'edit') {
       await activateEditing(page);
       await (await addPanelSpots(page)).nth(2).press('Shift+F10');
       await page.locator('#hs-ctx-move-btn').click();
     }
     await page.locator('#scene-list-toggle').click();
-    for (const [width, height] of [[844, 390], [667, 375], [568, 320], [320, 320]]) {
+    for (const [width, height] of [[844, 390], [667, 375], [568, 320], [320, 320], [568, 300], [320, 300]]) {
       await page.setViewportSize({ width, height });
-      await page.evaluate(() => showToast('シーン一覧を更新しました。', 'success'));
+      await page.evaluate(() => showToast(innerHeight === 300
+        ? 'シーン一覧を更新できませんでした。' + (innerWidth < 400 ? '' : 'ネットワーク接続を確認し、しばらく待ってから') + 'もう一度お試しください。'
+        : 'シーン一覧を更新しました。', innerHeight === 300 ? 'error' : 'success'));
       await expect(page.locator('#toast')).toHaveClass(/show/);
       const toast = await page.locator('#toast').evaluate(el => el.getBoundingClientRect().toJSON());
-      for (const selector of ['#tour-header', '#viewer-tools', '#cancel-hotspot-move', '#edit-banner', '#scene-sidebar']) {
+      if (height === 300) expect(toast.height).toBeGreaterThanOrEqual(42);
+      for (const selector of ['#tour-header', '.topbar-right', '#viewer-tools', '#cancel-hotspot-move', '#edit-banner', '#scene-sidebar']) {
         const other = await page.locator(selector).evaluate(el => el.getBoundingClientRect().toJSON());
         expect.soft(overlapArea(toast, other), width + ' ' + selector).toBe(0);
       }
@@ -1374,7 +1438,6 @@ async function collectLayout(page) {
       '#mode-badge',
       '#mode-toggle',
       '#toolbar-theme-toggle',
-      '#floating-theme-toggle',
       '#scene-refresh-btn',
       '#scene-list-toggle',
       '#upload-btn',
@@ -1517,20 +1580,9 @@ for (const mode of ['public', 'internal', 'edit']) {
     await expect(page.getByText(/ドラッグで視点変更|マーカーをクリックで詳細表示/)).toHaveCount(0);
 
     const layout = await collectLayout(page);
-    const toolbarToggle = layout.elements['#toolbar-theme-toggle'];
-    const floatingToggle = layout.elements['#floating-theme-toggle'];
-    const visibleCount = [toolbarToggle, floatingToggle].filter((control) => control && control.visible).length;
-
-    expect(visibleCount).toBe(1);
-    if (mode === 'edit') {
-      expect(layout.elements['#topbar'].visible).toBe(true);
-      expect(toolbarToggle.visible).toBe(true);
-      expect(floatingToggle.visible).toBe(false);
-    } else {
-      expect(layout.elements['#topbar'].visible).toBe(false);
-      expect(toolbarToggle.visible).toBe(false);
-      expect(floatingToggle.visible).toBe(true);
-    }
+    expect(layout.elements['#toolbar-theme-toggle'].visible).toBe(true);
+    expect(layout.elements['#topbar'].visible).toBe(mode === 'edit');
+    await expect(page.locator('.theme-toggle')).toHaveCount(1);
     expect(runtimeErrors).toEqual([]);
   });
 }
@@ -1631,7 +1683,7 @@ for (const colorScheme of ['light', 'dark']) {
   });
 }
 
-test('theme persistence synchronizes both controls and survives reload', async ({ page }) => {
+test('theme persistence synchronizes the shared control and survives reload', async ({ page }) => {
   const runtimeErrors = collectRuntimeErrors(page);
   await page.emulateMedia({ colorScheme: 'light' });
   await openHarness(page, viewports[3], { mode: 'public', sceneType: '360' });
@@ -1639,12 +1691,12 @@ test('theme persistence synchronizes both controls and survives reload', async (
   const before = await readThemeState(page);
   expect(before.theme).toBe('light');
   expect(before.storedTheme).toBeNull();
-  await page.locator('#floating-theme-toggle').click();
+  await page.locator('#toolbar-theme-toggle').click();
 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   const after = await readThemeState(page);
   expect(after.storedTheme).toBe('dark');
-  expect(after.controls).toHaveLength(2);
+  expect(after.controls).toHaveLength(1);
   for (const control of after.controls) {
     expect(control.label).toBe('ライトテーマに切り替える');
     expect(control.title).toBe('ライトテーマに切り替える');
@@ -1672,13 +1724,12 @@ for (const viewport of viewports) {
           const layout = await collectLayout(page);
           const contentSelector = activeContentSelector(sceneType);
           const content = layout.elements[contentSelector];
-          const activeThemeSelector = mode === 'edit' ? '#toolbar-theme-toggle' : '#floating-theme-toggle';
-          const inactiveThemeSelector = mode === 'edit' ? '#floating-theme-toggle' : '#toolbar-theme-toggle';
+          const activeThemeSelector = '#toolbar-theme-toggle';
           const activeThemeButton = layout.elements[activeThemeSelector];
 
           expect(layout.theme).toBe(theme);
           expect(layout.colorScheme).toContain(theme);
-          expect(layout.elements[inactiveThemeSelector].visible).toBe(false);
+          await expect(page.locator('.theme-toggle:visible')).toHaveCount(1);
           assertInsideViewport(activeThemeButton, layout.viewport, activeThemeSelector);
           expect(activeThemeButton.width, `${activeThemeSelector} tap width`).toBeGreaterThanOrEqual(44);
           expect(activeThemeButton.height, `${activeThemeSelector} tap height`).toBeGreaterThanOrEqual(44);
@@ -1743,18 +1794,18 @@ for (const viewport of viewports) {
         await expect(page.locator('body')).toHaveClass(/is-fullscreen/);
 
         const layout = await collectLayout(page);
-        const floatingTheme = layout.elements['#floating-theme-toggle'];
+        const themeButton = layout.elements['#toolbar-theme-toggle'];
         expect(layout.elements['#topbar'].visible).toBe(false);
-        expect(layout.elements['#toolbar-theme-toggle'].visible).toBe(false);
-        assertInsideViewport(floatingTheme, layout.viewport, '#floating-theme-toggle fullscreen');
+        await expect(page.locator('.theme-toggle:visible')).toHaveCount(1);
+        assertInsideViewport(themeButton, layout.viewport, '#toolbar-theme-toggle fullscreen');
         for (const selector of ['#fullscreen-btn', '#btn-home', '#quality-toggle-btn', '#gyro-toggle-btn']) {
           const control = layout.elements[selector];
           if (control && control.visible) {
-            expect(overlapArea(floatingTheme, control), `fullscreen theme button overlaps ${selector}`).toBe(0);
+            expect(overlapArea(themeButton, control), `fullscreen theme button overlaps ${selector}`).toBe(0);
           }
         }
 
-        await page.locator('#floating-theme-toggle').click();
+        await page.locator('#toolbar-theme-toggle').click();
         const expectedTheme = theme === 'dark' ? 'light' : 'dark';
         await expect(page.locator('html')).toHaveAttribute('data-theme', expectedTheme);
         expect((await readThemeState(page)).storedTheme).toBe(expectedTheme);
@@ -1772,7 +1823,7 @@ for (const viewport of viewports) {
         await openHarness(page, viewport, { mode, sceneType: '360' });
         if (mode === 'edit') await activateEditing(page);
 
-        const themeSelector = mode === 'edit' ? '#toolbar-theme-toggle' : '#floating-theme-toggle';
+        const themeSelector = '#toolbar-theme-toggle';
         const before = await collectLayout(page);
         const initialButton = before.elements[themeSelector];
         const initialContentTop = before.elements['#panorama'].top;
@@ -1803,7 +1854,7 @@ for (const mode of ['public', 'internal', 'edit']) {
     await openHarness(page, viewports[1], { mode, sceneType: '2D' });
     if (mode === 'edit') await activateEditing(page);
 
-    const themeSelector = mode === 'edit' ? '#toolbar-theme-toggle' : '#floating-theme-toggle';
+    const themeSelector = '#toolbar-theme-toggle';
     const surfaceSelector = mode === 'edit' ? '.topbar-right' : '#scene-nav';
     const before = await page.evaluate(({ surfaceSelector, themeSelector }) => {
       const surface = getComputedStyle(document.querySelector(surfaceSelector));
@@ -1916,7 +1967,8 @@ test('single-image edit mode exposes only the accessible topbar Hotspot-folder c
   await expect(sidebarPhotoDrive).toBeDisabled();
   await expect(topbarPhotoDrive).toBeVisible();
   await expect(topbarPhotoDrive).toBeEnabled();
-  await expect(topbarPhotoDrive).toContainText('Hotspotフォルダ');
+  await expect(topbarPhotoDrive.locator('svg')).toBeVisible();
+  await expect(topbarPhotoDrive).toHaveAccessibleName('HotspotフォルダをGoogle Driveで開く');
   await expect(topbarPhotoDrive).toHaveAttribute('title', 'HotspotフォルダをGoogle Driveで開く');
   await expect(topbarPhotoDrive).toHaveAttribute('aria-label', 'HotspotフォルダをGoogle Driveで開く');
 
@@ -2151,7 +2203,7 @@ for (const viewport of viewports) {
       expect(layout.elements['#open-folder-btn'].visible).toBe(false);
       expect(layout.elements['#open-hotspot-folder-btn'].visible).toBe(false);
 
-      const topbarControls = await page.locator('#topbar .topbar-right > button:visible, #topbar .topbar-right > #mode-badge:visible, #bulk-input-trigger:visible').evaluateAll((elements) => elements.map((element) => {
+      const topbarControls = await page.locator('.topbar-right button:visible, #mode-badge:visible').evaluateAll((elements) => elements.map((element) => {
         const rect = element.getBoundingClientRect();
         return {
           id: element.id,
@@ -2260,7 +2312,7 @@ for (const viewport of viewports) {
       expect(layout.scroll.documentScrollWidth).toBeLessThanOrEqual(layout.scroll.documentClientWidth + 1);
       expect(layout.scroll.bodyScrollWidth).toBeLessThanOrEqual(layout.scroll.bodyClientWidth + 1);
 
-      const controls = await page.locator('#topbar .topbar-right > *').evaluateAll((elements) => elements
+      const controls = await page.locator('.topbar-right button:visible').evaluateAll((elements) => elements
         .map((element) => {
           const style = getComputedStyle(element);
           const rect = element.getBoundingClientRect();
