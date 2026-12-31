@@ -690,10 +690,18 @@ test('単一画像の既存ジャンプは移動先候補がなくても元のID
 
 test.describe('パネル操作', () => {
   test.use({ hasTouch: true });
-  for (const [width, height] of [[320, 300], [320, 320], [390, 360], [568, 320]]) {
+  for (const [width, height] of [
+    [320, 300], [320, 320], [390, 360], [480, 300], [568, 280], [568, 320], [844, 300], [1360, 300]
+  ]) {
     test(`一覧を開いても移動の取消ボタンが隠れない ${width}×${height}`, async ({ page }) => {
       await openHarness(page, { width, height }, { mode: 'edit', sceneType: '360' });
       await activateEditing(page);
+      // 横長の画面でも一覧が取消ボタンの下まで広がる枚数にする。
+      await page.evaluate(() => {
+        const extra = Array.from({ length: 12 }, (_, i) => ({ ...allImages[1], id: 'fixture-extra-' + i }));
+        allImages.push(...extra);
+        buildSceneSidebar(allImages);
+      });
       const marker = (await addPanelSpots(page)).nth(2);
       await marker.press('Shift+F10');
       await page.locator('#hs-ctx-move-btn').tap();
@@ -703,15 +711,18 @@ test.describe('パネル操作', () => {
       const add = page.locator('#edit-banner');
       await expect(sidebar).toBeVisible();
       const rect = await cancel.evaluate(el => el.getBoundingClientRect().toJSON());
-      for (const selector of ['#scene-sidebar', '#edit-banner', '#viewer-tools', '#tour-header']) {
+      for (const selector of ['#scene-sidebar', '#edit-banner', '#viewer-tools', '#tour-header', '#toast']) {
         const other = await page.locator(selector).evaluate(el => el.getBoundingClientRect().toJSON());
         expect(overlapArea(rect, other), selector).toBe(0);
       }
-      if (width < 480) {
-        await expect(add).toBeHidden();
-        const toast = await page.locator('#toast').evaluate(el => el.getBoundingClientRect().toJSON());
-        expect(overlapArea(rect, toast), '#toast').toBe(0);
-      } else expect(rect.top).toBe((await add.boundingBox()).y);
+      if (width < 480) await expect(add).toBeHidden();
+      else expect(rect.top).toBe((await add.boundingBox()).y);
+      if (height <= 300) {
+        expect(await sidebar.evaluate(el => {
+          el.scrollTop = el.scrollHeight;
+          return el.scrollTop;
+        })).toBeGreaterThan(0);
+      }
       await expect(page.locator('#mode-toggle')).toBeDisabled();
       await cancel.tap();
       await expect(sidebar).toBeVisible();

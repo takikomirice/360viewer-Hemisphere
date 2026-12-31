@@ -762,21 +762,26 @@
       pointer-events: auto;
     }
     #cancel-hotspot-move { top: calc(var(--tour-top) + 104px); }
-    @media (max-width: 479px) and (max-height: 380px) {
+    @media (max-height: 380px) {
       .scene-list-open #edit-banner,
       .scene-list-open #cancel-hotspot-move { top: calc(var(--tour-top) + 46px); }
-      .scene-list-open #edit-banner:has(+ #cancel-hotspot-move.visible) { display: none; }
-      .edit-mode-active.scene-list-open #toast { top: 0; bottom: auto; transform: translateX(-50%); }
+      .edit-mode-active.scene-list-open #toast {
+        top: 0;
+        bottom: auto;
+        transform: translateX(-50%);
+        transition-property: opacity;
+      }
       .edit-mode-active #scene-sidebar {
         /* 取消の下端90pxと余白4px、一覧の下側56pxを空ける。 */
         max-height: calc(100% - var(--tour-top) - var(--tour-foot) - 150px);
         overflow-y: auto;
       }
-    }
-    @media (min-width: 480px) and (max-height: 380px) {
-      .scene-list-open #edit-banner:has(+ #cancel-hotspot-move.visible),
-      .scene-list-open #cancel-hotspot-move { top: calc(var(--tour-top) + 46px); }
-      .scene-list-open #cancel-hotspot-move { left: calc(var(--tour-left) + 90px); }
+      @media (max-width: 479px) {
+        .scene-list-open #edit-banner:has(+ #cancel-hotspot-move.visible) { display: none; }
+      }
+      @media (min-width: 480px) {
+        .scene-list-open #cancel-hotspot-move { left: calc(var(--tour-left) + 90px); }
+      }
     }
     #edit-banner.visible, #cancel-hotspot-move.visible { display: flex; }
     #edit-banner svg { width: 18px; height: 18px; }
