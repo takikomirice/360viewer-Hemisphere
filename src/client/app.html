@@ -1025,6 +1025,7 @@ var sceneSettingsOriginal = null; // 設定保存前の正規化済みシーン
 var sceneSettingsReturnFocusId = null; // モーダル終了後にフォーカスを戻すシーンID
 var isSavingSceneSettings = false; // 設定保存の二重送信防止
 var pendingSceneWrites = 0; // 写真の追加・削除、ホーム設定、一括入力の応答待ち
+var completedUploadCount = 0; // 現在の一括アップロードで保存が確認できた枚数
 var pendingSceneDeleteId = '';
 var pendingImportSceneId = '';
 var sceneSettingsRequestGeneration = 0; // 古い設定取得応答を破棄する世代番号
@@ -6564,15 +6565,14 @@ function commitHotspotMove(evt) {
         cleanupHotspotMovePreview();
         return;
       }
-      if (error.guidance) {
+      if (error.code === 'ACCESS_CHECK_FAILED') {
         hotspotMoveState.saving = false;
         syncSceneNavigation();
-        syncModeToggle();
         showEditRequestFailure(error);
         return;
       }
       cancelHotspotMove(
-        '通信エラーが発生しました。元の位置へ戻しました。',
+        error.guidance || '通信エラーが発生しました。元の位置へ戻しました。',
         { type: 'error', allowDuringSave: true }
       );
     });
@@ -9716,9 +9716,10 @@ function onUploadConfirm() {
   var finishWrite = beginSceneWrite();
 
   function uploadNext(guidance) {
-    if (!canManage) { finishWrite(); return; }
-    if (guidance || index >= files.length) {
+    if (!canManage || guidance || index >= files.length) {
+      completedUploadCount = 0;
       finishWrite();
+      if (!canManage) return;
       confirmBtn.disabled = false;
       var msg = '';
       if (uploadedFiles.length) {
@@ -9771,7 +9772,7 @@ function onUploadConfirm() {
           targetFolderId:  targetFolderId
         }).then(function (result) {
           if (result.success) {
-            uploadedFiles.push(result.file);
+            completedUploadCount = uploadedFiles.push(result.file);
             files[index] = null;
             if (result.homeSet && result.file && result.file.id) {
               newHomeImageId = result.file.id;

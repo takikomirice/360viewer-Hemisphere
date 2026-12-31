@@ -710,6 +710,13 @@ function configObject(context) {
   return Object.fromEntries(configRows(context).filter((row) => row[0]).map((row) => [row[0], row[1]]));
 }
 
+function recordSheetFlushes(context, snapshot) {
+  const lock = context.LockService.getScriptLock();
+  const flushes = [];
+  context.SpreadsheetApp.flush = () => flushes.push([lock.hasLock(), snapshot()]);
+  return flushes;
+}
+
 function driveParentIds(item) {
   const ids = [];
   const parents = item.getParents();
@@ -1254,10 +1261,17 @@ test('student sheet creation creates only when the official ID is missing and in
     driveFiles: { 'container-spreadsheet-id': containerFile }
   });
 
+  const flushes = recordSheetFlushes(context, () => configObject(context).STUDENT_SHEET_URL);
+  const updateDropdowns = context.updateStudentSheetDropdowns_;
+  context.updateStudentSheetDropdowns_ = () => {
+    flushes.push('start dropdown update');
+    return updateDropdowns();
+  };
   const result = context.createStudentSheetFromMenu();
   const created = context.__createdSpreadsheets[0];
   const sheet = created.getSheetByName('シート1');
 
+  assert.deepEqual(flushes.slice(0, 2), [[true, created.getUrl()], 'start dropdown update']);
   assert.equal(result.success, true);
   assert.equal(result.alreadyExists, false);
   assert.deepEqual(context.__spreadsheetCreateCalls, ['一括入力用スプシ']);
@@ -1689,6 +1703,26 @@ test('automatic northOffset writes go to scenes and never overwrite manual value
   assert.equal(cached.source, 'none');
 });
 
+for (const method of ['setCachedNorthOffset_', 'updateExistingSceneNorthOffset_']) {
+  test(method + ' flushes a changed heading under lock only once, skipping unchanged or manual values', () => {
+    const scenes = createSheet('scenes', [
+      EXPECTED_SCENE_HEADERS,
+      ['scene', 'Room.jpg', 'parent', '360', false, 1, '', '', '', ''],
+      ['manual', 'Hall.jpg', 'parent', '360', true, 2, 45, 'manual', '', '']
+    ]);
+    const context = loadCode({ sheets: { scenes } });
+    const flushes = recordSheetFlushes(context, () => scenes.__rows[1].slice(6, 8));
+    context[method]('scene', 0, 'xmp');
+    assert.deepEqual(flushes, [[true, [0, 'xmp']]]);
+    context[method]('scene', 0, 'xmp');
+    context[method]('manual', 180, 'xmp');
+    assert.equal(flushes.length, 1);
+    context.SpreadsheetApp.flush = () => { throw new Error('heading flush failed'); };
+    assert.throws(() => context[method]('scene', 90, 'xmp'), /heading flush failed/);
+    assert.equal(context.LockService.getScriptLock().hasLock(), false);
+  });
+}
+
 test('loadHotspots routes northOffset through authorized existing-scene helpers', () => {
   const code = fs.readFileSync(codePath, 'utf8');
   const loadStart = code.indexOf('function loadHotspots(');
@@ -1781,7 +1815,9 @@ test('folder sync batch-registers Drive images once with parent, order, metadata
     driveFolders: { [rootId]: folder }
   });
 
+  const flushes = recordSheetFlushes(context, () => scenesSheet.getLastRow());
   const first = context.getConfigFromFolder_(rootId, { forceRefresh: true, rootFolderId: rootId });
+  assert.deepEqual(flushes, [[true, 4]]);
   assert.equal(first.error, undefined);
   let snapshot = context.readSceneRows_(scenesSheet);
   assert.equal(snapshot.rows.length, 3);
@@ -1808,6 +1844,8 @@ test('folder sync batch-registers Drive images once with parent, order, metadata
   assert.equal(cachedJoined.images.find((item) => item.id === 'drive-home').isHome, true);
 
   context.getConfigFromFolder_(rootId, { forceRefresh: true, rootFolderId: rootId });
+  context.getConfigFromFolder_(rootId);
+  assert.equal(flushes.length, 1, 'neither unchanged sync nor a cache hit should flush');
   snapshot = context.readSceneRows_(scenesSheet);
   assert.equal(JSON.stringify(scenesSheet.__rows), rowsAfterFirstSync);
   assert.equal(snapshot.rows.length, 3);
@@ -1819,6 +1857,28 @@ test('folder sync batch-registers Drive images once with parent, order, metadata
   assert.equal(returnedMap['drive-map'].sceneType, '2D');
   assert.equal(returnedMap['drive-home'].isHome, true);
   assert.equal(returnedMap['drive-room'].parentFolderId, rootId);
+});
+
+test('folder sync flushes preceding updates before unlocking if the append fails', () => {
+  const id = 'partial-scenes-root';
+  const scenes = createSheet('scenes', [
+    EXPECTED_SCENE_HEADERS,
+    ['existing', 'Old.jpg', id, '360', true, 1, '', '', '', '']
+  ]);
+  const getRange = scenes.getRange;
+  scenes.getRange = (...args) => {
+    const range = getRange(...args);
+    if (args[0] === 3) range.setValues = () => { throw new Error('append failed'); };
+    return range;
+  };
+  const files = [createDriveFile({ id: 'existing', name: 'Renamed.jpg' }), createDriveFile({ id: 'new', name: 'New.jpg' })];
+  const context = loadCode({ sheets: { scenes }, driveFolders: { [id]: createDriveFolder({ id, files }) } });
+  const flushes = recordSheetFlushes(context, () => scenes.__rows[1][1]);
+  const result = context.getConfigFromFolder_(id, { rootFolderId: id });
+  assert.equal(result.errorStage, 'scenes-sync');
+  assert.deepEqual(flushes, [[true, 'Renamed.jpg']]);
+  assert.equal(context.LockService.getScriptLock().hasLock(), false);
+  assert.equal(context.__cache.has('FOLDER_LIST_V2_' + id), false);
 });
 
 test('Drive folder sync uses the common logical scenes insertion row', () => {
@@ -2192,6 +2252,7 @@ test('uploads keep the original filename and register the UI-selected 2D or 360 
     driveOperations: operations
   });
 
+  const flushes = recordSheetFlushes(context, () => scenesSheet.getLastRow());
   const mapResult = context.uploadImageToDrive({
     __actor: 'owner-actor',
     base64: 'data:image/png;base64,YQ==',
@@ -2211,6 +2272,7 @@ test('uploads keep the original filename and register the UI-selected 2D or 360 
 
   assert.equal(mapResult.success, true);
   assert.equal(panoramaResult.success, true);
+  assert.deepEqual(flushes, [[true, 2], [true, 3]]);
   assert.equal(mapResult.file.name, 'Floor.png');
   assert.equal(panoramaResult.file.name, 'Lobby.jpg');
   assert.equal(mapResult.file.type, '2D');
@@ -2771,8 +2833,16 @@ test('explicit delete removes hotspots and scenes only after Drive trash succeed
     driveOperations: operations
   });
 
+  const flushes = recordSheetFlushes(context, () => [infoSheet.getLastRow(), scenesSheet.getLastRow()]);
+  const prune = context.pruneHotspotOwners_;
+  context.pruneHotspotOwners_ = ss => {
+    flushes.push('start owner cleanup');
+    return prune(ss);
+  };
   const result = context.deleteImageFile({ __actor: 'owner-actor', fileId: 'delete-file' });
 
+  assert.deepEqual(flushes.slice(0, 2), [[true, [2, 3]], 'start owner cleanup']);
+  assert.deepEqual(flushes.at(-1), [true, [2, 2]]);
   assert.equal(result.success, true);
   assert.equal(result.partialSuccess, false);
   assert.equal(result.driveDeleted, true);
@@ -5161,6 +5231,16 @@ test('a persisted rollback journal is completed before a fresh forward migration
   assert.equal(structure.photoFolder.getId(), fixture.legacyPhoto.getId());
   assert.equal(structure.audioFolder.getId(), fixture.legacyAudio.getId());
 });
+
+for (const method of ['getHotspotFolderUrlForEdit', 'getHotspotPhotoFolderUrlForEdit', 'getHotspotAudioFolderUrlForEdit']) {
+  test(method + ' flushes the shared root URL while still holding the write lock', () => {
+    const { context } = createHotspotFolderStructureFixture({ legacyPhoto: false, legacyAudio: false });
+    const flushes = recordSheetFlushes(context, () => configObject(context).HOTSPOT_FOLDER_URL);
+    assert.equal(context[method]({ __actor: 'owner-actor' }).success, true);
+    const rootId = context.__scriptProperties.HOTSPOT_FOLDER_ID;
+    assert.deepEqual(flushes, [[true, 'https://drive.google.com/drive/folders/' + rootId]]);
+  });
+}
 
 test('the unified Hotspot folder API lazily creates one root with distinct photos and audio children', () => {
   const fixture = createHotspotFolderStructureFixture({

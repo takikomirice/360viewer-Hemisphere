@@ -8,7 +8,9 @@ var editableHotspotIds = new Set();
 // @section access
 function endEditAccess(rejectedWrite) {
   if (!canEdit) return;
-  var drafting = isHotspotFormSessionActive() || hotspotMoveState.active || sceneSettingsTargetId;
+  var drafting = isHotspotFormSessionActive() || hotspotMoveState.active || sceneSettingsOriginal;
+  // 送信中のフォームを閉じて別の下書きを開くと、保存ボタンの要求IDは解除される。
+  var draftPending = pendingEditWrites && (hotspotSaveUiRequestId || hotspotMoveState.saving || isSavingSceneSettings);
   canEdit = canManage = false;
   actorKey = '';
   window.__EDIT_ACCESS__ = null;
@@ -30,10 +32,12 @@ function endEditAccess(rejectedWrite) {
   document.getElementById('upload-status').textContent = '';
   window.dispatchEvent(new Event('edit-access-lost'));
   var message = '編集権限を確認できないため閲覧専用に切り替えました。' +
-    (rejectedWrite ? 'この操作は保存できませんでした。' : '') +
-    (pendingEditWrites ? 'Google アカウントを確認し、再読み込みして送信済みの保存結果を確認してください。'
-      : (drafting ? '下書きは未保存です。入力内容を破棄しました。' : '') +
-        'Google アカウントを確認して再読み込みしてください。');
+    (completedUploadCount ? '写真は' + completedUploadCount + '枚保存済みです。アップロードを中断しました。'
+      : rejectedWrite ? 'この操作は保存できませんでした。' : '') +
+    (drafting && !draftPending ? '下書きは未保存です。入力内容を破棄しました。' : '') +
+    (pendingEditWrites || completedUploadCount
+      ? 'Google アカウントを確認し、再読み込みして送信済みの保存結果を確認してください。'
+      : 'Google アカウントを確認して再読み込みしてください。');
   document.getElementById('edit-access-warning').textContent = message;
   updateAccessNotice();
   showToast(message, 'error');
