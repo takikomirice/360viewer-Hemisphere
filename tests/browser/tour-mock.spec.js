@@ -17,6 +17,112 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('#place')).toHaveText('チャペル');
 });
 
+async function iconRow(page, selector, names, minSize) {
+  const items = await page.locator(selector + ' button:visible').evaluateAll(buttons => buttons.map(button => {
+    const svg = button.querySelector('svg[aria-hidden=true]');
+    return {
+      name: button.getAttribute('aria-label'), title: button.title, text: button.textContent.trim(),
+      icon: svg && parseFloat(getComputedStyle(svg).width), size: Math.min(button.offsetWidth, button.offsetHeight),
+      left: button.offsetLeft, right: button.offsetLeft + button.offsetWidth, top: button.offsetTop
+    };
+  }));
+  expect(items.map(item => item.name)).toEqual(names);
+  for (const [i, item] of items.entries()) {
+    expect(item.title).toBe(item.name);
+    expect(item.text).toBe('');
+    expect(item.icon).toBeGreaterThanOrEqual(20);
+    expect(item.icon).toBeLessThanOrEqual(22);
+    expect(item.size).toBeGreaterThanOrEqual(minSize);
+    expect(item.top).toBe(items[0].top);
+    if (i) expect(item.left).toBeGreaterThan(items[i - 1].right);
+  }
+}
+
+test('右上の操作を畳むとメニューとタブ移動先を隠し、再展開しても視点を保つ', async ({ page }) => {
+  const toggle = button(page, '操作を畳む');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const actions = page.locator('#' + await toggle.getAttribute('aria-controls'));
+  await expect(actions).toBeVisible();
+  await page.evaluate(() => viewer.lookAt(12, 51, 82, false));
+  const before = await view(page);
+  await button(page, 'その他の操作').click();
+  await expect(page.locator('#menu')).toBeVisible();
+  await toggle.press('Enter');
+  const open = button(page, '操作を開く');
+  await expect(open).toHaveAttribute('aria-expanded', 'false');
+  await expect(open).toBeFocused();
+  await expect(actions).toBeHidden();
+  await expect(page.locator('#menu')).toBeHidden();
+  await expect(page.locator('#more')).toHaveAttribute('aria-expanded', 'false');
+  await iconRow(page, '.tools', ['操作を開く'], 34);
+  await expect(open.locator('circle:visible')).toHaveCount(3);
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('.tools :focus')).toHaveCount(0);
+  await page.keyboard.press('Tab');
+  await expect(open).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(toggle).toBeFocused();
+  await expect(actions).toBeVisible();
+  await expect(page.locator('#menu')).toBeHidden();
+  await button(page, 'その他の操作').click();
+  await button(page, '写真だけ見る').click();
+  await expect(page.locator('.tools')).toBeHidden();
+  await button(page, '操作を表示').click();
+  await expect(button(page, 'その他の操作')).toBeFocused();
+  expect(await view(page)).toEqual(before);
+});
+
+test.describe('右上の操作と編集ボタン', () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
+
+  test('右上のガラス面はロゴと状態に重ならず、編集とプレビューでも一列に収まる', async ({ page }) => {
+    const tools = page.locator('.tools');
+    const mode = page.locator('#mode');
+    const names = ['最初の場所に戻る', 'ダーク表示', '全画面表示', 'その他の操作', '操作を畳む'];
+    await expect(tools).toHaveCSS('backdrop-filter', /blur/);
+    for (const name of ['編集', 'プレビュー', '編集に戻る']) {
+      await iconRow(page, '.tools', [name, ...names], 34);
+      await expect(mode.locator('svg circle:visible')).toHaveCount(name === 'プレビュー' ? 1 : 0);
+      for (const [width, height] of [[320,568], [360,640], [361,640], [375,667], [390,844], [430,932], [844,390], [1360,810]]) {
+        await page.setViewportSize({ width, height });
+        const brand = await page.locator('.brand').boundingBox();
+        const bar = await tools.boundingBox();
+        expect(bar.x, name + width).toBeGreaterThan(brand.x + brand.width);
+        expect(bar.x + bar.width).toBeLessThanOrEqual(width);
+        expect(bar.height).toBeLessThanOrEqual(46);
+      }
+      await page.setViewportSize({ width: 320, height: 568 });
+      const before = await view(page);
+      await button(page, '操作を畳む').tap();
+      await expect(button(page, '操作を開く')).toBeFocused();
+      const folded = await tools.boundingBox();
+      expect(folded.width).toBeCloseTo(folded.height);
+      await button(page, '操作を開く').tap();
+      await button(page, name).tap();
+      expect(await view(page)).toEqual(before);
+    }
+  });
+
+  test('編集と位置調整のSVGボタンは44px以上で、畳んでも入力を保存できる', async ({ page }) => {
+    await button(page, '編集').tap();
+    await button(page, '礼拝席').tap();
+    await iconRow(page, '#editor footer', ['位置を調整', '取消', '保存'], 44);
+    await expect(button(page, '保存').locator('svg')).toHaveCSS('stroke', 'rgb(255, 255, 255)');
+    await page.getByLabel('タイトル').fill('入口の席');
+    await button(page, '操作を畳む').tap();
+    await button(page, '位置を調整').tap();
+    await iconRow(page, '#adjust', ['戻す', 'やり直す', '調整を終了'], 44);
+    await page.touchscreen.tap(70, 180);
+    await button(page, '戻す').tap();
+    await button(page, 'やり直す').tap();
+    await button(page, '調整を終了').tap();
+    await button(page, '操作を開く').tap();
+    await expect(button(page, 'プレビュー')).toBeDisabled();
+    await button(page, '保存').tap();
+    await expect(button(page, '入口の席')).toBeVisible();
+  });
+});
+
 test('閲覧で6地点を巡り、一覧とホームからも移動できる', async ({ page }) => {
   for (const name of ['回廊', '中庭', '講堂', 'カフェテリア', '屋外コート', 'チャペル']) {
     await button(page, '次の場所').click();
