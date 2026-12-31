@@ -79,7 +79,7 @@ function environment() {
     readMemberRoster_(parent) {
       state.reads++;
       assert.equal(parent, ss);
-      if (state.rosterError) throw new Error('private roster failure');
+      if (state.rosterError) throw new Error(state.rosterError);
       function objects(name) {
         const [header, ...rows] = parent.getSheetByName(name).getDataRange().getValues();
         return rows.map(row => Object.fromEntries(header.map((k, i) => [k, row[i]])));
@@ -113,7 +113,9 @@ function denied(state, code) {
 test('email normalization accepts a single address and rejects invalid cells and non-strings', () => {
   const { gas } = environment();
   assert.equal(gas.normalizeMemberEmail_(' Student+1@School.Example.Test '), 'student+1@school.example.test');
+  assert.equal(gas.normalizeMemberEmail_(" O'Neil+1@Example.Test "), "o'neil+1@example.test");
   for (const value of [null, {}, [owner], '', 'x@', '@x.test', 'a@b@c.test', 'a b@c.test',
+    "'name@example.test", "a@o'neil.test", "=o'neil@example.test",
     'a..b@c.test', 'x@.test', '=x@c.test', '+x@c.test', '-x@c.test', 'a@b.test,c@d.test']) {
     assert.equal(gas.normalizeMemberEmail_(value), '');
   }
@@ -182,7 +184,7 @@ test('migration can inspect and resume only the original installation path under
   assert.deepEqual({ ...gas.inspectInstaller_() }, { ss: state.ss, source: 'legacy', mode: 'migrating' });
   assert.equal(gas.prepareInstaller_('legacy'), state.ss);
   assert.throws(() => gas.activateInstaller_('new'));
-  state.rosterError = true;
+  state.rosterError = 'ROSTER_CHANGED';
   assert.throws(() => gas.activateInstaller_('legacy'));
   state.rosterError = false;
   state.permissions.push({ type: 'anyone', role: 'reader' });
@@ -310,9 +312,52 @@ test('unavailable visitor or a changed deployment, owner or sharing never reache
   }
 });
 
+test('a temporary check failure preserves only the authenticated account comparison, never edit access', () => {
+  const state = initialized();
+  const { gas, session } = state;
+  const draft = { __actor: gas.getEditAccess_().actorKey };
+  const permissions = state.permissions;
+  state.permissions = new Error('private Drive details');
+  assert.deepEqual({ ...gas.getEditAccess_() }, { canEdit: false, canManage: false, actorKey: '' });
+  assert.equal(denied(state, 'ACCESS_CHECK_FAILED').actorKey, draft.__actor);
+  const check = () => gas.requireAction_('saveHotspot', draft);
+  assert.throws(check, { message: 'ACCESS_CHECK_FAILED' });
+  assert.throws(() => gas.rethrowAccessError_(new Error('ACCESS_CHECK_FAILED')), { message: 'ACCESS_CHECK_FAILED' });
+  session.activeEmail = student;
+  assert.throws(check, { message: 'ACCOUNT_CHANGED' });
+  session.effectiveEmail = student;
+  assert.throws(check, { message: 'IDENTITY_UNAVAILABLE' });
+  session.activeEmail = session.effectiveEmail = owner;
+  state.permissions = [...permissions, { type: 'anyone', role: 'reader' }];
+  assert.throws(check, { message: 'IDENTITY_UNAVAILABLE' });
+  state.permissions = permissions;
+  assert.equal(check().role, 'owner');
+  assert.equal(state.reads, 2);
+  assert.deepEqual(state.writes, []);
+  assert.deepEqual(state.roster.writes, []);
+});
+
+test('only an explicit temporary roster error allows a same-account draft to survive', () => {
+  const state = initialized();
+  const { gas, session } = state;
+  session.activeEmail = student;
+  const draft = { __actor: gas.getEditAccess_().actorKey };
+  const check = () => gas.requireAction_('updateHotspot', draft);
+  state.rosterError = 'ACCESS_CHECK_FAILED';
+  assert.throws(check, { message: 'ACCESS_CHECK_FAILED' });
+  assert.deepEqual({ ...gas.getEditAccess_() }, { canEdit: false, canManage: false, actorKey: '' });
+  session.activeEmail = owner;
+  assert.throws(check, { message: 'ACCOUNT_CHANGED' });
+  session.activeEmail = student;
+  state.rosterError = 'ROSTER_CHANGED';
+  assert.throws(check, { message: 'IDENTITY_UNAVAILABLE' });
+  assert.deepEqual(state.writes, []);
+  assert.deepEqual(state.roster.writes, []);
+});
+
 test('roster errors deny even the installer, duplicate matches and reserved IDs cannot promote a student', () => {
   const state = initialized();
-  state.rosterError = true;
+  state.rosterError = 'private roster failure';
   denied(state, 'IDENTITY_UNAVAILABLE');
   state.session.activeEmail = student;
   denied(state, 'IDENTITY_UNAVAILABLE');
