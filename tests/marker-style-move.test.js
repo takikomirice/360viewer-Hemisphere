@@ -681,6 +681,7 @@ test('cleanup cancels RAF, removes preview and pointer listeners, and restores s
   let navigationUnlocked = false;
   const context = {
     hotspotMoveState: state,
+    pendingImportSceneId: '',
     syncSceneNavigation() { navigationUnlocked = !state.saving; },
     isMovingHotspot: true,
     movingHotspotTarget: state.target,

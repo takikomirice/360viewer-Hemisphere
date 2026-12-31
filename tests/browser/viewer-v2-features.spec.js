@@ -256,7 +256,7 @@ for (const [method, action, outcome] of [
   });
 }
 
-for (const operation of ['子フォルダ', 'ホーム', '更新']) {
+for (const operation of ['子フォルダ', 'ホーム', '更新', '写真の選択']) {
   test(`写真書込中は追加画面を閉じても${operation}で送信先と一覧が変わらない`, async ({ page }) => {
     await openHarness(page);
     await enterEditMode(page);
@@ -286,11 +286,13 @@ for (const operation of ['子フォルダ', 'ホーム', '更新']) {
       if (operation === 'ホーム') {
         goHome();
         goBackFolder();
-      } else if (operation === '更新') refreshSceneList();
+      } else if (operation === '写真の選択') document.querySelector('[data-id="fixture-scene-2d"] .scene-item-name').click();
+      else if (operation === '更新') refreshSceneList();
       else document.querySelector('.scene-folder-item').click();
       return [document.getElementById('mode-toggle').disabled, document.getElementById('btn-home').disabled,
         document.getElementById('scene-refresh-btn').disabled, sceneLoadGeneration === generation];
     }, operation);
+    if (operation === '写真の選択') expect(await page.locator('#toast-msg').textContent()).toContain('完了までお待ちください');
     await page.waitForFunction(() => __HARNESS_CALLS__.filter(c => c.method === 'uploadImageToDrive' && c.completedAt).length === 2);
     expect(await page.evaluate(() => ({
       targets: __HARNESS_CALLS__.filter(c => c.method === 'uploadImageToDrive').map(c => c.args[0].targetFolderId),
@@ -300,6 +302,35 @@ for (const operation of ['子フォルダ', 'ホーム', '更新']) {
     expect(busy).toEqual([true, true, true, true]);
     await expect(page.locator('#scene-refresh-btn')).toBeEnabled();
     await expect(page.locator('#btn-home')).toBeEnabled();
+    if (operation === '写真の選択') {
+      await page.locator('[data-id="fixture-scene-2d"] .scene-item-name').click();
+      await expect(page.locator('#flat-map-img')).toBeVisible();
+    }
+  });
+}
+
+for (const [sceneType, outcome] of [['360', 'success'], ['2D', 'error'], ['360', 'failure']]) {
+  test(`表示写真の削除待ちに編集を始めず、応答後に表示中の写真を編集できる ${sceneType} ${outcome}`, async ({ page }) => {
+    await openHarness(page, { sceneType });
+    await enterEditMode(page);
+    await page.evaluate(outcome => { __HARNESS_BEHAVIOR__.deleteImageFile = { delay: 600, outcome }; }, outcome);
+    await page.locator('#scene-list-toggle').click();
+    await page.locator('.scene-item.active .scene-menu-button').click();
+    await page.locator('#scene-context-menu [data-action="delete"]').click();
+    await page.locator('.delete-confirmation-submit').click();
+    if (outcome === 'failure') await page.locator('#edit-banner').press('Enter');
+    else await page.mouse.click(600, 330);
+    expect.soft(await page.locator('#toast-msg').textContent()).toContain('削除中');
+    expect(await page.locator('#hotspot-popup').isVisible()).toBe(false);
+    await page.waitForFunction(() => __HARNESS_CALLS__.some(c => c.method === 'deleteImageFile' && c.completedAt) && !isSwitching);
+    const expected = outcome === 'success' ? 'fixture-scene-2d' : 'fixture-scene-' + sceneType.toLowerCase();
+    expect(await page.evaluate(() => currentFileId)).toBe(expected);
+    await page.locator('#quality-toggle-btn').click();
+    await page.waitForFunction(() => !isSwitching);
+    expect(await page.evaluate(() => currentFileId)).toBe(expected);
+    await expect(page.locator(expected.endsWith('2d') ? '#flat-map-img' : '.playwright-panorama-surface')).toBeVisible();
+    await page.locator('#edit-banner').press('Enter');
+    await expect(page.locator('#hotspot-popup')).toBeVisible();
   });
 }
 
@@ -351,6 +382,38 @@ test('並べ替え保存中に開いたフォームを閉じるとハンドル�
   ]);
 });
 
+async function startStudentImport(page) {
+  await page.evaluate(() => {
+    __HARNESS_BEHAVIOR__.bulkImportStudentSheet = { delay: 300, response: { success: true, count: 3 } };
+    __HARNESS_BEHAVIOR__.loadHotspots = { response: { hotspots: [
+      { id: 'imported', fileId: currentFileId, label: '取込分', pitch: 20, yaw: 30 }
+    ] } };
+    document.querySelector('[data-action="import-student-data"]').click();
+  });
+}
+
+for (const outcome of ['success', 'error', 'failure']) {
+  test(`2Dの移動保存中は一括取込の成功を知らせ、移動の応答後に一度だけ反映する ${outcome}`, async ({ page }) => {
+    await openHarness(page, { sceneType: '2D' });
+    await enterEditMode(page);
+    const before = await page.evaluate(outcome => {
+      render2DHotspots([{ id: 'moving', fileId: currentFileId, label: '移動元', pitch: 40, yaw: 40 }]);
+      __HARNESS_BEHAVIOR__.updateHotspot = { delay: 900, outcome };
+      return sceneLoadGeneration;
+    }, outcome);
+    await page.locator('[data-hotspot-id="moving"]').click({ button: 'right' });
+    await page.locator('#hs-ctx-move-btn').click();
+    await page.mouse.click(600, 420);
+    await startStudentImport(page);
+    await page.waitForFunction(() => __HARNESS_CALLS__.some(c => c.method === 'bulkImportStudentSheet' && c.completedAt));
+    expect(await page.evaluate(() => [hotspotMoveState.saving, sceneLoadGeneration])).toEqual([true, before]);
+    expect.soft(await page.locator('#toast-msg').textContent()).toBe('3件のデータを取り込みました。');
+    await page.waitForFunction(() => __HARNESS_CALLS__.some(c => c.method === 'updateHotspot' && c.completedAt));
+    expect(await page.evaluate(() => sceneLoadGeneration)).toBe(before + 1);
+    await expect(page.locator('[data-hotspot-id="imported"]')).toBeVisible();
+  });
+}
+
 for (const [sceneType, finish] of [['360', '保存'], ['2D', '取消'], ['360', '保存応答前に閉じる'], ['2D', '子フォルダで取消']]) {
   test(`一括取込中の下書きと成功通知を守り、フォームを閉じてから取り込んだスポットを表示する ${sceneType} ${finish}`, async ({ page }) => {
     await openHarness(page, { sceneType });
@@ -361,12 +424,19 @@ for (const [sceneType, finish] of [['360', '保存'], ['2D', '取消'], ['360', 
       await page.locator('.scene-folder-item').click();
       await expect(page.locator('#sidebar-back-btn')).toBeVisible();
     }
+    await startStudentImport(page);
     const before = await page.evaluate(() => {
-      __HARNESS_BEHAVIOR__.bulkImportStudentSheet = { delay: 300, response: { success: true, count: 3 } };
-      __HARNESS_BEHAVIOR__.loadHotspots = { response: { hotspots: [
-        { id: 'imported', fileId: currentFileId, label: '取込分', pitch: 20, yaw: 30 }
-      ] } };
-      document.querySelector('[data-action="import-student-data"]').click();
+      if (viewer) {
+        viewer.setYaw(80);
+        viewer.setPitch(15);
+        viewer.setHfov(62);
+        const create = pannellum.viewer;
+        pannellum.viewer = (id, config) => {
+          const scene = config.scenes[config.default.firstScene];
+          window.importView = [scene.yaw, scene.pitch, scene.hfov];
+          return create(id, config);
+        };
+      }
       document.getElementById('edit-banner').click();
       document.querySelector('.hs-type-btn').click();
       document.getElementById('input-label').value = '入力中';
@@ -387,6 +457,7 @@ for (const [sceneType, finish] of [['360', '保存'], ['2D', '取消'], ['360', 
     await expect(page.locator('#hotspot-popup')).toBeHidden();
     await expect(page.locator('[data-hotspot-id="imported"]')).toBeVisible();
     expect(await page.evaluate(() => sceneLoadGeneration)).toBe(before[0] + 1);
+    if (sceneType === '360') expect(await page.evaluate(() => window.importView)).toEqual([80, 15, 62]);
   });
 }
 

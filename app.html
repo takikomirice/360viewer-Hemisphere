@@ -1035,6 +1035,7 @@ var sceneSettingsOriginal = null; // 設定保存前の正規化済みシーン
 var sceneSettingsReturnFocusId = null; // モーダル終了後にフォーカスを戻すシーンID
 var isSavingSceneSettings = false; // 設定保存の二重送信防止
 var pendingSceneWrites = 0; // 写真の追加・削除、ホーム設定、一括入力の応答待ち
+var pendingSceneDeleteId = '';
 var pendingImportSceneId = '';
 var sceneSettingsRequestGeneration = 0; // 古い設定取得応答を破棄する世代番号
 var scenePropertiesRequestGeneration = 0;
@@ -2311,6 +2312,7 @@ function loadSingleImageScene(config) {
         normalizedNorth,
         initialYaw,
         initialPitch,
+        null,
         handleDisplayError,
         handleDisplayLoaded,
         isCurrentImageAttempt
@@ -2991,6 +2993,7 @@ function buildSceneSidebar(images) {
       item.addEventListener('click', function (evt) {
         if (shouldSuppressSceneItemInteraction()) {
           evt.preventDefault();
+          if (pendingSceneWrites) showToast('写真を処理中です。完了までお待ちください。', 'warning');
           return;
         }
         selectScene(img);
@@ -3265,6 +3268,10 @@ function hasPendingHotspotMutationForScene(fileId) {
 function canStartHotspotMutation(target) {
   if (hotspotMoveState.active && hotspotMoveState.saving) {
     showToast('ホットスポットの移動を保存中です。完了までお待ちください。', 'error');
+    return false;
+  }
+  if (pendingSceneDeleteId && pendingSceneDeleteId === currentFileId) {
+    showToast('表示中の写真を削除中です。完了までお待ちください。', 'warning');
     return false;
   }
   if (target && target.jumpSceneId && !rootFolderId) {
@@ -3825,9 +3832,11 @@ function requestSceneDelete(img) {
     return;
   }
 
+  pendingSceneDeleteId = img.id;
   var finishWrite = beginSceneWrite();
   google.script.run
     .withSuccessHandler(function (result) {
+      pendingSceneDeleteId = '';
       finishWrite();
       if (!result || !result.success) {
         showToast('写真の削除に失敗しました: ' + ((result && result.error) || '不明なエラー'), 'error');
@@ -3843,6 +3852,7 @@ function requestSceneDelete(img) {
       }
     })
     .withFailureHandler(function () {
+      pendingSceneDeleteId = '';
       finishWrite();
       showToast('通信エラーが発生しました。再度お試しください。', 'error');
     })
@@ -4799,8 +4809,9 @@ function prioritizeJumpMetadata(hotspots) {
  * @param {{ id:string, name:string, imageUrl:string }} imgData
  * @param {number=} preferredYaw
  * @param {number=} preferredPitch
+ * @param {number=} preferredHfov
  */
-function loadScene(imgData, preferredYaw, preferredPitch) {
+function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('load-scene')) return false;
   if (hotspotMoveState.active && hotspotMoveState.saving) {
     showToast('ホットスポットの移動を保存中です。完了までシーンを切り替えられません。', 'error');
@@ -4935,7 +4946,7 @@ function loadScene(imgData, preferredYaw, preferredPitch) {
     clearSceneTransitionOverlay();
     showLoadError(message, sceneDeliveryMode === 'direct' ? function () {
       deliveryMode = 'base64';
-      loadScene(imgData, preferredYaw, preferredPitch);
+      loadScene(imgData, preferredYaw, preferredPitch, preferredHfov);
     } : null);
   }
 
@@ -5030,6 +5041,7 @@ function loadScene(imgData, preferredYaw, preferredPitch) {
           normalizedNorthOffset,
           initialYaw,
           initialPitch,
+          preferredHfov,
           handleDisplayError,
           handleDisplayLoaded,
           isCurrentImageAttempt
@@ -5212,7 +5224,7 @@ function setSceneDisplayReady(ready) {
  * @param {string} imageUrl  パノラマ画像URL
  * @param {Array}  spots     ホットスポット配列
  */
-function createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, initialPitch) {
+function createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, initialPitch, initialHfov) {
   // Pannellum用にホットスポット設定を変換
   var pannellumSpots = (spots || []).map(function (hs, i) {
     var pid = 'hs_' + i;
@@ -5247,6 +5259,9 @@ function createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, i
   if (typeof initialPitch === 'number' && isFinite(initialPitch)) {
     viewerConfig.pitch = initialPitch;
   }
+  if (typeof initialHfov === 'number' && isFinite(initialHfov)) {
+    viewerConfig.hfov = initialHfov;
+  }
 
   // 有効な方位情報があればコンパスを有効化する
   if (typeof northOffset === 'number' && isFinite(northOffset)) {
@@ -5257,11 +5272,11 @@ function createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, i
   return viewerConfig;
 }
 
-function initViewer(imageUrl, spots, northOffset, initialYaw, initialPitch, onLoadError, onLoaded, shouldHandle) {
+function initViewer(imageUrl, spots, northOffset, initialYaw, initialPitch, initialHfov, onLoadError, onLoaded, shouldHandle) {
   // Pannellum 2.5.6はloadScene時にトップレベル設定をscene設定へ上書きする。
   // 初回からtour形式にして、fallback先のpanoramaが初回URLで上書きされないようにする。
   var initialSceneKey = '__delivery_initial';
-  var initialSceneConfig = createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, initialPitch);
+  var initialSceneConfig = createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, initialPitch, initialHfov);
   var viewerConfig = {
     default: { firstScene: initialSceneKey },
     scenes: {}
@@ -5384,7 +5399,7 @@ function initViewer(imageUrl, spots, northOffset, initialYaw, initialPitch, onLo
     loadImage: function (nextImageUrl, nextSpots, nextNorthOffset, nextYaw, nextPitch, nextOnLoadError, nextOnLoaded, nextShouldHandle) {
       if (typeof viewerInstance.addScene !== 'function' || typeof viewerInstance.loadScene !== 'function') return false;
       var sceneKey = '__delivery_' + (attemptNumber + 1);
-      var config = createPannellumViewerConfig(nextImageUrl, nextSpots, nextNorthOffset, nextYaw, nextPitch);
+      var config = createPannellumViewerConfig(nextImageUrl, nextSpots, nextNorthOffset, nextYaw, nextPitch, initialHfov);
       armViewerAttempt(nextOnLoadError, nextOnLoaded, nextShouldHandle, sceneKey);
       try {
         viewerInstance.addScene(sceneKey, config);
@@ -6449,6 +6464,7 @@ function cleanupHotspotMovePreview() {
   hotspotMoveState.startSceneId = '';
   hotspotMoveState.saving = false;
   syncSceneNavigation();
+  if (pendingImportSceneId) queueMicrotask(reloadImportedScene);
   hotspotMoveState.pointerDown = null;
   hotspotMoveState.mode2D = false;
   hotspotMoveState.listenersAttached = false;
@@ -8076,7 +8092,7 @@ function onPanoramaMouseUp() {
 // =============================================
 function toggleHotspotAddition(evt) {
   if (!canEdit || !isEditMode || !sceneDisplayReady || isMovingHotspot ||
-      !guardHotspotFormOperation('add-hotspot')) return;
+      !guardHotspotFormOperation('add-hotspot') || !canStartHotspotMutation()) return;
   setSceneListOpen(false);
   if (evt.detail === 0) {
     // キーボードでは現在の画面中央に置き、必要ならフォームから位置を調整する。
@@ -10159,12 +10175,13 @@ function copyEmbedCode() {
 
 // フォームを閉じ、同じ写真への保存結果を反映してから一括取込分を読み直す。
 function reloadImportedScene() {
-  if (!pendingImportSceneId || isHotspotFormSessionActive() || hasPendingHotspotMutationForScene(pendingImportSceneId)) return;
+  if (!pendingImportSceneId || hotspotMoveState.saving || isHotspotFormSessionActive() ||
+      hasPendingHotspotMutationForScene(pendingImportSceneId)) return;
   var fileId = pendingImportSceneId;
   pendingImportSceneId = '';
   if (fileId !== currentFileId) return;
   var currentImg = getKnownSceneImageById(fileId);
-  if (currentImg) loadScene(currentImg);
+  if (currentImg) loadScene(currentImg, viewer && viewer.getYaw(), viewer && viewer.getPitch(), viewer && viewer.getHfov());
 }
 
 function onBulkInputDropdownClick(evt) {
