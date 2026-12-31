@@ -149,14 +149,10 @@ test('edit-only scene and hotspot attachment Drive controls are accessible and u
   assert.match(lockControls, /#open-hotspot-folder-topbar-btn/);
   assert.doesNotMatch(lockControls, /open-hotspot-(?:photo|audio)-folder/);
   const toggleMode = getFunctionSource(app, 'toggleMode');
-  assert.match(toggleMode, /open-hotspot-folder-btn/);
-  assert.match(toggleMode, /open-hotspot-folder-topbar-btn/);
+  assert.match(toggleMode, /syncDriveFolderButtons\(\)/);
 
   const getFolderButtons = getFunctionSource(app, 'getHotspotFolderButtons');
   assert.match(getFolderButtons, /querySelectorAll\('\.hotspot-folder-button'\)/);
-  const syncDriveButtons = getFunctionSource(app, 'syncDriveFolderButtons');
-  assert.match(syncDriveButtons, /canEdit\s*&&\s*isEditMode\s*&&\s*!!rootFolderId/);
-  assert.match(syncDriveButtons, /canEdit\s*&&\s*isEditMode\s*&&\s*!rootFolderId/);
   const setBusy = getFunctionSource(app, 'setHotspotFolderButtonBusy');
   assert.match(setBusy, /getHotspotFolderButtons\(\)/);
   assert.match(setBusy, /setAttribute\('aria-busy'/);
@@ -165,6 +161,26 @@ test('edit-only scene and hotspot attachment Drive controls are accessible and u
   assert.match(styles, /html\[data-theme="dark"\]\s*#open-folder-btn,\s*html\[data-theme="dark"\]\s*#open-hotspot-folder-btn/);
   assert.match(styles, /#open-hotspot-folder-topbar-btn\s*\{[\s\S]*min-height:\s*44px/);
   assert.match(styles, /#open-hotspot-folder-topbar-btn\.loading,\s*#open-hotspot-folder-topbar-btn:disabled/);
+});
+
+test('Drive controls follow the current mode, permission and folder context', () => {
+  const sync = getFunctionSource(app, 'syncDriveFolderButtons');
+  for (const [canEdit, isEditMode, rootFolderId, expected] of [
+    [true, true, 'folder', ['open-folder-btn', 'open-hotspot-folder-btn']],
+    [true, true, '', ['open-hotspot-folder-topbar-btn']],
+    [true, false, 'folder', []],
+    [true, false, '', []],
+    [false, true, 'folder', []],
+    [false, true, '', []]
+  ]) {
+    const visible = [];
+    vm.runInNewContext(sync + '\nsyncDriveFolderButtons()', {
+      canEdit, isEditMode, rootFolderId,
+      document: { getElementById() { return null; } },
+      syncDriveFolderButton_(id, show) { if (show) visible.push(id); }
+    });
+    assert.deepEqual(visible, expected);
+  }
 });
 
 test('form lock reflects disabled state in the DOM and restores the previous state', () => {

@@ -1035,6 +1035,7 @@ var sceneSettingsReturnFocusId = null; // モーダル終了後にフォーカ�
 var isSavingSceneSettings = false; // 設定保存の二重送信防止
 var pendingSceneWrites = 0; // 写真の追加・削除、ホーム設定、一括入力の応答待ち
 var sceneSettingsRequestGeneration = 0; // 古い設定取得応答を破棄する世代番号
+var scenePropertiesRequestGeneration = 0;
 var sceneLoadGeneration = 0; // 同一IDの再読込も含め古い表示応答を破棄する世代番号
 var appStartupPerformance = { startedAt: scenePerformanceNow_(), configStart: null, configEnd: null, finished: false };
 var sceneDisplayReady = false; // 現在のシーン画像が操作可能な状態まで読み込まれたか
@@ -4162,9 +4163,12 @@ function requestSetHomeScene(img) {
 
 function openSceneProperties(img) {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('scene-properties')) return false;
+  if (!canEdit || document.body.classList.contains('preview-mode')) return false;
   cancelHotspotMove('プロパティを開いたため移動をキャンセルしました。', { silent: true });
+  var requestGeneration = ++scenePropertiesRequestGeneration;
   google.script.run
     .withSuccessHandler(function (result) {
+      if (requestGeneration !== scenePropertiesRequestGeneration || !canEdit) return;
       if (!result || !result.success || !result.properties) {
         showToast('プロパティの取得に失敗しました: ' + ((result && result.error) || '不明なエラー'), 'error');
         return;
@@ -4172,6 +4176,7 @@ function openSceneProperties(img) {
       renderSceneProperties(result.properties);
     })
     .withFailureHandler(function () {
+      if (requestGeneration !== scenePropertiesRequestGeneration || !canEdit) return;
       showToast('通信エラーが発生しました。再度お試しください。', 'error');
     })
     .getImageFileProperties(withEditToken({ fileId: img.id }));
@@ -4214,7 +4219,9 @@ function renderSceneProperties(props) {
 }
 
 function closeScenePropertiesDialog() {
+  scenePropertiesRequestGeneration += 1;
   document.getElementById('scene-properties-backdrop').classList.remove('visible');
+  document.getElementById('scene-properties-content').textContent = '';
 }
 
 function onScenePropertiesBackdropClick(evt) {
@@ -6467,7 +6474,7 @@ function startHotspotMovePreview(target, sourceElement) {
   }
 
   attachHotspotMoveListeners();
-  showToast('移動先をクリックまたはタップしてください。(Escキーでキャンセル)', 'success');
+  showToast('移動先をクリックまたはタップしてください。Escでも取り消せます。', 'success');
   return true;
 }
 
@@ -7826,6 +7833,7 @@ function isModeSwitchBusy() {
 
 function syncModeToggle() {
   document.getElementById('mode-toggle').disabled = isHotspotFormSessionActive() || isModeSwitchBusy();
+  document.getElementById('cancel-hotspot-move').classList.toggle('visible', hotspotMoveState.active && !hotspotMoveState.saving);
 }
 
 function beginSceneWrite() {
@@ -7867,6 +7875,7 @@ function toggleMode(options) {
   }
   stopGyroIfActive('mode');
   closeSceneContextMenu();
+  closeScenePropertiesDialog();
   closeHotspotContextMenu();
   closeBulkInputDropdown();
   isEditMode = !isEditMode;
@@ -7938,7 +7947,7 @@ function toggleMode(options) {
 }
 
 function shouldIgnorePanoramaPointer(evt) {
-  return !!(evt.target && evt.target.closest('#tour-header, #edit-banner, #hotspot-popup, #hotspot-audio-editor-dialog, #scene-sidebar, #scene-nav, #viewer-tools, #scene-context-menu, #hotspot-context-menu, #scene-properties-backdrop, #photo-lightbox, .hs-marker, .info-popup, #fullscreen-btn, #gyro-toggle-btn'));
+  return !!(evt.target && evt.target.closest('#tour-header, #edit-banner, #cancel-hotspot-move, #hotspot-popup, #hotspot-audio-editor-dialog, #scene-sidebar, #scene-nav, #viewer-tools, #scene-context-menu, #hotspot-context-menu, #scene-properties-backdrop, #photo-lightbox, .hs-marker, .info-popup, #fullscreen-btn, #gyro-toggle-btn'));
 }
 
 function shouldIgnoreGyroStopEvent(evt) {
@@ -10099,15 +10108,19 @@ function onBulkInputDropdownClick(evt) {
   if (action !== 'update-dropdowns' && action !== 'import-student-data') return;
 
   closeBulkInputDropdown();
-  var origText = btn.textContent;
+  var label = btn.querySelector('span');
+  var origText = label.textContent;
   btn.disabled = true;
-  btn.textContent = '処理中...';
+  label.textContent = '処理中...';
 
   var finishWrite = beginSceneWrite();
   function finishBulkInput() {
     finishWrite();
-    btn.disabled = false;
-    btn.textContent = origText;
+    // フォームでロック中なら、閉じたときに復元する状態だけを更新する。
+    var lock = hotspotFormSessionState.lockedControls.find(function (record) { return record.control === btn; });
+    if (lock) lock.previousDisabled = false;
+    else btn.disabled = false;
+    label.textContent = origText;
   }
 
   if (action === 'update-dropdowns') {

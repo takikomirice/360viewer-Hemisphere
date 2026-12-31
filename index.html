@@ -83,7 +83,7 @@
                 <path d="M3.51 9a9 9 0 0 1 14.13-3.36L23 10"/>
                 <path d="M20.49 15a9 9 0 0 1-14.13 3.36L1 14"/>
               </svg>
-              入力用スプシのリストを更新
+              <span>入力用スプシのリストを更新</span>
             </button>
             <button type="button" class="bulk-input-item" role="menuitem" data-action="import-student-data">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -91,7 +91,7 @@
                 <polyline points="17 8 12 3 7 8"/>
                 <line x1="12" y1="3" x2="12" y2="15"/>
               </svg>
-              入力用スプシを一括取り込み
+              <span>入力用スプシを一括取り込み</span>
             </button>
           </div>
         </div>
@@ -363,6 +363,9 @@
       <path d="M12 4v16M4 12h16"/>
     </svg>
     <span>追加</span>
+  </button>
+  <button type="button" id="cancel-hotspot-move" onclick="cancelHotspotMove('移動を取り消しました。', { type: 'success' })">
+    移動を取り消す
   </button>
 
   <!-- ホットスポット入力ポップアップ（編集モード時） -->

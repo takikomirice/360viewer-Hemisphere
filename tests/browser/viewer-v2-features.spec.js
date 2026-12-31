@@ -188,6 +188,74 @@ test('写真の設定と追加を閉じるまでプレビューに移らない',
   await expect(toggle).toBeEnabled();
 });
 
+for (const state of ['表示中', '応答待ち', '応答待ちで編集に復帰']) {
+  test(`プレビューに写真のプロパティを持ち込まない ${state}`, async ({ page }) => {
+    await openHarness(page);
+    const toggle = page.locator('#mode-toggle');
+    const dialog = page.locator('#scene-properties-dialog');
+    const link = dialog.locator('a');
+    const properties = page.locator('#scene-context-menu [data-action="properties"]');
+    await page.evaluate(() => {
+      __HARNESS_BEHAVIOR__.getImageFileProperties = {
+        response: { success: true, properties: { name: '原本.jpg', url: 'https://drive.google.com/file/d/original' } }
+      };
+    });
+    // 編集URLを開いた直後の閲覧時にもプロパティは利用できる。
+    await page.locator('#scene-list-toggle').click();
+    await page.locator('.scene-menu-button').first().click();
+    await properties.click();
+    await expect(link).toHaveAttribute('href', 'https://drive.google.com/file/d/original');
+    await page.keyboard.press('Escape');
+    await enterEditMode(page);
+    await page.locator('.scene-menu-button').first().click();
+    if (state === '表示中') {
+      await properties.click();
+      await expect(dialog).toBeVisible();
+      await toggle.press('Enter');
+    } else {
+      await properties.evaluate((button, returnToEdit) => {
+        __HARNESS_BEHAVIOR__.getImageFileProperties.delay = 300;
+        button.click();
+        document.getElementById('mode-toggle').click();
+        if (returnToEdit) document.getElementById('mode-toggle').click();
+      }, state === '応答待ちで編集に復帰');
+      await page.waitForFunction(() =>
+        __HARNESS_CALLS__.filter(call => call.method === 'getImageFileProperties' && call.completedAt).length === 2);
+    }
+    await expect(toggle).toHaveAccessibleName(state === '応答待ちで編集に復帰' ? 'プレビュー' : '編集に戻る');
+    await expect(dialog).toBeHidden();
+    await expect(link).toHaveCount(0);
+  });
+}
+
+for (const [method, action, outcome] of [
+  ['updateStudentSheetDropdowns', 'update-dropdowns', 'success'],
+  ['bulkImportStudentSheet', 'import-student-data', 'failure']
+]) {
+  test(`一括入力の応答がフォーム表示中に届いても閉じた後に再操作できる ${method}`, async ({ page }) => {
+    await openHarness(page);
+    await enterEditMode(page);
+    const item = page.locator(`.bulk-input-item[data-action="${action}"]`);
+    await page.locator('#bulk-input-trigger').click();
+    const label = await item.innerText();
+    await item.evaluate((button, { method, outcome }) => {
+      __HARNESS_BEHAVIOR__[method] = { delay: 300, outcome };
+      button.click();
+      document.getElementById('edit-banner').click();
+    }, { method, outcome });
+    await expect(page.locator('#hotspot-popup')).toBeVisible();
+    await page.waitForFunction(method => __HARNESS_CALLS__.some(c => c.method === method && c.completedAt), method);
+    await expect(item).toHaveJSProperty('disabled', true);
+    await page.keyboard.press('Escape');
+    await page.locator('#bulk-input-trigger').click();
+    await expect(item).toBeEnabled();
+    await expect(item).toHaveText(label);
+    await expect(item.locator('svg')).toBeVisible();
+    await item.click();
+    expect(await page.evaluate(method => __HARNESS_CALLS__.filter(c => c.method === method).length, method)).toBe(2);
+  });
+}
+
 test('一括取込とホーム設定が重なると両方の応答までプレビューを待つ', async ({ page }) => {
   await openHarness(page);
   await enterEditMode(page);

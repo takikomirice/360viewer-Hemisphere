@@ -746,7 +746,7 @@
     /* =============================================
        編集モードバナー（編集時のみ表示）
     ============================================= */
-    #edit-banner {
+    #edit-banner, #cancel-hotspot-move {
       position: absolute;
       top: calc(var(--tour-top) + 52px);
       left: var(--tour-left);
@@ -761,7 +761,8 @@
       cursor: pointer;
       pointer-events: auto;
     }
-    #edit-banner.visible { display: flex; }
+    #cancel-hotspot-move { top: calc(var(--tour-top) + 104px); }
+    #edit-banner.visible, #cancel-hotspot-move.visible { display: flex; }
     #edit-banner svg { width: 18px; height: 18px; }
 
     /* =============================================
@@ -2988,14 +2989,14 @@
       --spot-edge: #ffffff55;
       --spot-line: #99aec5;
     }
-    :is(#hotspot-popup, .info-popup, .quiz-card-container, #hotspot-context-menu, .jump-hover-tooltip, #edit-banner) {
+    :is(#hotspot-popup, .info-popup, .quiz-card-container, #hotspot-context-menu, .jump-hover-tooltip, #edit-banner, #cancel-hotspot-move) {
       color: var(--tour-ink);
       background: var(--theme-surface);
       border: 1px solid var(--spot-edge);
       box-shadow: 0 4px 18px #001c3a26, inset 0 1px 1px #ffffff80, inset 0 -1px 2px #ffffff30;
     }
     @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-      :is(#hotspot-popup, .info-popup, .quiz-card-container, #hotspot-context-menu, .jump-hover-tooltip, #edit-banner) {
+      :is(#hotspot-popup, .info-popup, .quiz-card-container, #hotspot-context-menu, .jump-hover-tooltip, #edit-banner, #cancel-hotspot-move) {
         background: linear-gradient(120deg, var(--tour-glint), transparent 50%, #ffffff0c), var(--spot-glass);
         backdrop-filter: blur(15px) saturate(140%);
         -webkit-backdrop-filter: blur(15px) saturate(140%);

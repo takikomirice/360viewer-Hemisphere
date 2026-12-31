@@ -639,6 +639,35 @@ test('単一画像の既存ジャンプは移動先候補がなくても元のID
 test.describe('パネル操作', () => {
   test.use({ hasTouch: true });
   for (const sceneType of ['360', '2D']) {
+    test(`長押しで始めた移動をタップで取り消してプレビューに戻れる ${sceneType}`, async ({ page }) => {
+      await openHarness(page, viewports[2], { mode: 'edit', sceneType });
+      await activateEditing(page);
+      const marker = (await addPanelSpots(page)).nth(2);
+      const before = await marker.boundingBox();
+      const touch = await page.context().newCDPSession(page);
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart', touchPoints: [{ x: before.x + before.width / 2, y: before.y + before.height / 2 }]
+      });
+      await expect(page.locator('#hotspot-context-menu')).toBeVisible();
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.locator('#hs-ctx-move-btn').tap();
+      await expect(page.locator('#mode-toggle')).toBeDisabled();
+      await expect(marker).toHaveClass(/hs-marker-moving-source/);
+      const cancel = page.getByRole('button', { name: '移動を取り消す' });
+      await expect(cancel).toBeVisible();
+      expect((await cancel.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      await expect(cancel).toHaveCSS('backdrop-filter', /blur/);
+      await cancel.tap();
+      await expect(cancel).toBeHidden();
+      await expect(page.locator('.hs-move-preview-positioner, .hs-marker-moving-source')).toHaveCount(0);
+      const after = await marker.boundingBox();
+      expect(after.x).toBeCloseTo(before.x);
+      expect(after.y).toBeCloseTo(before.y);
+      expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'updateHotspot'))).toHaveLength(0);
+      await page.locator('#mode-toggle').tap();
+      await expect(page.locator('#mode-toggle')).toHaveAccessibleName('編集に戻る');
+    });
+
     test(`移動中に別のマーカーを押しても移動を暗黙に取り消さない ${sceneType}`, async ({ page }) => {
       await openHarness(page, viewports[1], { mode: 'edit', sceneType });
       await activateEditing(page);
