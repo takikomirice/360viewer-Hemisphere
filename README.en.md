@@ -101,7 +101,11 @@ In folder mode, use the previous and next buttons at the bottom, or open the hor
 
 Opening the list loads thumbnails near the visible area. Opening the editing URL saves missing thumbnails in the existing `Hemisphere Hotspot/thumbnail` folder; viewing URLs only read images. Source IDs and content checksums prevent duplicate generation. Sharing permissions remain unchanged.
 
-In fast quality mode, hovering or focusing a scene prefetches one image and, in viewing mode, its hotspots. Cached revisits avoid the direct-image fallback wait. Data saver, 2G, direct delivery, and high quality disable intent prefetch. The Google-only comparison lab at `?deliveryLab=1` compares a single image, preview-to-full refinement, and preview-to-tile refinement using private Drive derivatives served through GAS. The regular viewer retains single-image delivery. See the [setup and measurement notes](docs/google-progressive-delivery.md).
+In fast mode, hover over a photo card with the mouse or focus it for 180 ms to prefetch the destination image. Jump markers work the same way in read-only views. Only one image is prefetched at a time. Both `direct` and `auto` use the direct URL, while `base64` uses GAS. Editing, high quality, data saver and 2G disable image prefetching.
+
+Read-only views also fetch hotspot and orientation data with the image. Set `hotspotPrefetch=0` to disable jump marker prefetching, priority for jump destinations and automatic attachment prefetching. Set `metadataPrefetch=0` to stop background scans for hotspot and orientation data. Neither setting disables prefetching when you hover over or focus a photo card.
+
+The Google-only comparison lab at `?deliveryLab=1` compares a single image, preview-to-full refinement, and preview-to-tile refinement using private Drive derivatives served through GAS. The regular viewer retains single-image delivery. See the [setup and measurement notes](docs/google-progressive-delivery.md).
 
 Fast single-image delivery now encodes the same JPEG bytes locally in GAS V8 to reduce conversion time without changing image quality. The lab can compare the old and new conversion methods and report server-stage durations; this comparison needs no prepared derivatives. See [profiling and measurement notes](docs/image-delivery-profile.md).
 
@@ -134,7 +138,7 @@ Theme switching remains available while a scene loads. After the first scene is 
    - **Photo** — Upload a JPEG, PNG or WebP in either mode. In folder mode you can also choose a photo from the same folder.
    - **Audio** (optional, one item maximum): Select, trim, adjust, and encode audio to MP3 in the browser, then attach it to the hotspot
    - **Jump to scene** (folder mode only, required): Navigate to another scene on click. View mode shows the latest destination scene name, falling back to the saved label and then the ID only when the target is missing
-5. Select an existing marker to edit it or right-click for the edit, move and delete menu.
+5. Select an existing marker to edit it. To open the edit, move and delete menu, right-click the marker, long-press it on a touch screen, or focus it and press **Shift+F10**.
    - To adjust a position in the form, select **位置を調整**, drag the marker and press **完了**. You can undo and redo unsaved position changes or cancel the adjustment. Clicking or tapping a location on the photo returns directly to the form. Dragging the background leaves the position unchanged. Save the form to apply the change.
    - Save or cancel the form before opening **Preview**. Switching modes preserves the current photo, direction and zoom. If you navigate in preview, returning to editing keeps you at the new location.
 6. **In folder mode**: right-click an image in the scene list → "Change settings" (saves name, type, and north correction together), "Set as home", "Show properties", or "Delete photo". Renaming preserves the original image extension. Because 360 and 2D coordinates have different meanings, a scene with saved hotspots cannot switch between those types until its hotspots are deleted
