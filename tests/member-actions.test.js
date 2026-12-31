@@ -60,10 +60,24 @@ test('a web call cannot invoke installer menu actions even for the owner', () =>
 
 for (const method of ['deleteImageFile', 'uploadImageToDrive', 'updateStudentSheetDropdowns', 'setHomeScene',
   'reorderScenes', 'bulkImportStudentSheet', 'importDataFromStudentSheet', 'getHotspotFolderUrlForEdit',
-  'getHotspotPhotoFolderUrlForEdit', 'getHotspotAudioFolderUrlForEdit']) {
+  'getHotspotPhotoFolderUrlForEdit', 'getHotspotAudioFolderUrlForEdit', 'updateSceneSettings', 'prepareSceneThumbnail']) {
   test(method + ' rechecks the owner after waiting for the script lock', () => {
     const { gas, state, session } = createMemberApp(seed);
     const payload = { __actor: gas.getEditAccess_().actorKey, fileId: 'scene' };
+    if (method === 'updateSceneSettings') {
+      payload.type = '360';
+      gas.getEditableSceneContext_ = () => ({ scene: { type: '360' } });
+    }
+    if (method === 'prepareSceneThumbnail') {
+      gas.getReadableImageContext_ = fileId => ({ fileId });
+      gas.Drive.Files = { get: () => ({ md5Checksum: 'a'.repeat(32), thumbnailLink: 'https://lh3.googleusercontent.com/image=s220' }) };
+      gas.getSceneThumbnailFolder_ = create => { assert.equal(create, false); return null; };
+      gas.ScriptApp.getOAuthToken = () => 'fixture';
+      gas.readJpegDimensions_ = () => ({ width: 320, height: 160 });
+      gas.UrlFetchApp = { fetch: () => ({
+        getResponseCode: () => 200, getBlob: () => ({ getBytes: () => [1], getContentType: () => 'image/jpeg' })
+      }) };
+    }
     state.onLock = () => { session.activeEmail = student; };
     assert.throws(() => gas[method](payload), /ACCOUNT_CHANGED/);
     assert.equal(state.locked, false);
@@ -75,6 +89,8 @@ test('bulk imports write literal labels and descriptions, with a fresh ID and no
   const { gas, parent, state } = createMemberApp(seed);
   const payload = { __actor: gas.getEditAccess_().actorKey };
   const rows = [];
+  const flushed = [];
+  gas.SpreadsheetApp.flush = () => flushed.push([state.locked, rows.length]);
   const studentSheet = { getLastRow: () => 2, getRange: () => ({
     getValues: () => [['', 'Scene', ' =members!B2', '=groups!B2', '', '', '', '']],
     setValues(status) { assert.equal(status[0][0], '済'); }
@@ -90,6 +106,7 @@ test('bulk imports write literal labels and descriptions, with a fresh ID and no
   } : getSheet(name);
   gas.ensureInfoSheetSchema_ = () => {};
   assert.equal(gas.bulkImportStudentSheet(payload).count, 1);
+  assert.deepEqual(flushed.at(-1), [true, 1]);
   assert.equal(rows[0][2], "'=members!B2");
   assert.equal(rows[0][3], "'=groups!B2");
   assert.equal(rows[0].length, 14);
@@ -169,7 +186,10 @@ for (const fail of [true, false]) {
     assert.equal(result.success, true);
     assert.equal(result.partialSuccess, fail);
     assert.deepEqual(effects, ['trash', 'delete', [true, true, 0], ...(fail ? [] : ['photo', 'audio'])]);
-    if (fail) assert.match(result.warning, /所有者/);
+    if (fail) {
+      assert.match(result.warning, /所有者/);
+      assert.doesNotMatch(result.warning, /整理を再実行/);
+    }
   });
 }
 

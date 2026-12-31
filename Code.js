@@ -1984,6 +1984,7 @@ function updateSceneSettings(payload) {
     }
     try {
       upsertScenes_([update], context.scenesSheet, context.snapshot);
+      SpreadsheetApp.flush();
       updatedScene = readSceneRows_(context.scenesSheet).byFileId[context.fileId];
       if (!updatedScene) throw new Error('更新後のscenes行を確認できませんでした。');
       sceneUpdated = true;
@@ -2089,7 +2090,10 @@ function setHomeSceneInternal_(fileId, options) {
       });
       changedFileIds.push(scene.fileId);
     });
-    if (updates.length > 0) upsertScenes_(updates, context.scenesSheet, context.snapshot);
+    if (updates.length > 0) {
+      upsertScenes_(updates, context.scenesSheet, context.snapshot);
+      SpreadsheetApp.flush();
+    }
     updatedScene = readSceneRows_(context.scenesSheet).byFileId[targetId];
   } finally {
     if (lock) lock.releaseLock();
@@ -2223,6 +2227,7 @@ function reorderScenes(payload) {
       displayOrderValues.length,
       1
     ).setValues(displayOrderValues);
+    SpreadsheetApp.flush();
 
     const cacheInvalidated = invalidateFolderListCache_(folderId);
     const warning = cacheInvalidated
@@ -5104,6 +5109,7 @@ function getHotspotFolderUrlForEdit(payload) {
     lock = acquireLock_();
     requireAction_('getHotspotFolderUrlForEdit', payload);
     const structure = getHotspotFolderStructure_(true);
+    SpreadsheetApp.flush();
     const result = { success: true, url: buildHotspotFolderUrl_(structure.rootFolder.getId()) };
     if (structure.warnings && structure.warnings.length > 0) {
       result.warnings = structure.warnings.slice();
@@ -5127,6 +5133,7 @@ function getHotspotPhotoFolderUrlForEdit(payload) {
     lock = acquireLock_();
     requireAction_('getHotspotPhotoFolderUrlForEdit', payload);
     const structure = getHotspotFolderStructure_(true);
+    SpreadsheetApp.flush();
     return { success: true, url: buildHotspotFolderUrl_(structure.photoFolder.getId()) };
   } catch (e) {
     rethrowAccessError_(e);
@@ -5277,6 +5284,7 @@ function getHotspotAudioFolderUrlForEdit(payload) {
     lock = acquireLock_();
     requireAction_('getHotspotAudioFolderUrlForEdit', payload);
     const structure = getHotspotFolderStructure_(true);
+    SpreadsheetApp.flush();
     return { success: true, url: buildHotspotFolderUrl_(structure.audioFolder.getId()) };
   } catch (e) {
     rethrowAccessError_(e);
@@ -5570,6 +5578,7 @@ function deleteImageFile(payload) {
     const warnings = [];
     try {
       deletedHotspots = deleteInfoRowsForImage_(targetId, infoSheet);
+      SpreadsheetApp.flush();
       infoDeleted = true;
     } catch (infoError) {
       const warning = 'Driveファイルは削除済みですが、infoの関連ホットスポット削除に失敗しました。';
@@ -5585,7 +5594,7 @@ function deleteImageFile(payload) {
         pruneHotspotOwners_(ss);
       } catch (ownerError) {
         // info が正本。所有者の復元を推測せず、次の整理で再試行できるよう添付も残す。
-        warnings.push('所有者記録の整理に失敗しました。添付を保持しました。管理者が整理を再実行してください。');
+        warnings.push('所有者記録の整理に失敗しました。次回の画像削除時に自動で再試行します。残した添付ファイルは管理者が手動で確認してください。');
         candidates.photos.clear();
         candidates.audio.clear();
       }
@@ -5617,6 +5626,7 @@ function deleteImageFile(payload) {
 
     try {
       deletedScenes = deleteSceneRowsForFileId_(targetId, ss.getSheetByName(SCENES_SHEET_NAME));
+      SpreadsheetApp.flush();
       sceneDeleted = true;
     } catch (sceneError) {
       const warning = 'Driveファイルは削除済みですが、scenes行の削除に失敗しました。';
@@ -6859,6 +6869,7 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
         rootFolderId: rootFolderId,
         newSceneOverridesByFileId: overrides
       });
+      SpreadsheetApp.flush();
       if (!synced || synced.error) {
         const warning = 'Driveへの保存は完了しましたが、scenes同期に失敗しました。次回の一覧同期で再登録してください。';
         const warnings = mutationWarnings.concat([warning]);
@@ -7189,6 +7200,7 @@ function createStudentSheetFromMenu() {
       } else {
         result = createStudentSheet_();
       }
+      SpreadsheetApp.flush();
     } finally {
       lock.releaseLock();
       lock = null;
@@ -7318,6 +7330,15 @@ function updateStudentSheetDropdowns(payload) {
   return updateStudentSheetDropdowns_(payload);
 }
 
+// ヘッダーや参照先の修復だけで終わる場合も、再認可後のシート変更を確定してから解放する。
+function finishStudentSheetWrite_(lock, authorized) {
+  try {
+    if (authorized) SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /**
  * 一括入力用スプレッドシートの入力規則更新の内部実装。
  *
@@ -7325,9 +7346,11 @@ function updateStudentSheetDropdowns(payload) {
  */
 function updateStudentSheetDropdowns_(payload) {
   const lock = acquireLock_();
+  let authorized = false;
   try {
     if (payload) requireAction_('updateStudentSheetDropdowns', payload);
     else getOwnerMenuContainer_();
+    authorized = true;
     // 1. 正式IDから外部シートを開き、URLと空ヘッダーを修復する
     const studentContext = getStudentSheetContext_({ repairHeaders: true });
     const studentSheet = studentContext.sheet;
@@ -7370,7 +7393,7 @@ function updateStudentSheetDropdowns_(payload) {
     console.error('updateStudentSheetDropdowns エラー:', e.message);
     return { success: false, error: e.message };
   } finally {
-    lock.releaseLock();
+    finishStudentSheetWrite_(lock, authorized);
   }
 }
 
@@ -7433,9 +7456,11 @@ function importDataFromStudentSheet(payload) {
  */
 function importDataFromStudentSheet_(action, payload) {
   const lock = acquireLock_();
+  let authorized = false;
   try {
     if (action) requireAction_(action, payload);
     else getOwnerMenuContainer_();
+    authorized = true;
     // 1. 正式IDから外部シートを開き、URLと空ヘッダーを修復する
     const studentContext = getStudentSheetContext_({ repairHeaders: true });
     const studentSheet = studentContext.sheet;
@@ -7569,6 +7594,6 @@ function importDataFromStudentSheet_(action, payload) {
     console.error('importDataFromStudentSheet エラー:', e.message);
     return { success: false, count: 0, error: e.message };
   } finally {
-    lock.releaseLock();
+    finishStudentSheetWrite_(lock, authorized);
   }
 }

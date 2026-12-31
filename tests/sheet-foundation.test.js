@@ -496,6 +496,7 @@ function loadCode({
     LockService: {
       getScriptLock() {
         return {
+          hasLock() { return scriptLockHeld; },
           tryLock() {
             if (rejectNestedLock && scriptLockHeld) return false;
             scriptLockHeld = true;
@@ -1371,6 +1372,31 @@ test('bulk import reuses its existing script lock while synchronizing scenes', (
   assert.equal(context.__toasts.length, 1);
   assert.match(context.__toasts[0].message, /1件/);
 });
+
+for (const method of ['updateStudentSheetDropdowns', 'bulkImportStudentSheet']) {
+  test(method + ' flushes repairs on early return and always releases the lock', () => {
+    const studentId = 'bulkRepairSheet12345678901';
+    const student = createSpreadsheet(studentId, `https://docs.google.com/spreadsheets/d/${studentId}/edit`, {
+      'シート1': createSheet('シート1', [STUDENT_HEADERS])
+    });
+    const context = loadCode({
+      sheets: { config: createSheet('config', [['設定項目', '値', '説明'], ['STUDENT_SHEET_URL', 'stale', '']]) },
+      scriptProperties: { STUDENT_SHEET_ID: studentId },
+      externalSpreadsheets: { [studentId]: student }
+    });
+    const lock = context.LockService.getScriptLock();
+    const flushes = [];
+    context.SpreadsheetApp.flush = () => {
+      flushes.push([lock.hasLock(), configObject(context).STUDENT_SHEET_URL]);
+      throw new Error('simulated flush failure');
+    };
+    assert.throws(() => context[method]({ __actor: 'other-actor' }), /ACCOUNT_CHANGED/);
+    assert.deepEqual(flushes, []);
+    assert.throws(() => context[method]({ __actor: 'owner-actor' }), /simulated flush failure/);
+    assert.deepEqual(flushes, [[true, student.getUrl()]]);
+    assert.equal(lock.hasLock(), false);
+  });
+}
 
 test('setup and ordinary WEB_APP_URL writes never issue an editing key or URL', () => {
   const context = loadCode({ installed: false });
@@ -3643,6 +3669,40 @@ test('saving a lazy northOffset invalidates the joined cache for the scene paren
   assert.ok(context.__cacheRemovals.includes('FOLDER_LIST_V2_' + parentFolderId));
   assert.equal(context.getCachedNorthOffset_('north-cache-file').value, 0);
 });
+
+for (const [action, changes] of [
+  ['setHomeScene', { fileId: 'flush-second' }],
+  ['updateSceneSettings', { fileId: 'flush-second', type: '2D' }],
+  ['reorderScenes', { folderId: 'flush-root-folder', orderedFileIds: ['flush-second', 'flush-first'] }]
+]) {
+  test(action + ' flushes changed rows under lock and releases the lock even if flush fails', () => {
+    for (const fail of [false, true]) {
+      const files = ['flush-first', 'flush-second'].map(id => createDriveFile({ id, name: id + '.jpg' }));
+      const scenes = createSheet('scenes', [
+        EXPECTED_SCENE_HEADERS,
+        ['flush-first', 'flush-first.jpg', 'flush-root-folder', '360', true, 1, '', '', '', ''],
+        ['flush-second', 'flush-second.jpg', 'flush-root-folder', '360', false, 2, '', '', '', '']
+      ]);
+      const context = loadCode({
+        sheets: { config: createFolderConfigSheet('flush-root-folder'), scenes },
+        driveFolders: { 'flush-root-folder': createDriveFolder({ id: 'flush-root-folder', files }) },
+        driveFiles: { 'flush-first': files[0], 'flush-second': files[1] }
+      });
+      const lock = context.LockService.getScriptLock();
+      const flushes = [];
+      context.SpreadsheetApp.flush = () => {
+        flushes.push([lock.hasLock(), scenes.__setValuesCalls.length]);
+        if (fail) throw new Error('simulated flush failure');
+      };
+      const result = context[action]({ ...changes, __actor: 'owner-actor' });
+      assert.equal(result.success, !fail);
+      if (fail) assert.match(result.error, /simulated flush failure/);
+      assert.ok(scenes.__setValuesCalls.length > 0);
+      assert.deepEqual(flushes.at(-1), [true, scenes.__setValuesCalls.length]);
+      assert.equal(lock.hasLock(), false);
+    }
+  });
+}
 
 test('scene reorder updates only display order in one batch and invalidates the folder cache', () => {
   const folderId = 'reorder-root-folder';

@@ -53,6 +53,114 @@ for (const [storage, type] of [['folder', '360'], ['folder', '2D'], ['single', '
   });
 }
 
+for (const type of ['360', '2D']) {
+  test('read-only markers cannot move an editor away from an active move in ' + type, async ({ page }) => {
+    await open(page, 'mode=edit&role=editor&sceneType=' + type);
+    await page.locator('#mode-toggle').click();
+    const state = await page.evaluate(() => {
+      const before = currentFileId;
+      const next = allImages.find(img => img.id !== before && img.isRootScene);
+      editableHotspotIds.add('own');
+      const started = startHotspotMovePreview({ id: 'own', pitch: 0, yaw: 0, label: '自分の作品' });
+      onMarkerClick({}, { id: 'other', label: '別の作品' });
+      const info = !!document.querySelector('#active-info-popup');
+      onMarkerClick({}, { id: 'jump', jumpSceneId: next.id });
+      return { started, info, moving: hotspotMoveState.active, sameScene: currentFileId === before };
+    });
+    expect(state).toEqual({ started: true, info: false, moving: true, sameScene: true });
+  });
+
+  test('read-only markers cannot interrupt an editor draft in ' + type, async ({ page }) => {
+    await open(page, 'mode=edit&role=editor&sceneType=' + type);
+    await page.locator('#mode-toggle').click();
+    await page.evaluate(() => {
+      pendingPitch = pendingYaw = 0;
+      openPopup(100, 100);
+      setPopupMode('info');
+    });
+    await page.locator('#input-label').fill('編集中');
+    for (const reposition of [false, true]) {
+      const state = await page.evaluate(reposition => {
+        if (reposition) startHotspotDraftReposition();
+        const other = { id: 'other', label: '解説', description: '他の人の作品' };
+        onMarkerClick({}, other);
+        const info = !!document.querySelector('#active-info-popup');
+        onMarkerClick({}, { ...other, markerIcon: 'quiz' });
+        return { info, repositioning: hotspotDraftState.repositioning, editing: isHotspotFormSessionActive() };
+      }, reposition);
+      expect(state).toEqual({ info: false, repositioning: reposition, editing: true });
+      await expect(page.locator('#quiz-modal-overlay')).toBeHidden();
+      await expect(page.locator('#input-label')).toHaveValue('編集中');
+    }
+  });
+}
+
+for (const [action, method] of [['update-dropdowns', 'updateStudentSheetDropdowns'], ['import-student-data', 'bulkImportStudentSheet']]) {
+  test('admin access loss preserves the save warning during ' + method, async ({ page }) => {
+    await open(page, 'mode=edit');
+    await page.locator('#mode-toggle').click();
+    await page.evaluate(method => {
+      __HARNESS_BEHAVIOR__[method] = { outcome: 'failure', message: 'Error: ACCOUNT_CHANGED' };
+    }, method);
+    await page.locator('#bulk-input-trigger').click();
+    await page.locator('[data-action="' + action + '"]').click();
+    await expect(page.locator('#edit-access-warning')).toBeVisible();
+    await page.waitForFunction(() => pendingSceneWrites === 0);
+    const toast = await page.locator('#toast-msg').textContent();
+    expect(toast).not.toMatch(/通信エラー|ACCOUNT_CHANGED/);
+    expect(toast).toContain('閲覧専用');
+    await expect(page.locator('#edit-access-warning')).toContainText('保存できませんでした');
+    expect(await page.evaluate(name => __HARNESS_CALLS__.filter(c => c.method === name).length, method)).toBe(1);
+  });
+}
+
+for (const code of ['ACCESS_CHECK_FAILED', 'HOTSPOT_UNAVAILABLE']) {
+  test('a recoverable rejection keeps the same editor draft for ' + code, async ({ page }) => {
+    await open(page, 'mode=edit&role=editor');
+    await page.locator('#mode-toggle').click();
+    await page.evaluate(code => {
+      __HARNESS_BEHAVIOR__.updateHotspot = { outcome: 'failure', message: 'Error: ' + code };
+      editableHotspotIds.add('own');
+      openPopup(100, 100, { id: 'own', label: '元の題名', pitch: 1, yaw: 2 });
+    }, code);
+    await page.locator('#input-label').fill('下書き');
+    await page.locator('#btn-save').click();
+    await page.waitForFunction(() => !hotspotSaveUiRequestId && __HARNESS_CALLS__.some(c => c.method === 'updateHotspot'));
+    await expect(page.locator('#hotspot-popup')).toBeVisible();
+    await expect(page.locator('#input-label')).toHaveValue('下書き');
+    const toast = await page.locator('#toast-msg').textContent();
+    expect(toast).not.toMatch(/通信エラー|ACCESS_CHECK_FAILED|HOTSPOT_UNAVAILABLE/);
+    expect(toast).toMatch(code === 'ACCESS_CHECK_FAILED' ? /確認|照合/ : /対象|スポット/);
+    expect(await page.evaluate(() => [canEdit, isEditMode, __HARNESS_CALLS__.filter(c => c.method === 'updateHotspot').length]))
+      .toEqual([true, true, 1]);
+  });
+}
+
+test('another request losing access cannot tell the editor an in-flight save failed', async ({ page }) => {
+  await open(page, 'mode=edit');
+  await page.locator('#mode-toggle').click();
+  await page.evaluate(() => {
+    __HARNESS_BEHAVIOR__.saveHotspot = { delay: 700, response: { success: true, id: 'saved' } };
+    pendingPitch = pendingYaw = 0;
+    openPopup(100, 100);
+    setPopupMode('info');
+  });
+  await page.locator('#input-label').fill('送信済み');
+  await page.locator('#btn-save').click();
+  await page.evaluate(async () => {
+    __HARNESS_BEHAVIOR__.getImageFileProperties = { outcome: 'failure', message: 'ACCOUNT_CHANGED' };
+    await runEditRequest('getImageFileProperties', { fileId: currentFileId }).catch(() => {});
+  });
+  const warning = page.locator('#edit-access-warning');
+  await expect(warning).toBeVisible();
+  await page.waitForFunction(() => __HARNESS_CALLS__.some(c => c.method === 'saveHotspot' && c.completedAt));
+  const message = await warning.textContent();
+  expect(message).toMatch(/結果|反映/);
+  expect(message).not.toMatch(/保存できませんでした|未保存/);
+  await expect(page.locator('#input-label')).toHaveValue('');
+  expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'saveHotspot').length)).toBe(1);
+});
+
 for (const code of ['EDIT_FORBIDDEN', 'ACCOUNT_CHANGED', 'IDENTITY_UNAVAILABLE']) {
   test('save rejected once, closes editing and clears the draft for ' + code, async ({ page }) => {
     await open(page, 'mode=edit&role=editor');

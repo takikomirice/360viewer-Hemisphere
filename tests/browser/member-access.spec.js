@@ -169,6 +169,30 @@ async function draft(page) {
   await page.locator('#input-desc').fill('未送信の説明');
 }
 
+test('temporary sharing error preserves a draft until the editor explicitly saves again', async ({ page }) => {
+  const { gas, info, owners, advance } = await tour(page);
+  await draft(page);
+  const list = gas.Drive.Permissions.list;
+  gas.Drive.Permissions.list = () => { throw Error('temporary service failure'); };
+  await page.locator('#btn-save').click();
+  await page.waitForFunction(() => !hotspotSaveUiRequestId && __HARNESS_CALLS__.some(c => c.method === 'saveHotspot'));
+  await expect(page.locator('#input-desc')).toHaveValue('未送信の説明');
+  await expect(page.locator('#hotspot-popup')).toBeVisible();
+  const message = await page.locator('#toast-msg').textContent();
+  expect(message).toMatch(/確認|照合/);
+  expect(message).not.toMatch(/通信エラー|ACCESS_CHECK_FAILED/);
+  expect(info).toHaveLength(1);
+  expect(owners).toHaveLength(1);
+  gas.Drive.Permissions.list = list;
+  await advance(1);
+  expect((await methods(page)).filter(name => name === 'saveHotspot')).toHaveLength(1);
+  await page.locator('#btn-save').click();
+  await expect(page.locator('#hotspot-popup')).toBeHidden();
+  expect(info).toHaveLength(2);
+  expect(info[1][3]).toBe('未送信の説明');
+  expect(owners).toHaveLength(2);
+});
+
 test('same editor saves once after seven hours and can revisit tomorrow and on day 30', async ({ page }) => {
   const { advance, info, owners, session } = await tour(page);
   await draft(page);
