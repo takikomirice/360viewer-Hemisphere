@@ -93,9 +93,9 @@
 
 | 工程 | 実行記録 | 監査・合流の確認 |
 |---|---|---|
-| 1 | Astra medium 計測 `18b9dc1`→`ed04692`（照合8件）、Astra high 試作 `391110f`→`6d1cadc`→`9783434`（10件成功） | 計測・試作を別々の Gemini 4 Neon high が監査し合格。`046335a` と `478b3f1` に統合 |
+| 1 | Astra medium 計測 `18b9dc1`→`ed04692`（照合8件）、Astra high 試作 `391110f`→`6d1cadc`→`9783434`→`3e126f0`（13件成功） | 計測と試作を別々の Gemini 4 Neon high が監査。試作の参考所見3点も修正し再監査合格、統合済み |
 | 2 | Astra high `391110f`→`ed0d2f6`→`80c5fb8`。指摘を再現した9件を含むブラウザ21件、Node 103件成功 | Gemini 4 Neon high の3点を修正し再監査合格。`1479d84` 統合後も21件成功 |
-| 3 | 未着手 | 未確認 |
+| 3 | Astra xhigh `0d01fc8` から着手、ポート4173 | 起点照合済み |
 | 4 | 未着手 | 未確認 |
 | 5 | 未着手 | 未確認 |
 | 6 | 未着手 | 未確認 |
@@ -141,6 +141,8 @@
 
 - [x] **追加要望**　モックのホットスポットを一回り縮小し、選択時の視認性とタッチ操作を再検証する。
 
+- [x] **追加の監査所見**　工程3と並行して試作担当がリンクの入力エラー表示、上部での吹き出し位置、ドラッグ判定境界を調整し再試験・再監査する。
+
 ### Task 2　移動とフォルダ履歴を安定させる
 
 **対象**　`app.html`、`tests/browser/folder-cache.spec.js`。既存の `folderStack`、`homeImageId`、`getRootSceneImageById(images, sceneId)` を使う。
@@ -158,8 +160,8 @@
 
 **対象**　`index.html`、`styles.html`、`app.html`。主試験は `tests/browser/responsive-layout.spec.js`、`scene-sidebar-media.spec.js`、`scene-controls-loading.spec.js`。旧幅と常時表示を前提とする `tests/mobile-public-ui.test.js`、`tests/scene-sidebar-media.test.js`、`tests/responsive-layout.test.js` と、写真一覧を直接操作するブラウザ試験も同じ工程で移行する。
 
-- [ ] **試験を追加**　`一覧の開閉は写真の矩形に影響しない`。320、600、601、650、700、701、1360pxで360°と2Dを開き、3回連打後に `expect(after).toEqual(before)`。読込中の `#loading` と `#scene-transition-overlay` は左端0、幅は画面幅。失敗後も再試行可。単一画像では移動バーなし、空フォルダでは一覧・戻る・アップロードに到達できる。
-- [ ] **失敗を確認**　`npx playwright test responsive-layout scene-sidebar-media scene-controls-loading` で幅ずれと新操作の不足を確認する。
+- [x] **試験を追加**　`一覧の開閉は写真の矩形に影響しない`。320、600、601、650、700、701、1360pxで360°と2Dを開き、3回連打後に `expect(after).toEqual(before)`。読込中の `#loading` と `#scene-transition-overlay` は左端0、幅は画面幅。失敗後も再試行可。単一画像では移動バーなし、空フォルダでは一覧・戻る・アップロードに到達できる。
+- [x] **失敗を確認**　`npx playwright test responsive-layout scene-sidebar-media scene-controls-loading` で幅ずれと新操作の不足を確認する。
 - [ ] **共通化**　`#scene-list` は1つの横スクロール一覧に移し、`setSceneListOpen(open: boolean): void` で開閉、選択中カード、Esc、フォーカス復帰を扱う。左右の幅保存・リサイズ、開閉タイマー、`with-sidebar`、各読込処理の左位置指定を削除。上部操作、下部バー、編集中バッジを写真に重ねる。安全領域を考慮し、動きを減らす設定では開閉アニメーションを省く。
 - [ ] **マーカーの小型化**　360°と2Dで表示サイズとタップ領域を分け、拡大せずに小さく見せる。解説・クイズ・移動の選択とフォーカスを確認する。
 - [ ] **移動を接続**　`stepScene(delta: -1 | 1): void` は表示順にフォルダを除外して循環。表示画像が一覧外なら前後を無効にし、一覧とホームは残す。写真選択と同じ `loadScene` へ渡し、ジャンプ時だけ既存の振り返りを使う。新操作も `guardHotspotFormOperation`、読込・保存中の制御、背景クリック除外に追加する。
