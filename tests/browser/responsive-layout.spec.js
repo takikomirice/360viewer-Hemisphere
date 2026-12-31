@@ -638,25 +638,54 @@ test('単一画像の既存ジャンプは移動先候補がなくても元のID
 
 test.describe('パネル操作', () => {
   test.use({ hasTouch: true });
-  test('横向きで一覧を開いても移動の取消ボタンが隠れない', async ({ page }) => {
-    await openHarness(page, { width: 568, height: 320 }, { mode: 'edit', sceneType: '360' });
-    await activateEditing(page);
-    const marker = (await addPanelSpots(page)).nth(2);
-    await marker.press('Shift+F10');
-    await page.locator('#hs-ctx-move-btn').tap();
-    await page.locator('#scene-list-toggle').tap();
-    await expect(page.locator('#scene-sidebar')).toBeVisible();
-    const cancel = page.locator('#cancel-hotspot-move');
-    const rect = await cancel.evaluate(el => el.getBoundingClientRect().toJSON());
-    for (const selector of ['#scene-sidebar', '#edit-banner', '#viewer-tools', '#tour-header']) {
-      const other = await page.locator(selector).evaluate(el => el.getBoundingClientRect().toJSON());
-      expect(overlapArea(rect, other), selector).toBe(0);
-    }
-    expect(rect.top).toBe((await page.locator('#edit-banner').boundingBox()).y);
-    await cancel.tap();
-    await expect(marker).toBeFocused();
-    await expect(page.locator('#scene-sidebar')).toBeVisible();
-  });
+  for (const [width, height] of [[320, 300], [320, 320], [390, 360], [568, 320]]) {
+    test(`一覧を開いても移動の取消ボタンが隠れない ${width}×${height}`, async ({ page }) => {
+      await openHarness(page, { width, height }, { mode: 'edit', sceneType: '360' });
+      await activateEditing(page);
+      const marker = (await addPanelSpots(page)).nth(2);
+      await marker.press('Shift+F10');
+      await page.locator('#hs-ctx-move-btn').tap();
+      await page.locator('#scene-list-toggle').tap();
+      const cancel = page.locator('#cancel-hotspot-move');
+      const sidebar = page.locator('#scene-sidebar');
+      const add = page.locator('#edit-banner');
+      await expect(sidebar).toBeVisible();
+      const rect = await cancel.evaluate(el => el.getBoundingClientRect().toJSON());
+      for (const selector of ['#scene-sidebar', '#edit-banner', '#viewer-tools', '#tour-header']) {
+        const other = await page.locator(selector).evaluate(el => el.getBoundingClientRect().toJSON());
+        expect(overlapArea(rect, other), selector).toBe(0);
+      }
+      if (width < 480) {
+        await expect(add).toBeHidden();
+        const toast = await page.locator('#toast').evaluate(el => el.getBoundingClientRect().toJSON());
+        expect(overlapArea(rect, toast), '#toast').toBe(0);
+      } else expect(rect.top).toBe((await add.boundingBox()).y);
+      await expect(page.locator('#mode-toggle')).toBeDisabled();
+      await cancel.tap();
+      await expect(sidebar).toBeVisible();
+      await expect(add).toBeVisible();
+      await expect(marker).toBeFocused();
+    });
+  }
+
+  for (const action of ['取消ボタン', 'Escape']) {
+    test(`移動元が画面外で非表示なら追加にフォーカスを戻す ${action}`, async ({ page }) => {
+      await openHarness(page, { width: 320, height: 320 }, { mode: 'edit', sceneType: '360' });
+      await activateEditing(page);
+      const marker = (await addPanelSpots(page)).nth(2);
+      await marker.press('Shift+F10');
+      await page.locator('#hs-ctx-move-btn').tap();
+      await page.evaluate(() => viewer.setYaw(hotspotMoveState.target.yaw + 180));
+      await expect(marker).toBeHidden();
+      if (action === 'Escape') await page.keyboard.press('Escape');
+      else {
+        await page.locator('#scene-list-toggle').tap();
+        await page.locator('#cancel-hotspot-move').tap();
+      }
+      await expect(page.locator('#edit-banner')).toBeFocused();
+      await expect(page.locator('#mode-toggle')).toBeEnabled();
+    });
+  }
 
   for (const sceneType of ['360', '2D']) {
     test(`キーボードで移動を取り消すと元のマーカーにフォーカスが戻る ${sceneType}`, async ({ page }) => {

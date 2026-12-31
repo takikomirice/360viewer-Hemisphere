@@ -6420,10 +6420,17 @@ function cancelHotspotMove(message, options) {
     if (!opts.silent) showToast('移動を保存中です。完了までお待ちください。', 'error');
     return false;
   }
-  var returnFocus = opts.restoreFocus && hotspotMoveState.sourceElement;
+  var marker = hotspotMoveState.sourceElement;
   hotspotMoveState.generation += 1;
   cleanupHotspotMovePreview();
-  if (returnFocus && returnFocus.isConnected) returnFocus.focus({ preventScroll: true });
+  if (opts.restoreFocus) {
+    var rect = marker && marker.getBoundingClientRect();
+    var onScreen = rect && rect.right > 0 && rect.bottom > 0 && rect.left < window.innerWidth && rect.top < window.innerHeight;
+    if (onScreen) marker.focus({ preventScroll: true });
+    if (!onScreen || document.activeElement !== marker) {
+      document.getElementById('edit-banner').focus({ preventScroll: true });
+    }
+  }
   if (message && !opts.silent) showToast(message, opts.type || 'error');
   return true;
 }
