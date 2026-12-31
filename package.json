@@ -4,6 +4,9 @@
   "private": true,
   "description": "Local browser harness and responsive layout checks for 360Viewer Hemisphere",
   "scripts": {
+    "build:app": "node scripts/build-app.js",
+    "check": "node scripts/validate.js --check",
+    "validate": "node scripts/validate.js",
     "verify:gas": "node scripts/verify-gas-source.js",
     "preview:ui": "node tests/browser/harness-server.js",
     "preview:images": "node scripts/progressive-images/serve.js",

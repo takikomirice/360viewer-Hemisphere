@@ -409,7 +409,10 @@ test('server, schema, deployment filters, and README notices describe managed op
   assert.doesNotMatch(audioDataBody, /fileName/);
 
   const claspIgnore = read('.claspignore');
-  assert.match(claspIgnore, /!\*\.html/);
+  assert.deepEqual(claspIgnore.split(/\r?\n/).filter(line => line.startsWith('!')).sort(), [
+    '!Code.js', '!app.html', '!appsscript.json', '!delivery-lab.html',
+    '!index.html', '!progressive-client.html', '!styles.html'
+  ]);
   assert.match(claspIgnore, /node_modules\/\*\*/);
 
   const notices = read('README.md');

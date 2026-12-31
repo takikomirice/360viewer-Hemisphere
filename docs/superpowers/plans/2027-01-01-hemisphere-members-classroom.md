@@ -79,13 +79,13 @@
 
 ### P2　テストを個別・並列で実行できるようにする
 
-- [ ] `tests/browser/harness-server.js` と `tests/browser/google-progressive.spec.js` の固定URLを実際の `UI_HARNESS_PORT` に合わせる。`playwright.config.js` の既存 `baseURL` を活用する。異なる2ポートで同じ試験を並行実行し、他の作業ツリーに接続しないと確認する。
-- [ ] `scripts/validate.js` を用意し、生成一致、構文、Node、ブラウザ試験を順に実行する。既存の起動処理と重複させず、自分で起動したサーバーだけを失敗時にも終了する。`tests/helpers/access-fixtures.js` に合成のGoogle利用者、時計、名簿、Classroomのページ応答を用意する。
-- [ ] 新規試験は公開関数の入出力と書込結果を検証する。既存の結合試験は従来どおり配布ファイルに対して実行し、原本分割のために期待値を緩めない。
+- [x] `tests/browser/harness-server.js` と `tests/browser/google-progressive.spec.js` の固定URLを実際の `UI_HARNESS_PORT` に合わせる。`playwright.config.js` の既存 `baseURL` を活用する。異なる2ポートで同じ試験を並行実行し、他の作業ツリーに接続しないと確認する。
+- [x] `scripts/validate.js` を用意し、生成一致、構文、Node、ブラウザ試験を順に実行する。既存の起動処理と重複させず、自分で起動したサーバーだけを失敗時にも終了する。`tests/helpers/access-fixtures.js` に合成のGoogle利用者、時計、名簿、Classroomのページ応答を用意する。
+- [x] 新規試験は公開関数の入出力と書込結果を検証する。既存の結合試験は従来どおり配布ファイルに対して実行し、原本分割のために期待値を緩めない。
 
 ### P3　機能追加前に比較する
 
-- [ ] `package.json` に `npm run build:app`、`npm run check`（生成一致・構文・Node）、`npm run validate`（全試験）を追加。`.claspignore` は原本・試験・スクリプトを配布対象から除外する。`docs/DEVELOPMENT.md` に編集対象、生成方法、1ファイルだけの試験例、並列時のポート指定を書く。
+- [x] `package.json` に `npm run build:app`、`npm run check`（生成一致・構文・Node）、`npm run validate`（全試験）を追加。`.claspignore` は原本・試験・スクリプトを配布対象から除外する。`docs/DEVELOPMENT.md` に編集対象、生成方法、1ファイルだけの試験例、並列時のポート指定を書く。
 - [ ] クリーンな作業ツリーで `npm ci` → `npm run validate` を再現し、分割前の配布内容と回帰結果を照合。`git diff --check` を実行する。ここまでを構成整理だけのコミットとして切り離す。
 
 ## 第2段階　本人と編集できる範囲を決める
@@ -180,3 +180,5 @@
 - 2027-01-01　主担当は grampus の Orca 予約 run 8（Codex GPT-6.3 Astra xhigh 指定）。先行の統合検証・最終監査・プッシュを含む `e5f02fd` が origin と一致。別の担当が不在であることと、自分の予約の停止を確認。工程0で配布7本、外部39関数、アプリの呼出箇所26件を照合。
 - 工程0　Node 464件、vendor、ブラウザ通常602件と別途撮影10件が成功。実画像5組の中央値は初回199.6 ms、移動165.2 ms、再訪151.5 ms。編集とプレビュー間で画像再取得・追加RPCなし。
 - P1　Orca `hem-class-p1`、GPT-6.3 Astra high、`bd7ac12` → `6a534b5`。分割後 Node 467件成功。主担当が統合し、新規3件、生成物と基準7本の一致を再確認。
+- P2　Orca `hem-class-p2`、GPT-6.3 Astra high、`bd7ac12` → `a6e7320`、統合 `cb01864`。4391・4392番で同一8件ずつ並列成功。主担当が統合後の生成一致と Node 470件を確認。
+- P3　主担当が起動コマンドと開発手順を追加。`clasp -P .clasp.json.example status` で原本や試験を除く配布7本と照合。配布フィルターの試験も7本の明示指定に合わせた。
