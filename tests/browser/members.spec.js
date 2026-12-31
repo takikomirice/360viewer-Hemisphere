@@ -257,6 +257,30 @@ for (const width of [320, 390]) {
   });
 }
 
+test('access warning stays centered across the tablet breakpoint and desktop width cap', async ({ page }) => {
+  await tour(page, 'mode=edit&role=viewer');
+  const warning = page.locator('#edit-access-warning');
+  await expect(warning).toBeVisible();
+  for (const width of [700, 701, 735, 768, 769, 791, 792, 793, 1360]) {
+    await page.setViewportSize({ width, height: 768 });
+    const box = await warning.boundingBox();
+    expect.soft(box.width, String(width)).toBe(Math.min(width - 32, 760));
+    expect.soft(box.x + box.width / 2, String(width)).toBeCloseTo(width / 2);
+  }
+});
+
+test('view-only notice keeps margins on both sides of narrow screens', async ({ page }) => {
+  await tour(page, '');
+  const notice = page.locator('#view-only-notice');
+  await expect(notice).toBeVisible();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 568 });
+    const box = await notice.boundingBox();
+    expect.soft(box.x, String(width)).toBeGreaterThanOrEqual(16);
+    expect.soft(box.x + box.width, String(width)).toBeLessThanOrEqual(width - 16);
+  }
+});
+
 test('group creation, transfer, scope and independent suspensions use current revisions', async ({ page }) => {
   const panel = await manage(page);
   await panel.getByLabel('新しい班名').fill('<em>赤班</em>');
