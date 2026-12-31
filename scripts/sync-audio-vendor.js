@@ -141,6 +141,15 @@ function buildAudioVendorBundle() {
   return source;
 }
 
+function buildAudioVendorRegion() {
+  return [
+    vendorRegion.startMarker,
+    '<script>',
+    buildAudioVendorBundle() + '</script>',
+    vendorRegion.endMarker
+  ].join('\n');
+}
+
 function synchronizeVendorFiles({
   check = false,
   rootDir = root,
@@ -195,6 +204,7 @@ if (require.main === module) {
 module.exports = {
   audioVendorEntrySource,
   buildAudioVendorBundle,
+  buildAudioVendorRegion,
   extractAppVendorSource,
   locateVendorRegion,
   synchronizeVendorFiles,
