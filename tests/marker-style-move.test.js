@@ -775,15 +775,16 @@ test('jump mode hides and disables labels, preserves existing values, and requir
   assert.match(popupMode, /labelGroup\.style\.display\s*=\s*mode\s*===\s*'jump'\s*\?\s*'none'/);
   assert.match(popupMode, /labelInput\.disabled\s*=\s*mode\s*===\s*'jump'/);
   assert.doesNotMatch(popupMode, /labelInput\.value\s*=/);
-  assert.match(selectType, /type\s*===\s*'jump'\s*&&\s*!editingHotspot/);
+  assert.doesNotMatch(selectType, /input-label[^\n]*\.value\s*=/);
   assert.match(openPopup, /input-label[^\n]*\.value\s*=\s*editArgs\.label\s*\|\|\s*''/);
   assert.match(openPopup, /input-label[^\n]*\.value\s*=\s*''/);
   assert.match(saveClick, /currentPopupMode\s*===\s*'jump'\s*&&\s*!jumpSceneId/);
   assert.match(saveClick, /currentPopupMode\s*!==\s*'jump'\s*&&\s*!label/);
 });
 
-test('selecting jump clears a new draft label but preserves an existing edit value', () => {
-  const labelInput = { value: 'hidden stale label' };
+test('selecting jump preserves both the draft label and an existing edit value', () => {
+  const labelInput = { value: 'draft label' };
+  let mode;
   const markerIcon = { value: 'info' };
   const context = {
     allImages: [{ id: 'target' }],
@@ -796,7 +797,7 @@ test('selecting jump clears a new draft label but preserves an existing edit val
         throw new Error(`unexpected id: ${id}`);
       }
     },
-    setPopupMode() {},
+    setPopupMode(value) { mode = value; },
     normalizeMarkerIcon(value) { return value; },
     syncMarkerStyleSummaryFromInputs() {},
     setQuizDescMode() {}
@@ -805,7 +806,8 @@ test('selecting jump clears a new draft label but preserves an existing edit val
   vm.runInContext(getFunctionSource(app, 'selectHotspotType'), context);
 
   context.selectHotspotType('jump');
-  assert.equal(labelInput.value, '');
+  assert.equal(mode, 'jump');
+  assert.equal(labelInput.value, 'draft label');
 
   labelInput.value = 'saved existing label';
   context.editingHotspot = { id: 'existing-jump' };

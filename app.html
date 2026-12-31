@@ -1380,11 +1380,12 @@ function runHotspotEditRequest(method, payload, extraArgs, canRetry) {
   });
 }
 
-function getHotspotEditFailureMessage(error) {
+function getHotspotEditFailureMessage(error, formClosed) {
   var message = String(error && error.message || error || '');
+  var retained = formClosed ? '' : '入力内容は保持しています。';
   return /編集権限/.test(message)
-    ? '編集権限を確認できませんでした。入力内容は保持しています。configの最新の編集URLを確認してください。'
-    : '通信エラーが発生しました。入力内容は保持しています。再度お試しください。';
+    ? '編集権限を確認できませんでした。' + retained + 'configの最新の編集URLを確認してください。'
+    : '通信エラーが発生しました。' + retained + '再度お試しください。';
 }
 
 function normalizeDeliveryMode(value) {
@@ -3525,6 +3526,7 @@ function onDocumentClickForContextMenus(evt) {
 }
 
 function onGlobalKeyDown(evt) {
+  if (evt.isComposing) return;
   if (activeJumpTooltip && (evt.key.startsWith('Arrow') || /^[wasd=+_-]$/i.test(evt.key) ||
       evt.keyCode === 187 || evt.key === 'Control' || evt.key === 'Shift')) hideJumpTooltip();
   if (evt.key !== 'Escape') return;
@@ -6868,9 +6870,6 @@ function selectHotspotType(type) {
     setQuizDescMode(true);
     document.getElementById('popup-header-title').textContent = 'クイズスポットを追加';
   } else {
-    if (type === 'jump' && !editingHotspot) {
-      document.getElementById('input-label').value = '';
-    }
     setPopupMode(type);
     var markerIconInput = document.getElementById('marker-icon');
     if (normalizeMarkerIcon(markerIconInput.value) === 'quiz') {
@@ -8286,6 +8285,7 @@ function onSaveClick() {
   var jumpSceneInput = document.getElementById('input-jump-scene');
   var jumpSceneId = rootFolderId && currentPopupMode === 'jump' ? jumpSceneInput.value : '';
   if (currentPopupMode === 'jump') {
+    if (!editingHotspot) label = '';
     desc = '';
     linkUrlInput = '';
   }
@@ -8396,9 +8396,9 @@ function onSaveClick() {
         }
       }, function (error) {
         finishHotspotMutationRequest(mutationRequest);
-        resetHotspotSaveUi(mutationRequest, '更新する');
+        var ownsSaveUi = resetHotspotSaveUi(mutationRequest, '更新する');
         if (!isCurrentHotspotMutationRequest(mutationRequest)) return;
-        showToast(getHotspotEditFailureMessage(error), 'error');
+        showToast(getHotspotEditFailureMessage(error, !ownsSaveUi), 'error');
       });
 
   } else {
@@ -8419,7 +8419,7 @@ function onSaveClick() {
             audioId: result.audioId != null ? result.audioId : saveData.audioId
           });
           persistMarkerStylePreference(markerShape, markerColor, markerIcon);
-          completeHotspotDraftSave();
+          if (ownsSaveUi) completeHotspotDraftSave();
           addSpotToViewer(confirmedHotspot, confirmedHotspot.id || result.id);
           if (ownsSaveUi) closePopup();
           if (result.partialSuccess) {
@@ -8436,9 +8436,9 @@ function onSaveClick() {
         }
       }, function (error) {
         finishHotspotMutationRequest(mutationRequest);
-        resetHotspotSaveUi(mutationRequest, '保存する');
+        var ownsSaveUi = resetHotspotSaveUi(mutationRequest, '保存する');
         if (!isCurrentHotspotMutationRequest(mutationRequest)) return;
-        showToast(getHotspotEditFailureMessage(error), 'error');
+        showToast(getHotspotEditFailureMessage(error, !ownsSaveUi), 'error');
       });
   }
 }

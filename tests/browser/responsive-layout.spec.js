@@ -3578,3 +3578,120 @@ test.describe('位置調整中', () => {
     });
   }
 });
+
+// 最初の保存だけ、実際のハーネス応答を次の操作まで保留する。
+async function holdNextHotspotSave(page) {
+  await page.evaluate(() => {
+    const send = runHotspotEditRequest;
+    const held = new Promise(resolve => { window.releaseSave = resolve; });
+    runHotspotEditRequest = (...args) => {
+      runHotspotEditRequest = send;
+      return send(...args).finally(() => held);
+    };
+  });
+}
+
+for (const sceneType of ['360', '2D']) {
+  for (const editing of [false, true]) {
+    test(`閉じたフォームの保存成功で次の${editing ? '既存位置調整' : '新規下書き'}を消さない ${sceneType}`, async ({ page }) => {
+      await openHarness(page, viewports[1], { mode: 'edit', sceneType });
+      await activateEditing(page);
+      const marker = editing && (await addPanelSpots(page)).nth(1);
+      await openNewHotspotFormDirect(page);
+      await page.locator('#input-label').fill('先の保存');
+      await holdNextHotspotSave(page);
+      await page.locator('#btn-save').click();
+      await page.locator('#hs-back-btn').click();
+      if (editing) await marker.click();
+      else await openNewHotspotFormDirect(page, 10);
+      await page.locator('#input-label').fill('次の保存');
+      if (editing) await page.locator('#hs-change-position-btn').click();
+      const draft = await readDraftState(page);
+      expect(draft.active).toBe(true);
+      await page.evaluate(() => window.releaseSave());
+      await expect(page.locator('#toast-msg')).toContainText('保存しました');
+      expect(await readDraftState(page)).toEqual(draft);
+      await expect(page.locator('.hs-marker-draft')).toHaveCount(1);
+      if (!editing) await page.locator('#hs-change-position-btn').click();
+      await page.locator('#hs-position-cancel').click();
+      await page.locator('#btn-save').click();
+      await expect(page.locator('#hotspot-popup')).toBeHidden();
+      const writes = await page.evaluate(() => __HARNESS_CALLS__.filter(c => ['saveHotspot', 'updateHotspot'].includes(c.method)));
+      expect(writes.map(c => c.method)).toEqual(['saveHotspot', editing ? 'updateHotspot' : 'saveHotspot']);
+      expect(writes[1].args[0]).toMatchObject({ label: '次の保存', ...draft.coordinates });
+    });
+  }
+}
+
+for (const [method, message, notice] of [
+  ['saveHotspot', 'network failure', '通信エラー'],
+  ['updateHotspot', '編集権限がありません', '編集権限']
+]) {
+  test(`閉じたフォームの失敗通知では入力を保持したと表示しない ${method}`, async ({ page }) => {
+    await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
+    await activateEditing(page);
+    if (method === 'updateHotspot') await (await addPanelSpots(page)).nth(1).click();
+    else await openNewHotspotFormDirect(page);
+    await page.locator('#input-label').fill('保存待ち');
+    await page.evaluate(({ method, message }) => {
+      __HARNESS_BEHAVIOR__[method] = { outcome: 'failure', message };
+    }, { method, message });
+    await holdNextHotspotSave(page);
+    await page.locator('#btn-save').click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#hotspot-popup')).toBeHidden();
+    if (method === 'updateHotspot') await openNewHotspotFormDirect(page, 5);
+    await page.evaluate(() => window.releaseSave());
+    const toast = page.locator('#toast-msg');
+    await expect(toast).toContainText(notice);
+    expect(await toast.textContent()).not.toContain('入力内容は保持');
+    if (method === 'saveHotspot') {
+      await openNewHotspotFormDirect(page, 5);
+      await page.locator('#input-label').fill('再入力');
+      await page.locator('#btn-save').click();
+      await expect(toast).toContainText('入力内容は保持');
+      await expect(page.locator('#input-label')).toHaveValue('再入力');
+    }
+  });
+}
+
+test('日本語変換中のEscapeは入力と添付を保ち、変換終了後のEscapeで閉じる', async ({ page }) => {
+  await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
+  await openNewHotspotFormDirect(page);
+  await page.locator('#input-desc').fill('入力済みの説明');
+  await chooseHotspotPhoto(page);
+  const label = page.locator('#input-label');
+  await label.focus();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', { text: 'こうしゃ', selectionStart: 4, selectionEnd: 4 });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#hotspot-popup')).toBeVisible();
+  await expect(page.locator('#input-desc')).toHaveValue('入力済みの説明');
+  expect(await page.evaluate(() => !!hotspotPhotoUploadState.blob)).toBe(true);
+  await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#hotspot-popup')).toBeHidden();
+});
+
+test('新規の種類を移動から解説に戻すと題名と添付を復元し、移動の保存データには含めない', async ({ page }) => {
+  await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
+  await openNewHotspotFormDirect(page);
+  await page.locator('#input-label').fill('礼拝堂');
+  await page.locator('#input-desc').fill('解説文');
+  await chooseHotspotPhoto(page);
+  await page.locator('#hs-type-back-btn').click();
+  await page.locator('#hs-jump-type').click();
+  await page.locator('#hs-type-back-btn').click();
+  await page.locator('.hs-type-btn').first().click();
+  await expect(page.locator('#input-label')).toHaveValue('礼拝堂');
+  await expect(page.locator('#input-desc')).toHaveValue('解説文');
+  expect(await page.evaluate(() => !!hotspotPhotoUploadState.blob)).toBe(true);
+  await page.locator('#hs-type-back-btn').click();
+  await page.locator('#hs-jump-type').click();
+  const [jumpSceneId] = await page.locator('#input-jump-scene').selectOption({ index: 1 });
+  await page.locator('#btn-save').click();
+  await expect(page.locator('#hotspot-popup')).toBeHidden();
+  const data = await page.evaluate(() => __HARNESS_CALLS__.find(c => c.method === 'saveHotspot').args[0]);
+  expect(data).toMatchObject({ jumpSceneId, label: '', description: '', photoId: '' });
+  expect(data).not.toHaveProperty('photoUpload');
+});
