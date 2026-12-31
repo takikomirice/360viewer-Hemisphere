@@ -95,13 +95,13 @@ Run **"設定"** → **"編集用URLを生成・更新"** to generate the edit U
 
 ## Usage
 
-### Scene thumbnails and sidebar width
+### Moving between photos
 
-The scene list uses photo cards with centered white names on a translucent bottom band. On desktop, drag its right edge or focus the divider and use the arrow keys to resize it (140–480px, default 160px); the width is saved in this browser. Mobile retains the bottom scene list and uses two columns when the viewing sheet is expanded.
+In folder mode, use the previous and next buttons at the bottom, or open the horizontal photo list beside the scene name and number. The list overlays the photo without resizing it. Cards use 9% of the viewport width (94–124px). In public view they measure about 94 × 86px at a viewport width of 390px and 122 × 105px at 1360px. Editing controls require a minimum height of 88px. See the [measurement conditions and limitations](docs/tour-editor-results.md).
 
-After the panorama is ready, at most two thumbnail requests run in the background. Opening the editing URL saves missing thumbnails in the existing `Hemisphere Hotspot/thumbnail` folder; viewing URLs only read images. Source IDs and content checksums prevent duplicate generation. Sharing permissions remain unchanged.
+Opening the list loads thumbnails near the visible area. Opening the editing URL saves missing thumbnails in the existing `Hemisphere Hotspot/thumbnail` folder; viewing URLs only read images. Source IDs and content checksums prevent duplicate generation. Sharing permissions remain unchanged.
 
-In fast quality mode, hovering or focusing a scene prefetches one image and, in viewing mode, its hotspots. Cached revisits avoid the direct-image fallback wait. Data saver, 2G, and original quality disable intent prefetch. The Google-only comparison lab at `?deliveryLab=1` compares a single image, preview-to-full refinement, and preview-to-tile refinement using private Drive derivatives served through GAS. The regular viewer retains single-image delivery. See the [setup and measurement notes](docs/google-progressive-delivery.md).
+In fast quality mode, hovering or focusing a scene prefetches one image and, in viewing mode, its hotspots. Cached revisits avoid the direct-image fallback wait. Data saver, 2G, direct delivery, and high quality disable intent prefetch. The Google-only comparison lab at `?deliveryLab=1` compares a single image, preview-to-full refinement, and preview-to-tile refinement using private Drive derivatives served through GAS. The regular viewer retains single-image delivery. See the [setup and measurement notes](docs/google-progressive-delivery.md).
 
 Fast single-image delivery now encodes the same JPEG bytes locally in GAS V8 to reduce conversion time without changing image quality. The lab can compare the old and new conversion methods and report server-stage durations; this comparison needs no prepared derivatives. See [profiling and measurement notes](docs/image-delivery-profile.md).
 
@@ -110,31 +110,33 @@ Theme switching remains available while a scene loads. After the first scene is 
 ### View Mode (for students)
 
 - Drag to navigate the 360° view (2D flat maps support scroll and zoom)
-- Click a marker to see its label, description, link, photo, audio, etc. (markers with the "Quiz" icon open a flip card)
-- If multiple images exist, use the scene list on the top-left to navigate between panoramas / 2D maps
-- If a hotspot has a "Jump to" target, clicking it jumps to another scene
-- **Buttons (top right of the image)**:
+- Hover over a marker or focus it to see its name. Each 22px marker has a 44px target. Click, tap, or press Enter or Space to open details on the right or, at widths up to 700px, at the bottom.
+- Drag the background to look around with the panel open. Select a photo to enlarge it or press play to hear audio. Esc closes the enlarged photo first, then the panel. Quizzes open as flip cards.
+- Select a jump marker to go to its destination. Panels, quizzes and tooltips use a translucent liquid glass finish. The viewer has no permanent instruction bar.
+- **Viewer controls**
   - **Fullscreen**: Enter fullscreen mode
   - **Home**: Jump to the scene marked as home in `scenes` (folder mode only)
   - **Quality toggle**: Switch between low-load (fast) ↔ high quality (high)
   - **Gyro** (mobile only): Tilt your device to control the view
-- **Embed code**: Click the "Embed code" button to generate and copy an iframe code for Google Sites or other sites (internal and external versions available)
-- **URL parameters**: `?mode=internal` / `?mode=public` hides the top bar (for embeds); `?quality=high` / `?quality=fast` sets the initial quality
+- **Sharing** generates a public link, iframe or QR code without the edit key.
+- **URL parameters**: `?mode=internal` / `?mode=public` opens a read-only view; `?quality=high` / `?quality=fast` sets the initial quality
 
 ### Edit Mode (for teachers)
 
-1. Click the **"Edit Mode"** button in the top right
-2. The screen switches to a yellow-highlighted frame
-3. Click the location where you want to add a hotspot
+1. Open the edit URL from `EDIT_URL` and select **Edit Mode**.
+2. Select **Add** on the left and click a location on the photo. Keyboard activation starts at the center.
+3. Choose an explanation, quiz or jump. Single images cannot have a jump destination. Opening the form closes the photo list and hides the navigation and editing tools.
 4. Fill in the fields and click **"Save"**:
    - **Label** (required for ordinary markers; in jump mode the label field is hidden and disabled, new jumps stay blank, and an existing saved label is preserved)
    - **Description**
    - **Link**: External URL (https://...)
    - **Marker style**: three shapes, twelve colors, and thirteen icons (info/photo/**audio**/link/Wi-Fi/**quiz**/eye/warning/flag/animal/leaf/flower/historic)
-   - **Photo** (folder mode only): Attach an image from the same folder to display in the hotspot popup
+   - **Photo** — Upload a JPEG, PNG or WebP in either mode. In folder mode you can also choose a photo from the same folder.
    - **Audio** (optional, one item maximum): Select, trim, adjust, and encode audio to MP3 in the browser, then attach it to the hotspot
    - **Jump to scene** (folder mode only, required): Navigate to another scene on click. View mode shows the latest destination scene name, falling back to the saved label and then the ID only when the target is missing
-5. Existing hotspots: **right-click** for the "Edit" / "Move" / "Delete" menu
+5. Select an existing marker to edit it or right-click for the edit, move and delete menu.
+   - To adjust a position in the form, select **位置を調整**, drag the marker and press **完了**. You can undo and redo unsaved position changes or cancel the adjustment. Clicking or tapping a location on the photo returns directly to the form. Dragging the background leaves the position unchanged. Save the form to apply the change.
+   - Save or cancel the form before opening **Preview**. Switching modes preserves the current photo, direction and zoom. If you navigate in preview, returning to editing keeps you at the new location.
 6. **In folder mode**: right-click an image in the scene list → "Change settings" (saves name, type, and north correction together), "Set as home", "Show properties", or "Delete photo". Renaming preserves the original image extension. Because 360 and 2D coordinates have different meanings, a scene with saved hotspots cannot switch between those types until its hotspots are deleted
 7. **Upload photo**: Use the **"⬆ Upload photo"** button in the scene list to upload a 360° panorama or 2D flat map directly to Google Drive (requires a folder URL in config)
 8. **Refresh scene list**: In folder mode, click the **refresh button (↻)** at the left of the scene list to reload the image list
@@ -152,7 +154,7 @@ Marker value catalogs:
 
 Legacy `star` data falls back only while reading and restoring the editor. Loading does not rewrite the sheet automatically or replace localStorage values. Saving an edited legacy marker may store `circle`. Legacy `video` values are hidden from new selections, but existing markers keep their original value and SVG while viewing, editing, and saving. `audio` is available as a normal new selection, but audio attachments remain independent and never overwrite the icon selected by the user. The `video` and `audio` icons do not add media behavior by themselves; `quiz` remains the only icon with special flip-card behavior.
 
-Starting "Move" dims the original marker and shows a matching preview marker that follows the pointer or touch position. A simple click or short tap commits the move: 360 scenes convert it to yaw/pitch, while 2D scenes convert it to percentages within the displayed image. Panorama drags, points outside a 2D image, Escape, scene changes, and leaving edit mode do not commit. The real marker changes only after the save succeeds. While a hotspot create, update, or delete request is pending, settings for that scene wait; the server also rejects coordinates if the scene type changed after capture. After a move save request is submitted, scene switching and edit/delete/move actions that could conflict wait for the response so the sheet and the visible marker cannot overwrite each other.
+Use **移動を取り消す** or Esc to cancel before choosing a destination. Starting "Move" from the context menu dims the original marker and shows a matching preview marker that follows the pointer or touch position. A simple click or short tap commits the move: 360 scenes convert it to yaw/pitch, while 2D scenes convert it to percentages within the displayed image. Panorama drags, points outside a 2D image, Escape, scene changes, and leaving edit mode do not commit. The real marker changes only after the save succeeds. While a hotspot create, update, or delete request is pending, settings for that scene wait; the server also rejects coordinates if the scene type changed after capture. After a move save request is submitted, scene switching and edit/delete/move actions that could conflict wait for the response so the sheet and the visible marker cannot overwrite each other.
 
 ### Hotspot Audio
 
@@ -162,9 +164,9 @@ Starting "Move" dims the original marker and shows a matching preview marker tha
 - Output is `audio/mpeg`, 48 kHz, 192 kbps CBR. An encoded MP3 over 4 MiB cannot be attached
 - Loading, waveform display, preview, editing, and MP3 encoding happen only in the browser. The result panel's Attach button returns the MP3 to the hotspot form, where it remains client-only until Save. Hemisphere does not show an MP3 download action
 - Closing the editor with its top-right button or Escape discards only the unconfirmed editor result and preserves an attachment already pending in the form. Existing audio can be kept, replaced, or removed explicitly. Recoverable save failures preserve form and pending attachment state
-- The form labels saved media as “Attached audio” and pending media as “Audio to attach.” Internal Drive names containing timestamps or UUIDs are never shown in the public popup or editor form
-- The public popup renders a `preload="none"` player and “Preparing audio…” immediately, then lazily requests an association-validated Base64 Data URI through GAS. Playback never starts automatically
-- On PCs, a short sustained hover or keyboard focus starts prefetching. Requests for the same identity share one in-flight operation and a small bounded cache. Scene changes stop playback, close the popup, clear the cache, and invalidate stale responses
+- The form labels saved media as “Attached audio” and pending media as “Audio to attach.” Internal Drive names containing timestamps or UUIDs are never shown in the public details panel or editor form
+- The public details panel renders a `preload="none"` player and “Preparing audio…” immediately, then lazily requests an association-validated Base64 Data URI through GAS. Playback never starts automatically
+- On PCs, a short sustained hover or keyboard focus starts prefetching. Requests for the same identity share one in-flight operation and a small bounded cache. Scene changes stop playback, close the details panel, and invalidate stale responses
 - Audio is stored in `Hemisphere Hotspot/audio`. Replacement, removal, and hotspot deletion clean up only unreferenced files inside that authoritative folder
 - Large or long sources are constrained by device memory, GAS request/execution limits, and Drive capacity. Trim more aggressively or convert to a smaller source before retrying
 - Mediabunny and `@mediabunny/mp3-encoder` are pinned to 1.50.8. See [Third-party software](#third-party-software) for licenses
@@ -183,7 +185,7 @@ Setup/update, the first photo or audio save, and opening the folder all use the 
 
 ### Quiz Mode (Flip Card)
 
-Setting a marker's icon to **"Quiz"** makes it open a flip card instead of a standard popup.
+Setting a marker's icon to **"Quiz"** makes it open a flip card instead of a standard details panel.
 Great for inquiry-based or fieldwork learning where students interact with "question → answer" pairs.
 
 **How to set up:**
@@ -260,7 +262,7 @@ This feature lets you enter hotspot data in a spreadsheet and import it all at o
 
 ### Operations in Edit Mode
 
-- **Update bulk input sheet list**: Run from the viewer's edit mode sidebar. Sets dropdown validation for columns B, F, and G based on the folder's image names. (Can also be run from **"設定"** → **"一括入力用スプシを更新"**.)
+- **Update bulk input sheet list**: Run from the bulk input menu at the top of the editor. Sets dropdown validation for columns B, F, and G based on the folder's image names. (Can also be run from **"設定"** → **"一括入力用スプシを更新"**.)
 - **Import from bulk input sheet**: Imports only rows whose target, photo, and jump names resolve to exactly one configured image, then marks those rows as "Done". Ordinary markers require a label; jump rows preserve a blank label. Missing or duplicate-name references and blank-label ordinary rows remain pending.
 
 ### Settings Menu (Bulk Input)
