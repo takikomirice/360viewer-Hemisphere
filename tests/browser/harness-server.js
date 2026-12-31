@@ -56,6 +56,7 @@ function browserHarnessBootstrap(options) {
   window.__HARNESS_IMAGE_BEHAVIOR__ = {};
   window.__HARNESS_VIEWER_CREATIONS__ = [];
   window.__HARNESS_VIEWER_LOADS__ = [];
+  window.__HARNESS_AUTO_ROTATE_STARTS__ = [];
   var savedHotspotCounter = 0;
   var uploadedPhotoCounter = 0;
   var uploadedAudioCounter = 0;
@@ -402,6 +403,7 @@ function browserHarnessBootstrap(options) {
       var initialSceneConfig = currentScene && sceneConfigs.has(currentScene)
         ? resolveSceneConfig(currentScene)
         : initialConfig;
+      var hfov = initialSceneConfig.hfov || 100;
       window.__HARNESS_VIEWER_CREATIONS__.push({
         createdAt: performance.now(),
         hotspotCount: Array.isArray(initialSceneConfig.hotSpots) ? initialSceneConfig.hotSpots.length : 0,
@@ -559,12 +561,14 @@ function browserHarnessBootstrap(options) {
           container.innerHTML = '';
         },
         stopAutoRotate: function () {},
-        startAutoRotate: function () {},
+        startAutoRotate: function (speed) { window.__HARNESS_AUTO_ROTATE_STARTS__.push(speed); },
         startOrientation: function () {},
         stopOrientation: function () {},
         resize: function () { renderHotspots(); },
         getYaw: function () { return yaw; },
         getPitch: function () { return pitch; },
+        getHfov: function () { return hfov; },
+        setHfov: function (value) { hfov = Number(value); },
         setYaw: function (value) { yaw = Number(value) || 0; renderHotspots(); },
         setPitch: function (value) { pitch = Number(value) || 0; renderHotspots(); },
         addHotSpot: addHarnessHotspot,

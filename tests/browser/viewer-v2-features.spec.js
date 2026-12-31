@@ -52,6 +52,213 @@ async function photoReadCallCount(page) {
   return page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotPhotoDataUri').length);
 }
 
+function readView(page) {
+  return page.evaluate(() => ({
+    id: currentFileId,
+    view: viewer && [viewer.getYaw(), viewer.getPitch(), viewer.getHfov()],
+    generation: sceneLoadGeneration,
+    creations: __HARNESS_VIEWER_CREATIONS__.length,
+    loads: __HARNESS_VIEWER_LOADS__.length,
+    images: __HARNESS_IMAGE_REQUESTS__.length,
+    base64: __HARNESS_CALLS__.filter(call => call.method === 'getImageDataUri').length
+  }));
+}
+
+for (const [storageMode, sceneType] of [['folder', '360'], ['folder', '2D'], ['single', '360']]) {
+  test(`編集とプレビューの往復で再読込しない ${storageMode} ${sceneType}`, async ({ page }) => {
+    await openHarness(page, { storageMode, sceneType, imageDelay: 1 });
+    const toggle = page.locator('#mode-toggle');
+    await expect(toggle).toHaveAccessibleName('編集モードに切り替える');
+    expect(await page.evaluate(() => [canEdit, isEditMode])).toEqual([true, false]);
+    await enterEditMode(page);
+    const flatImage = sceneType === '2D' && await page.locator('#flat-map-img').elementHandle();
+    if (!flatImage) {
+      await page.evaluate(() => {
+        viewer.setYaw(47);
+        viewer.setPitch(-16);
+        viewer.setHfov(72);
+      });
+    }
+    const before = await readView(page);
+    await toggle.press('Enter');
+    expect(await page.evaluate(() => __HARNESS_AUTO_ROTATE_STARTS__)).toHaveLength(0);
+    expect(await readView(page)).toEqual(before);
+    await expect(toggle).toHaveAccessibleName('編集に戻る');
+    await expect(page.locator('#hint-bar')).toHaveCount(0);
+    expect(await page.evaluate(() => [appMode, canEdit, isEditMode, isPublicViewingMode()]))
+      .toEqual(['edit', true, false, false]);
+    await toggle.press('Space');
+    await expect(toggle).toHaveAccessibleName('プレビュー');
+    await expect(page.locator('#edit-banner')).toBeVisible();
+    expect(await readView(page)).toEqual(before);
+    if (flatImage) expect(await flatImage.evaluate(img => img.isConnected)).toBe(true);
+  });
+}
+
+test('単一画像の狭い画面でもプレビューと追加・画質ボタンが重ならない', async ({ page }) => {
+  await openHarness(page, { storageMode: 'single' });
+  await enterEditMode(page);
+  for (const width of [320, 360, 481]) {
+    await page.setViewportSize({ width, height: 740 });
+    for (const id of ['mode-toggle', 'edit-banner', 'quality-toggle-btn']) {
+      await page.locator('#' + id).click({ trial: true, timeout: 2000 });
+    }
+  }
+  await page.locator('#mode-toggle').click();
+  await expect(page.locator('#toggle-label')).toBeVisible();
+});
+
+test('プレビューの一覧で管理操作を隠し、移動先の写真と視点のまま編集に戻る', async ({ page }) => {
+  await openHarness(page, { sceneType: '2D', viewport: { width: 390, height: 844 } });
+  await enterEditMode(page);
+  await page.locator('#scene-list-toggle').click();
+  const actions = page.locator('.scene-menu-button').first();
+  await actions.click();
+  await expect(page.locator('#scene-context-menu')).toBeVisible();
+  const toggle = page.locator('#mode-toggle');
+  await toggle.click();
+  await expect(page.locator('#toggle-label')).toBeVisible();
+  await expect(actions).toBeHidden();
+  await page.locator('.scene-item').first().click({ button: 'right' });
+  await expect(page.locator('#scene-context-menu')).toBeHidden();
+  await expect(page.locator('#edit-banner:visible, #mode-badge:visible, #bulk-input-group:visible, ' +
+    '#upload-btn:visible, .hotspot-folder-button:visible, #open-folder-btn:visible, .scene-drag-handle:visible')).toHaveCount(0);
+  await page.locator('.scene-item-name').last().click();
+  await page.waitForFunction(() => currentFileId === 'fixture-scene-360' && !isSwitching);
+  await page.evaluate(() => {
+    viewer.setYaw(-81);
+    viewer.setPitch(12);
+    viewer.setHfov(63);
+  });
+  const destination = await readView(page);
+  await toggle.click();
+  expect(await readView(page)).toEqual(destination);
+  await expect(page.locator('#toggle-label')).toHaveText('プレビュー');
+  await expect(page.locator('#toggle-label')).toBeVisible();
+  await page.locator('#scene-list-toggle').click();
+  await expect(page.locator('.scene-item.active .scene-menu-button')).toBeVisible();
+});
+
+test('プレビューと編集の切替はシーン移動中と一覧保存中に受け付けない', async ({ page }) => {
+  await openHarness(page);
+  await enterEditMode(page);
+  const toggle = page.locator('#mode-toggle');
+  const blocked = await page.evaluate(() => {
+    __HARNESS_BEHAVIOR__.reorderScenes = { delay: 300 };
+    commitSceneOrder(currentFileId, 2);
+    const disabled = document.getElementById('mode-toggle').disabled;
+    toggleMode();
+    return [sceneReorderState.saving, disabled, isEditMode];
+  });
+  expect(blocked).toEqual([true, true, true]);
+  await expect(toggle).toBeEnabled();
+  await toggle.click();
+  expect(await page.evaluate(() => {
+    __HARNESS_BEHAVIOR__.loadHotspots = { delay: 300 };
+    stepScene(1);
+    const disabled = document.getElementById('mode-toggle').disabled;
+    toggleMode();
+    return [isSwitching, disabled, isEditMode];
+  })).toEqual([true, true, false]);
+  await expect(toggle).toBeEnabled();
+  await enterEditMode(page);
+});
+
+test('写真の設定と追加を閉じるまでプレビューに移らない', async ({ page }) => {
+  await openHarness(page);
+  await enterEditMode(page);
+  const toggle = page.locator('#mode-toggle');
+  await page.locator('#scene-list-toggle').click();
+  await page.locator('.scene-menu-button').first().click();
+  await page.locator('#scene-context-menu [data-action="settings"]').click();
+  const title = page.locator('#scene-settings-name');
+  await expect(page.locator('#scene-settings-save-btn')).toBeEnabled();
+  await title.fill('未保存の名前');
+  await expect(toggle).toBeDisabled();
+  await page.evaluate(() => toggleMode());
+  await expect(title).toHaveValue('未保存の名前');
+  await page.keyboard.press('Escape');
+  await expect(toggle).toBeEnabled();
+  await page.locator('#upload-btn').click();
+  await expect(toggle).toBeDisabled();
+  await page.evaluate(() => toggleMode());
+  await expect(page.locator('#upload-modal')).toBeVisible();
+  await page.evaluate(() => closeUploadModal());
+  await expect(toggle).toHaveAccessibleName('プレビュー');
+  await expect(toggle).toBeEnabled();
+});
+
+test('一括取込とホーム設定が重なると両方の応答までプレビューを待つ', async ({ page }) => {
+  await openHarness(page);
+  await enterEditMode(page);
+  const toggle = page.locator('#mode-toggle');
+  expect(await page.evaluate(() => {
+    __HARNESS_BEHAVIOR__.setHomeScene = { delay: 300, outcome: 'failure' };
+    __HARNESS_BEHAVIOR__.bulkImportStudentSheet = { response: { success: true, count: 0 } };
+    requestSetHomeScene(getSceneImageById('fixture-scene-2d'));
+    document.querySelector('[data-action="import-student-data"]').click();
+    return new Promise(resolve => setTimeout(() => {
+      toggleMode();
+      resolve([!!__HARNESS_CALLS__.find(call => call.method === 'bulkImportStudentSheet').completedAt,
+        document.getElementById('mode-toggle').disabled, isEditMode]);
+    }, 0));
+  })).toEqual([true, true, true]);
+  await expect(toggle).toBeEnabled();
+  await toggle.click();
+  await expect(toggle).toHaveAccessibleName('編集に戻る');
+});
+
+test('プレビューからの共有URLとQRと埋め込みは公開用の視点だけを渡す', async ({ page }) => {
+  await openHarness(page);
+  await enterEditMode(page);
+  await page.evaluate(() => {
+    appBaseUrl = location.origin + '/?mode=edit&editKey=secret&token=' + editToken;
+    viewer.setYaw(42);
+    viewer.setPitch(-23);
+  });
+  await page.locator('#mode-toggle').click();
+  await page.locator('#embed-btn').click();
+  await page.locator('label:has(input[name="share-target"][value="view"])').click();
+  const expected = new URL('/?mode=public&delivery=auto&scene=fixture-scene-360&yaw=42&pitch=-23', page.url()).href;
+  const output = page.locator('#share-output');
+  await expect(output).toHaveValue(expected);
+  await page.locator('label:has(input[value="qr"])').click();
+  await expect(page.locator('#share-qr-code svg')).toBeVisible();
+  await expect(output).toHaveValue(expected);
+  await page.locator('label:has(input[value="iframe"])').click();
+  expect(await output.inputValue()).toContain(`src="${expected}"`);
+  expect(await output.inputValue()).not.toMatch(/editKey|secret|token/i);
+});
+
+test('編集権限がなくなったときは編集中の表示とプレビュー操作を残さない', async ({ page }) => {
+  await openHarness(page);
+  await enterEditMode(page);
+  await page.locator('#scene-list-toggle').click();
+  await page.evaluate(() => {
+    canEdit = false;
+    toggleMode({ forceExit: true });
+  });
+  await expect(page.locator('#mode-toggle:visible, #mode-badge:visible, #edit-banner:visible, #bulk-input-group:visible, ' +
+    '#upload-btn:visible, .hotspot-folder-button:visible, .scene-menu-button:visible, .scene-drag-handle:visible')).toHaveCount(0);
+  await expect(page.locator('#fullscreen-btn')).toBeEnabled();
+});
+
+for (const query of ['mode=public', 'mode=internal', '', 'mode=edit', 'mode=edit&editKey=invalid']) {
+  test(`編集権限のないURLでプレビューと編集を開けない ${query || 'default'}`, async ({ page }) => {
+    // GAS はキーが不正または未指定の編集URLにトークンを発行しない。
+    if (query.startsWith('mode=edit')) {
+      await page.addInitScript(() => Object.defineProperty(window, '__EDIT_TOKEN__', { value: '' }));
+    }
+    await page.goto('/?' + query);
+    await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
+    await page.evaluate(() => toggleMode());
+    expect(await page.evaluate(() => [canEdit, isEditMode, isPublicViewingMode()])).toEqual([false, false, true]);
+    await page.locator('#scene-list-toggle').click();
+    await expect(page.locator('#mode-toggle:visible, #mode-badge:visible, #edit-banner:visible, #bulk-input-group:visible, ' +
+      '#upload-btn:visible, .hotspot-folder-button:visible, .scene-menu-button, .scene-drag-handle, #hint-bar')).toHaveCount(0);
+  });
+}
+
 test('scene drag handles reorder only photos, preserve selection, and save one complete folder order', async ({ page }) => {
   await openHarness(page);
   await page.locator('#scene-list-toggle').click();

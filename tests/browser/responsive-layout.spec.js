@@ -405,6 +405,82 @@ async function addPanelSpots(page) {
   return page.locator('.hs-marker:not(.hs-marker-draft)');
 }
 
+for (const sceneType of ['360', '2D']) {
+  test(`プレビューの音声と強調を解除し同じスポットを編集できる ${sceneType}`, async ({ page }) => {
+    await openHarness(page, viewports[1], { mode: 'edit', sceneType });
+    await activateEditing(page);
+    const marker = (await addPanelSpots(page)).first();
+    const wav = createWavBuffer({ duration: 5, sampleRate: 8000 });
+    await page.evaluate(dataUri => {
+      __HARNESS_BEHAVIOR__.getHotspotAudioData = { response: { success: true, dataUri, mimeType: 'audio/wav' } };
+    }, 'data:audio/wav;base64,' + wav.toString('base64'));
+    await page.locator('#mode-toggle').click();
+    await marker.click();
+    const panel = page.locator('#active-info-popup');
+    await expect(panel).toContainText('チャペルの解説');
+    await expect(marker).toHaveClass(/hs-marker-selected/);
+    await expect(panel.locator('audio')).toHaveAttribute('src', /^data:audio/);
+    const audio = await panel.locator('audio').elementHandle();
+    await audio.evaluate(el => el.play());
+    await page.getByRole('button', { name: '編集に戻る' }).click();
+    expect(await audio.evaluate(el => el.paused && !el.hasAttribute('src'))).toBe(true);
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator('.hs-marker-selected')).toHaveCount(0);
+    await marker.click();
+    await expect(page.locator('#input-label')).toHaveValue('写真と音声');
+    await page.locator('#input-desc').fill('編集中の説明');
+    await expect(page.locator('#mode-toggle')).toBeDisabled();
+    await page.evaluate(() => toggleMode());
+    await expect(page.locator('#hotspot-popup')).toBeVisible();
+    await expect(page.locator('#input-desc')).toHaveValue('編集中の説明');
+  });
+}
+
+test('スポットの保存中はフォームを閉じてもプレビューへ移らない', async ({ page }) => {
+  await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360', storageMode: 'single' });
+  await openNewHotspotForm(page, '360');
+  await page.locator('#input-label').fill('保存完了待ち');
+  expect(await page.evaluate(() => {
+    __HARNESS_BEHAVIOR__.saveHotspot = { delay: 300 };
+    document.getElementById('btn-save').click();
+    closePopup();
+    const disabled = document.getElementById('mode-toggle').disabled;
+    toggleMode();
+    return [disabled, isEditMode];
+  })).toEqual([true, true]);
+  await expect(page.locator('#mode-toggle')).toBeEnabled();
+  await page.locator('#mode-toggle').click();
+  await page.getByRole('button', { name: '保存完了待ちを開く' }).click();
+  await expect(page.locator('#active-info-popup')).toContainText('保存完了待ち');
+});
+
+test('プレビュー切替はスポット移動の開始から保存完了または取消までロックする', async ({ page }) => {
+  await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
+  await activateEditing(page);
+  const marker = (await addPanelSpots(page)).nth(1);
+  const toggle = page.locator('#mode-toggle');
+  for (const save of [false, true]) {
+    await marker.press('Shift+F10');
+    await page.locator('#hs-ctx-move-btn').click();
+    await expect(toggle).toBeDisabled();
+    await page.evaluate(() => toggleMode());
+    expect(await page.evaluate(() => [isEditMode, hotspotMoveState.active])).toEqual([true, true]);
+    if (save) {
+      await page.evaluate(() => { __HARNESS_BEHAVIOR__.updateHotspot = { delay: 500 }; });
+      await page.mouse.click(470, 400);
+      expect(await page.evaluate(() => {
+        toggleMode();
+        return [hotspotMoveState.saving, isEditMode];
+      })).toEqual([true, true]);
+    } else {
+      await page.keyboard.press('Escape');
+    }
+    await expect(toggle).toBeEnabled();
+  }
+  await toggle.click();
+  await expect(page.locator('#edit-banner')).toBeHidden();
+});
+
 test('マーカーのShift+F10はビューアのズームキーを押したままにしない', async ({ page }) => {
   await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
   await activateEditing(page);
