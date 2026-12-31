@@ -58,11 +58,12 @@ function editableHotspotIds_(ss, actor, info) {
 
 /** ロック内で、スキーマ補修や添付作成より先にID・格納先・権限を照合する。 */
 function findEditableHotspot_(ss, sheet, actor, fileId, id) {
-  if (!hasReadableInfoSheetSchema_(sheet) || sheet.getLastRow() <= 1) return null;
-  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, INFO_HEADERS.length).getValues();
+  const lastRow = hasReadableInfoSheetSchema_(sheet) ? sheet.getLastRow() : 0;
+  const rows = lastRow > 1 ? sheet.getRange(2, 1, lastRow - 1, INFO_HEADERS.length).getValues() : [];
   const index = rows.findIndex(row => String(row[ID_COL_INDEX]) === id && String(row[1]) === fileId);
+  // 本人の編集権限は有効。対象の有無や作者を区別できない応答にする。
   if (actor.role !== 'owner' && (index < 0 || !editableHotspotIds_(ss, actor, rows).has(id))) {
-    throw new Error('EDIT_FORBIDDEN');
+    throw new Error('HOTSPOT_UNAVAILABLE');
   }
   if (index < 0) return null;
   return {
