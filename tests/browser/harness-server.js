@@ -196,7 +196,69 @@ function browserHarnessBootstrap(options) {
     };
   }
 
+  // Synthetic data scoped to one page. The harness behavior queue can delay or fail any step.
+  const roster = {
+    revision: 'r0',
+    groups: [{ groupId: 'blue', name: '青班', disabled: false }],
+    members: [{ memberId: 'm1', email: 'old@example.test', groupId: '', scope: 'self', disabled: false }]
+  };
+  let revision = 0;
+  let preview;
+  function memberResponse(method, payload) {
+    const role = new URLSearchParams(location.search).get('role') || 'owner';
+    if (requestedMode !== 'edit' || role !== 'owner' || !payload.__actor) throw new Error('OWNER_ONLY');
+    if (method === 'listMembers') return structuredClone(roster);
+    if (method === 'listClassroomCourses') {
+      return { courses: [{ id: 'one', name: '地理', section: '1組' }, { id: 'two', name: '地理', section: '2組' }] };
+    }
+    if (method === 'listClassroomStudents') {
+      return { students: Array.from({ length: payload.courseId === 'one' ? 35 : 0 }, (_, i) => ({
+        id: 's' + (i + 1), email: 'pupil' + (i + 1) + '@example.test',
+        name: ['佐藤 葵', '佐藤 葵', '', '<b>生徒4</b>'][i] ?? '生徒' + (i + 1)
+      })) };
+    }
+    const { groupId, scope, disabled, memberId, name } = payload;
+    if (method === 'previewMemberImport') {
+      const plan = { groupId, scope, newEmails: [], existingEmails: [], duplicates: [], invalid: [],
+        confirmation: 'confirm-' + roster.revision };
+      const seen = new Set();
+      for (const value of payload.emails || payload.students.map(item => item.email)) {
+        const email = value.trim().toLowerCase();
+        if (!/^[\w.]+@[\w.-]+\.\w+$/.test(email)) plan.invalid.push(value);
+        else if (seen.has(email)) plan.duplicates.push(email);
+        else if (roster.members.some(item => item.email === email)) plan.existingEmails.push(email);
+        else plan.newEmails.push(email);
+        seen.add(email);
+      }
+      preview = plan;
+      return structuredClone(plan);
+    }
+    const result = {};
+    if (method === 'commitMemberImport') {
+      if (!preview || payload.confirmation !== preview.confirmation) throw new Error('ROSTER_CHANGED');
+      for (const email of preview.newEmails) {
+        roster.members.push({ memberId: 'm' + (roster.members.length + 1), email, groupId, scope, disabled: false });
+      }
+      result.added = preview.newEmails.length;
+    } else {
+      if (payload.revision !== roster.revision) throw new Error('ROSTER_CHANGED');
+      if (method === 'updateGroup') {
+        if (groupId) roster.groups.find(item => item.groupId === groupId).disabled = disabled;
+        else roster.groups.push({ groupId: 'g' + roster.groups.length, name, disabled: false });
+      } else {
+        const member = roster.members.find(item => item.memberId === memberId);
+        if (disabled === undefined) Object.assign(member, { groupId, scope });
+        else member.disabled = disabled;
+      }
+    }
+    preview = null;
+    roster.revision = 'r' + (++revision);
+    return { ...structuredClone(roster), ...result };
+  }
+
   function responseFor(method, args) {
+    if (['listMembers', 'previewMemberImport', 'commitMemberImport', 'updateMember', 'updateGroup',
+      'listClassroomCourses', 'listClassroomStudents'].includes(method)) return memberResponse(method, args[0]);
     if (method === 'getConfig') {
       if (storageMode === 'single') {
         return {

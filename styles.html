@@ -881,6 +881,7 @@
        閲覧モード: 情報ポップアップ
     ============================================= */
     #hotspot-popup,
+    #members-panel,
     .info-popup {
       --panel-top: calc(var(--tour-top) + 52px);
       --panel-foot: var(--tour-foot);
@@ -1517,6 +1518,7 @@
     }
     @media (max-width: 700px) {
       #hotspot-popup,
+      #members-panel,
       .info-popup {
         --panel-top: calc(var(--tour-top) + 96px);
         left: calc(var(--hotspot-visual-left) + max(8px, var(--app-safe-left)));
@@ -2895,14 +2897,14 @@
       --spot-edge: #ffffff55;
       --spot-line: #99aec5;
     }
-    :is(#hotspot-popup, .info-popup, .quiz-card-container, #hotspot-context-menu, .jump-hover-tooltip, #edit-banner, #cancel-hotspot-move) {
+    :is(#hotspot-popup, #members-panel, .info-popup, .quiz-card-container, #hotspot-context-menu, .jump-hover-tooltip, #edit-banner, #cancel-hotspot-move) {
       color: var(--tour-ink);
       background: var(--theme-surface);
       border: 1px solid var(--spot-edge);
       box-shadow: 0 4px 18px #001c3a26, inset 0 1px 1px #ffffff80, inset 0 -1px 2px #ffffff30;
     }
     @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-      :is(#hotspot-popup, .info-popup, .quiz-card-container, #hotspot-context-menu, .jump-hover-tooltip, #edit-banner, #cancel-hotspot-move) {
+      :is(#hotspot-popup, #members-panel, .info-popup, .quiz-card-container, #hotspot-context-menu, .jump-hover-tooltip, #edit-banner, #cancel-hotspot-move) {
         background: linear-gradient(120deg, var(--tour-glint), transparent 50%, #ffffff0c), var(--spot-glass);
         backdrop-filter: blur(15px) saturate(140%);
         -webkit-backdrop-filter: blur(15px) saturate(140%);
@@ -2946,6 +2948,85 @@
     #hotspot-popup summary:focus-visible { outline: 3px solid var(--theme-focus-ring); outline-offset: -3px; }
     @media (prefers-reduced-motion: reduce) {
       .quiz-card, .marker-style-chevron { transition: none; }
+    }
+
+    #members-open[hidden], #members-actions:empty { display: none; }
+    #bulk-input-dropdown:has(#members-open:not([hidden])) { min-width: min(250px, calc(100vw - 32px)); }
+    #members-panel {
+      --hotspot-visual-top: 0px;
+      --hotspot-visual-right: 0px;
+      --hotspot-visual-left: 0px;
+      --hotspot-visual-bottom: 0px;
+      --hotspot-visual-height: var(--app-viewport-base);
+      left: auto;
+      bottom: auto;
+      width: 420px;
+      margin: 0;
+      padding: 0;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+    }
+    #members-panel[open] { display: flex; }
+    #members-panel::backdrop { background: var(--theme-overlay); }
+    #members-panel :is(.popup-close-btn, .popup-header-title) { color: inherit; }
+    #members-content {
+      display: grid;
+      gap: 12px;
+      padding: 6px 16px 16px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      outline: none;
+    }
+    #members-panel h3 { font-size: 15px; }
+    #members-panel :is(p, small) { display: block; font-size: 13px; }
+    #members-panel :is(.member-row, .member-buttons, label), #members-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #members-panel .member-row { padding: 6px 0; border-bottom: 1px solid var(--theme-border-strong); }
+    #members-panel :is(.member-row > div, label, .member-buttons > *), #members-actions .member-primary {
+      flex: 1;
+      min-width: 0;
+    }
+    #members-panel label { min-height: 44px; }
+    #members-panel :where(select, textarea, input:not([type=checkbox]), .member-button) {
+      border: 1px solid var(--spot-line);
+      border-radius: 10px;
+      padding: 8px 10px;
+      min-height: 44px;
+      font: inherit;
+      background: var(--theme-button-background);
+      color: var(--theme-text);
+    }
+    #members-panel :is(select, textarea, input:not([type=checkbox])) {
+      width: 100%;
+      min-width: 0;
+      font-size: 16px;
+      background: var(--theme-input-background);
+    }
+    #members-panel input[type=checkbox] { width: 20px; height: 20px; flex: none; accent-color: #095bb5; }
+    #members-panel .member-button { cursor: pointer; flex-shrink: 0; }
+    #members-panel button:not(:disabled):hover { background: var(--theme-surface-hover); }
+    #members-panel .member-primary { background: #095bb5; color: #fff; border-color: transparent; font-weight: 600; }
+    #members-panel .member-primary:not(:disabled):hover { background: #08488e; }
+    #members-panel button:disabled { opacity: .6; cursor: default; }
+    #members-panel :is(button, summary, input, textarea, select):focus-visible { outline: 2px solid var(--theme-focus-ring); }
+    #members-panel .member-disclose { color: var(--tour-blue); background: transparent; border: none; padding: 4px; }
+    #members-panel summary { cursor: pointer; }
+    #members-actions { flex-shrink: 0; padding: 10px 16px 14px; border-top: 1px solid var(--theme-border-strong); }
+    @media (max-width: 700px) {
+      #members-panel {
+        --panel-foot: var(--app-safe-bottom);
+        --panel-top: calc(var(--tour-top) + 40px);
+        left: max(8px, var(--app-safe-left));
+        bottom: var(--panel-foot);
+        width: auto;
+        border-radius: 20px 20px 0 0;
+      }
+      #members-panel .member-buttons { flex-direction: column; align-items: stretch; }
     }
 
     /* HEMISPHERE_AUDIO_EDITOR_STYLES_START */
