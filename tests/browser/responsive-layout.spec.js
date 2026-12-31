@@ -499,10 +499,11 @@ test('マーカーのShift+F10はビューアのズームキーを押したま�
   expect(await page.evaluate(() => viewerKeys)).toEqual(['ArrowRight']);
 });
 
-test('写真側で始まったズームは修飾キーを押したままマーカーを選んでも止まる', async ({ page }) => {
+test('写真側で始まったズームは修飾キーを押したままマーカーや共有を選んでも止まる', async ({ page }) => {
   await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
   await activateEditing(page);
   const marker = (await addPanelSpots(page)).nth(1);
+  const share = page.locator('#embed-btn');
   await page.evaluate(() => {
     const panorama = document.getElementById('panorama');
     panorama.tabIndex = 0;
@@ -511,25 +512,31 @@ test('写真側で始まったズームは修飾キーを押したままマー�
     });
     viewer.stopMovement = () => { window.zooming = false; };
   });
-  for (const [key, button] of [['Control', 'right'], ['Shift', 'left']]) {
+  for (const [key, target, button, opened] of [
+    ['Control', marker, 'right', '#hotspot-context-menu'],
+    ['Shift', marker, 'left', '#hotspot-popup'],
+    ['Control', share, 'left', '#embed-modal'],
+    ['Shift', share, 'left', '#embed-modal']
+  ]) {
     await page.locator('#panorama').focus();
     await page.keyboard.down(key);
+    await page.locator('#panorama').dispatchEvent('pointerdown', { ctrlKey: key === 'Control', shiftKey: key === 'Shift' });
     expect(await page.evaluate(() => window.zooming)).toBe(true);
-    await marker.click({ button });
+    await target.click({ button });
     await page.keyboard.up(key);
-    await expect(page.locator(button === 'right' ? '#hotspot-context-menu' : '#hotspot-popup')).toBeVisible();
+    await expect(page.locator(opened)).toBeVisible();
     expect(await page.evaluate(() => window.zooming)).toBe(false);
     await page.keyboard.press('Escape');
   }
 });
 
-for (const [width, height] of [[844, 390], [667, 375], [390, 844]]) {
+for (const [width, height] of [[844, 390], [667, 375], [390, 844], [600, 800]]) {
   test(`縦向き・横向きでキーボードを開いても入力・保存・取消を操作できる ${width}`, async ({ page }) => {
     await openHarness(page, { width, height }, { mode: 'edit', sceneType: '360' });
     await openNewHotspotFormDirect(page);
     const label = page.locator('#input-label');
     await label.fill('礼拝堂');
-    for (const available of [150, 160, 180, 210, 260, 280, 300]) {
+    for (const available of [150, 160, 180, 210, 260, 280, 300, 301, 310, 320, height]) {
       const field = available < 260 ? label : page.locator('#input-desc');
       await field.focus();
       await page.evaluate(h => {
@@ -551,6 +558,12 @@ for (const [width, height] of [[844, 390], [667, 375], [390, 844]]) {
       await page.locator('#hs-back-btn').click({ trial: true });
       await page.locator('#btn-save').click({ trial: true });
       await expect(label).toHaveValue('礼拝堂');
+      if (available === 301) {
+        // キーボードを開いたまま、表示域のリサイズなしでも説明欄に移れる。
+        await label.focus();
+        await field.focus();
+        await expect(field).toBeInViewport({ ratio: 1 });
+      }
     }
     await page.locator('#btn-save').click();
     await expect(page.locator('#hotspot-popup')).toBeHidden();
@@ -596,13 +609,19 @@ test('解説を閉じて見回しても吹き出しが残らない', async ({ pa
   await expect(page.locator('.jump-hover-tooltip')).toHaveCount(0);
   await marker.press('ArrowRight');
   await expect(page.locator('.jump-hover-tooltip')).toHaveCount(0);
-  for (const key of ['d', 'w', 'a', 's']) {
+  for (const key of ['d', 'w', 'a', 's', '-', '=', '+']) {
     await page.mouse.move(10, 420);
     await marker.hover();
     await expect(page.locator('.jump-hover-tooltip')).toHaveText('庭');
     await marker.press(key);
     await expect(page.locator('.jump-hover-tooltip')).toHaveCount(0);
   }
+  await page.mouse.move(10, 420);
+  await marker.blur();
+  await marker.focus();
+  await expect(page.locator('.jump-hover-tooltip')).toHaveText('庭');
+  await page.mouse.wheel(0, 100);
+  await expect(page.locator('.jump-hover-tooltip')).toHaveCount(0);
 });
 
 test('解説上の共有をEscで先に閉じ、次のEscで解説を閉じる', async ({ page }) => {
@@ -794,7 +813,15 @@ test.describe('パネル操作', () => {
       await openHarness(page, { width: 701, height: 720 }, { mode: 'internal', sceneType });
       const src = 'data:audio/wav;base64,' + createWavBuffer({ duration: 5, sampleRate: 8000 }).toString('base64');
       await page.evaluate(dataUri => {
-        __HARNESS_BEHAVIOR__.getHotspotPhotoDataUri = { delay: 1500 };
+        // Aの実際の写真応答を、Bに切り替わるまでパネルに渡さない。
+        const requestPhoto = requestHotspotPhoto;
+        requestHotspotPhoto = (args, callbacks) => {
+          if (args.photoId !== 'a.jpg' || !callbacks?.success) return requestPhoto(args, callbacks);
+          requestPhoto(args, {
+            ...callbacks,
+            success(uri) { window.deliverPhoto = () => callbacks.success(uri); }
+          });
+        };
         __HARNESS_BEHAVIOR__.getHotspotAudioData = { response: { success: true, dataUri, mimeType: 'audio/wav' } };
       }, src);
       const markers = await addPanelSpots(page);
@@ -838,6 +865,7 @@ test.describe('パネル操作', () => {
       await expect(b).toHaveClass(/hs-marker-selected/);
       expect(await audio.evaluate(el => el.paused && !el.hasAttribute('src'))).toBe(true);
       await page.waitForFunction(() => __HARNESS_CALLS__.some(c => c.method === 'getHotspotPhotoDataUri' && c.completedAt));
+      await page.evaluate(() => window.deliverPhoto());
       await expect(panel.locator('img, audio, a')).toHaveCount(0);
       await page.keyboard.press('Escape');
       await expect(panel).toHaveCount(0);

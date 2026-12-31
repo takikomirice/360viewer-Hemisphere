@@ -2002,6 +2002,12 @@ window.addEventListener('load', function () {
   initializePhotoLightbox();
   updateQualityToggleBtn(); // 初期ラベルを設定（デフォルト: 速度優先）
   var panoramaEl = document.getElementById('panorama');
+  panoramaEl.addEventListener('wheel', hideJumpTooltip, { passive: true });
+  document.addEventListener('pointerdown', function (evt) {
+    // 写真からマーカーや操作部へ移るときだけ、修飾キーによるズームの慣性を止める。
+    if ((evt.ctrlKey || evt.shiftKey) && !is2DMode && viewer && viewer.stopMovement &&
+        (!panoramaEl.contains(evt.target) || evt.target.closest('.hs-marker'))) viewer.stopMovement();
+  }, true);
   panoramaEl.addEventListener('click', onPanoramaClick);
   panoramaEl.addEventListener('mousedown', onPanoramaPointerDown);
   panoramaEl.addEventListener('mousedown', onPanoramaMouseDown);
@@ -3513,7 +3519,8 @@ function onDocumentClickForContextMenus(evt) {
 }
 
 function onGlobalKeyDown(evt) {
-  if (activeJumpTooltip && (evt.key.startsWith('Arrow') || /^[wasd]$/i.test(evt.key))) hideJumpTooltip();
+  if (activeJumpTooltip && (evt.key.startsWith('Arrow') || /^[wasd=+_-]$/i.test(evt.key) ||
+      evt.key === 'Control' || evt.key === 'Shift')) hideJumpTooltip();
   if (evt.key !== 'Escape') return;
   var audioEditorDialog = document.getElementById('hotspot-audio-editor-dialog');
   var audioHelpDialog = audioEditorDialog && audioEditorDialog.querySelector('[data-hae-help-dialog]');
@@ -6713,10 +6720,12 @@ function positionHotspotPopup() {
   style.setProperty('--hotspot-visual-bottom', Math.max(0, window.innerHeight - top - height) + 'px');
   style.setProperty('--hotspot-visual-height', height + 'px');
   var popup = document.getElementById('hotspot-popup');
-  var compact = height <= 300;
-  popup.classList.toggle('is-compact', compact);
-  if (compact && popup.contains(document.activeElement)) {
-    document.activeElement.scrollIntoView({ block: 'nearest' });
+  popup.classList.toggle('is-compact', height <= 300);
+  var content = document.getElementById('hotspot-popup-content');
+  var field = document.activeElement;
+  if (content.contains(field)) {
+    if (field.offsetHeight > content.clientHeight) popup.classList.add('is-compact');
+    field.scrollIntoView({ block: 'nearest' });
   }
 }
 
@@ -6732,6 +6741,7 @@ function scheduleHotspotPopupReposition() {
 function initializeHotspotPopupViewportTracking() {
   if (hotspotPopupViewportTrackingInitialized) return;
   hotspotPopupViewportTrackingInitialized = true;
+  document.getElementById('hotspot-popup-content').addEventListener('focusin', scheduleHotspotPopupReposition);
   window.addEventListener('resize', scheduleHotspotPopupReposition);
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', scheduleHotspotPopupReposition);
@@ -6906,8 +6916,6 @@ function bindHotspotInteractions(container, args) {
     touchStart = null;
   }
   container.addEventListener('pointerdown', function (evt) {
-    // 写真側で修飾キーを押し始めた場合は、マーカー選択時にズームの慣性も止める。
-    if ((evt.ctrlKey || evt.shiftKey) && !is2DMode && viewer && viewer.stopMovement) viewer.stopMovement();
     if (evt.pointerType !== 'touch' || !isEditMode || !evt.isPrimary) return;
     touchStart = evt;
     hold = setTimeout(function () {
