@@ -65,6 +65,38 @@ test('only enumerated actions work and account checks never rely on client role 
   assert.deepEqual(roster.writes, []);
 });
 
+test('a failed sharing check blocks writes but only the same visitor may keep a private draft', () => {
+  const { gas, session, roster, state } = createMemberApp(seed);
+  session.activeEmail = student;
+  const draft = { __actor: gas.getEditAccess_().actorKey };
+  const list = gas.Drive.Permissions.list;
+  gas.Drive.Permissions.list = () => { throw Error('temporary failure'); };
+  assert.throws(() => gas.saveHotspot(draft), { message: 'ACCESS_CHECK_FAILED' });
+  assert.equal(gas.getEditAccess_().canEdit, false);
+  session.activeEmail = installer;
+  assert.throws(() => gas.saveHotspot(draft), { message: 'ACCOUNT_CHANGED' });
+  session.activeEmail = '';
+  assert.throws(() => gas.saveHotspot(draft), { message: 'IDENTITY_UNAVAILABLE' });
+  session.activeEmail = student;
+  gas.Drive.Permissions.list = list;
+  assert.equal(gas.requireAction_('saveHotspot', draft).role, 'editor');
+  assert.equal(state.locked, false);
+  assert.deepEqual(roster.writes, []);
+});
+
+test('Classroom and paste accept an internal apostrophe without changing identity', () => {
+  const { gas, profile, session } = school();
+  const owner = { __actor: gas.getEditAccess_().actorKey };
+  const email = "o'neil@example.test";
+  profile.emailAddress = email;
+  const source = { ...owner, courseId: 'course', students: [{ id: 's1', email }] };
+  const { confirmation } = gas.previewMemberImport(source);
+  gas.commitMemberImport({ ...source, confirmation });
+  assert.deepEqual([...gas.previewMemberImport({ ...owner, emails: [email] }).existingEmails], [email]);
+  session.activeEmail = email;
+  assert.equal(gas.resolveActor_().role, 'editor');
+});
+
 test('a member row for the installer invalidates the roster rather than creating a second role', () => {
   const { gas, roster, session } = createMemberApp(seed);
   roster.getSheetByName('members').appendRow(['m2', installer, '', 'self', true]);

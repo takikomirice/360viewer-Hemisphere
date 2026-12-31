@@ -202,6 +202,35 @@ test('unavailable Classroom offers paste, previews exclusions and defaults to se
   expect((await calls(page, 'commitMemberImport'))[0]).toMatchObject({ scope: 'self', groupId: '' });
 });
 
+test('group name feedback prevents ambiguous or invalid submissions', async ({ page }) => {
+  const panel = await manage(page);
+  const input = panel.getByLabel('新しい班名');
+  const create = button(panel, '班を作成');
+  for (const name of ['1班\tA', '=式', ' 青班 ']) {
+    await input.fill(name);
+    expect(await create.isDisabled(), name).toBe(true);
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    await expect(input).toHaveAccessibleDescription(/.+/);
+  }
+  await input.fill('新しい赤班');
+  await expect(create).toBeEnabled();
+  await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+  expect(await calls(page, 'updateGroup')).toHaveLength(0);
+});
+
+for (const width of [320, 390]) {
+  test('access warning uses the available mobile width at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 568 });
+    await tour(page, 'mode=edit&role=viewer');
+    const warning = page.locator('#edit-access-warning');
+    await expect(warning).toBeVisible();
+    const box = await warning.boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(width - 48);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+  });
+}
+
 test('group creation, transfer, scope and independent suspensions use current revisions', async ({ page }) => {
   const panel = await manage(page);
   await panel.getByLabel('新しい班名').fill('<em>赤班</em>');
