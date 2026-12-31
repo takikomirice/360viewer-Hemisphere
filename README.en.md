@@ -128,7 +128,7 @@ Theme switching remains available while a scene loads. After the first scene is 
 ### Edit Mode (for teachers)
 
 1. Open the edit URL from `EDIT_URL` and select the pen icon at the top right. It appears only if you have editing permission.
-2. Select **Add** on the left and click a location on the photo. Keyboard activation starts at the center.
+2. Select **+** on the left and click a location on the photo. Keyboard activation starts at the center.
 3. Choose an explanation, quiz or jump. Single images cannot have a jump destination. Opening the form closes the photo list and hides the navigation and editing tools.
 4. Fill in the form. The white check on blue saves a new marker or updates an existing one. Select × to cancel or, for a new marker, the left arrow to return to the type selector.
    - **Label** (required for ordinary markers; in jump mode the label field is hidden and disabled, new jumps stay blank, and an existing saved label is preserved)

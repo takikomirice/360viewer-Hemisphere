@@ -607,6 +607,10 @@ test('調整取消と新規・既存フォームの閉鎖で起点にフォー�
   await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
   await activateEditing(page);
   const add = page.locator('#edit-banner');
+  await expect(add).toHaveText('');
+  await expect(add).toHaveAttribute('title', 'スポットを追加');
+  await expect(add.locator('svg')).toBeVisible();
+  expect(await add.boundingBox()).toMatchObject({ width: 44, height: 44 });
   await add.press('Enter');
   await page.locator('.hs-type-btn').first().press('Enter');
   const adjust = page.locator('#hs-change-position-btn');

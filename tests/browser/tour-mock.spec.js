@@ -340,7 +340,13 @@ test('閉じたリンク欄にエラーがあれば保存時に開いて修正�
 
 test('上部バー直下のスポットは名前を下側に表示する', async ({ page }) => {
   await button(page, '編集').click();
-  await button(page, 'スポットを追加').click();
+  const add = button(page, 'スポットを追加');
+  await expect(add).toHaveText('');
+  await expect(add).toHaveAttribute('title', 'スポットを追加');
+  expect(await add.boundingBox()).toMatchObject({ width: 44, height: 44 });
+  await add.click();
+  await expect(add).toHaveAttribute('aria-pressed', 'true');
+  await expect(add).toHaveText('');
   const tools = await page.locator('.tools').boundingBox();
   await page.mouse.click(tools.x + 60, tools.y + tools.height + 28);
   await page.getByLabel('タイトル').fill('天井');

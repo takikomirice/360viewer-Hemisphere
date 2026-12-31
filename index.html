@@ -350,11 +350,10 @@
     </button>
   </div>
 
-  <button type="button" id="edit-banner" aria-label="スポットを追加" aria-pressed="false" onclick="toggleHotspotAddition(event)">
+  <button type="button" id="edit-banner" aria-label="スポットを追加" title="スポットを追加" aria-pressed="false" onclick="toggleHotspotAddition(event)">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
       <path d="M12 4v16M4 12h16"/>
     </svg>
-    <span>追加</span>
   </button>
   <button type="button" id="cancel-hotspot-move" onclick="cancelHotspotMove('移動を取り消しました。', { type: 'success', restoreFocus: true })">
     移動を取り消す
