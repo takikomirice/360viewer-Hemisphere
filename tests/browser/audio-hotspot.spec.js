@@ -27,6 +27,17 @@ for (const editing of [false, true]) {
     const png = await require('sharp')({ create: { width: 16, height: 16, channels: 3, background: '#3977cc' } }).png().toBuffer();
     await page.locator('#hotspot-photo-file-input').setInputFiles({ name: 'guide.png', mimeType: 'image/png', buffer: png });
     await expect(page.locator('#hotspot-photo-upload-card')).toBeVisible();
+    const attachment = () => page.evaluate(() => ({
+      photo: hotspotPhotoUploadState.base64, audio: hotspotAudioAttachmentState.base64,
+      pitch: pendingPitch, yaw: pendingYaw, label: document.getElementById('input-label').value
+    }));
+    const before = await attachment();
+    for (const [width, height] of [[390, 844], [844, 390], [390, 300]]) {
+      await page.setViewportSize({ width, height });
+      await expect(page.locator('#btn-save')).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('#hs-back-btn')).toBeInViewport({ ratio: 1 });
+      expect(await attachment()).toEqual(before);
+    }
     const method = editing ? 'updateHotspot' : 'saveHotspot';
     await page.evaluate((method) => {
       window.__HARNESS_BEHAVIOR__[method] = { queue: [
@@ -129,6 +140,7 @@ async function openInfoForm(page) {
   });
   expect(opened).toBe(true);
   await expect(page.locator('#hs-form')).toBeVisible();
+  await page.locator('#hs-media summary').click();
 }
 
 async function openExistingAudioForm(page, suffix) {
@@ -1008,7 +1020,7 @@ test('a response from the previous scene generation never fills the current popu
   await expect(page.locator('#active-info-popup audio')).toHaveAttribute('src', /^data:audio\/mpeg;base64,/);
 });
 
-test('shows a managed photo and lazy audio together in a 360-degree public hotspot', async ({ page }) => {
+test('解説と写真と音声を同じスポットで開ける', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(String(error)));
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -1020,7 +1032,7 @@ test('shows a managed photo and lazy audio together in a 360-degree public hotsp
       id: 'photo-audio-hotspot',
       fileId: currentFileId,
       label: '校庭の音声写真案内',
-      description: '写真と音声を同時に表示',
+      description: 'チャペルの解説',
       photoId: 'managed-photo-file',
       audioId: 'managed-audio-file'
     });
@@ -1028,6 +1040,7 @@ test('shows a managed photo and lazy audio together in a 360-degree public hotsp
 
   const popup = page.locator('#active-info-popup');
   await expect(popup).toBeVisible();
+  await expect(popup).toContainText('チャペルの解説');
   await expect(popup.locator('.info-popup-photo-button')).toBeVisible();
   const audio = popup.locator('audio');
   await expect(audio).toBeVisible();

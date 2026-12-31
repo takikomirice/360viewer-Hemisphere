@@ -358,14 +358,12 @@
     </button>
   </div>
 
-  <!-- 編集モードバナー -->
-  <div id="edit-banner">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M12 20h9"/>
-      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+  <button type="button" id="edit-banner" aria-label="スポットを追加" aria-pressed="false" onclick="toggleHotspotAddition(event)">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M12 4v16M4 12h16"/>
     </svg>
-    <span>写真をクリックして追加</span>
-  </div>
+    <span>追加</span>
+  </button>
 
   <!-- ホットスポット入力ポップアップ（編集モード時） -->
   <div id="hotspot-popup" role="dialog" aria-modal="false" aria-labelledby="popup-header-title">
@@ -387,7 +385,7 @@
     </div>
 
     <div id="hotspot-popup-content">
-    <!-- タイプ選択画面（新規追加×フォルダモード時） -->
+    <!-- タイプ選択画面（新規追加） -->
     <div id="hs-type-selector" style="display:none">
       <div class="hs-type-buttons">
         <button type="button" class="hs-type-btn" onclick="selectHotspotType('info')">
@@ -397,7 +395,7 @@
             <line x1="12" y1="16" x2="12.01" y2="16"/>
           </svg>
           <span class="hs-type-btn-text">
-            <span class="hs-type-btn-title">情報を表示</span>
+            <span class="hs-type-btn-title">解説</span>
             <span class="hs-type-btn-desc">説明・写真・音声・リンクを表示</span>
           </span>
         </button>
@@ -408,18 +406,18 @@
             <line x1="12" y1="17" x2="12.01" y2="17"/>
           </svg>
           <span class="hs-type-btn-text">
-            <span class="hs-type-btn-title">クイズ (はてな)</span>
+            <span class="hs-type-btn-title">クイズ</span>
             <span class="hs-type-btn-desc">問い→答えのフリップカード</span>
           </span>
         </button>
-        <button type="button" class="hs-type-btn" onclick="selectHotspotType('jump')">
+        <button type="button" class="hs-type-btn" id="hs-jump-type" onclick="selectHotspotType('jump')">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10"/>
             <polyline points="12 8 16 12 12 16"/>
             <line x1="8" y1="12" x2="16" y2="12"/>
           </svg>
           <span class="hs-type-btn-text">
-            <span class="hs-type-btn-title">シーンへジャンプ</span>
+            <span class="hs-type-btn-title">移動</span>
             <span class="hs-type-btn-desc">クリックで別シーンへ移動</span>
           </span>
         </button>
@@ -429,14 +427,103 @@
     <!-- フォーム画面（情報 or ジャンプ） -->
     <div id="hs-form" style="display:none">
 
+      <div id="input-label-group" class="form-group">
+        <label id="input-label-label" class="form-label" for="input-label">ラベル（表示名）</label>
+        <input type="text" id="input-label" class="form-input"
+               placeholder="例：山頂の望遠台" maxlength="50" autocomplete="off">
+      </div>
+
+      <!-- 情報モード用フィールド -->
+      <div id="hs-info-fields">
+        <!-- 通常の説明欄（情報モード） -->
+        <div class="form-group" id="hs-desc-group">
+          <label class="form-label" for="input-desc">詳細説明</label>
+          <textarea id="input-desc" class="form-textarea"
+                    placeholder="例：標高 1,523m。晴れた日には遠くの都市まで見渡せる絶景ポイント。"
+                    maxlength="300"></textarea>
+        </div>
+        <!-- クイズ用の質問・答え欄（クイズモード時のみ表示） -->
+        <div id="hs-quiz-desc-group" style="display:none">
+          <div class="form-group">
+            <label class="form-label" for="quiz-input-question">質問</label>
+            <textarea id="quiz-input-question" class="form-textarea"
+                      placeholder="例: この山の高さは何メートルですか？"
+                      maxlength="200"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="quiz-input-answer">答え</label>
+            <textarea id="quiz-input-answer" class="form-textarea"
+                      placeholder="例: 3776m（富士山）"
+                      maxlength="200"></textarea>
+          </div>
+        </div>
+        <details id="hs-media">
+          <summary>写真・音声</summary>
+          <div class="form-group" id="photo-select-group" style="display:none">
+            <label class="form-label" for="input-photo-id">写真（任意）</label>
+            <select id="input-photo-id" class="form-select" onchange="onHotspotPhotoSelectChange()"></select>
+            <input id="hotspot-photo-file-input" type="file"
+                   accept=".jpg,.jpeg,image/jpeg,.png,image/png,.webp,image/webp"
+                   hidden tabindex="-1" aria-hidden="true"
+                   onchange="handleHotspotPhotoFileChange(event)"
+                   oncancel="cancelHotspotPhotoPicker()">
+            <div id="hotspot-photo-upload-card" class="hotspot-photo-upload-card" hidden>
+              <img id="hotspot-photo-preview" class="hotspot-photo-preview" alt="選択した写真のプレビュー">
+              <div class="hotspot-photo-details">
+                <span id="hotspot-photo-file-name" class="hotspot-photo-file-name"></span>
+                <span id="hotspot-photo-file-size" class="hotspot-photo-file-size"></span>
+              </div>
+              <div class="hotspot-photo-actions">
+                <button id="hotspot-photo-change-btn" class="hotspot-photo-action" type="button" onclick="openHotspotPhotoPicker()">変更</button>
+                <button id="hotspot-photo-clear-btn" class="hotspot-photo-action danger" type="button" onclick="clearHotspotPhotoUpload()">解除</button>
+              </div>
+            </div>
+            <p id="hotspot-photo-error" class="hotspot-photo-error" role="alert" aria-live="assertive" hidden></p>
+          </div>
+          <div class="form-group" id="audio-attachment-group">
+            <span class="form-label">音声（任意・1件まで）</span>
+            <button id="hotspot-audio-open-editor-btn" class="hotspot-audio-open-editor" type="button" onclick="chooseHotspotAudioFile(event.currentTarget)">音声を選んで編集</button>
+            <input id="hotspot-audio-source-file" type="file" accept="audio/mp4,audio/mpeg,audio/wav,.m4a,.mp3,.wav" hidden>
+            <div id="hotspot-audio-attachment-card" class="hotspot-audio-attachment-card" hidden>
+              <audio id="hotspot-audio-preview" class="hotspot-audio-preview" controls preload="none" aria-label="添付する音声の確認再生" hidden></audio>
+              <div class="hotspot-audio-details">
+                <span id="hotspot-audio-file-name" class="hotspot-audio-file-name"></span>
+                <span id="hotspot-audio-file-meta" class="hotspot-audio-file-meta"></span>
+              </div>
+              <div class="hotspot-audio-actions">
+                <button id="hotspot-audio-change-btn" class="hotspot-audio-action" type="button" onclick="chooseHotspotAudioFile(event.currentTarget)">変更</button>
+                <button id="hotspot-audio-remove-btn" class="hotspot-audio-action danger" type="button" onclick="toggleHotspotAudioRemoval()">解除</button>
+              </div>
+            </div>
+            <p id="hotspot-audio-status" class="hotspot-audio-status" role="status" aria-live="polite"></p>
+            <p id="hotspot-audio-error" class="hotspot-audio-error" role="alert" aria-live="assertive" hidden></p>
+          </div>
+        </details>
+        <details id="hs-link">
+          <summary>リンク</summary>
+          <label class="form-label" for="input-link-url">リンク先（任意）</label>
+          <input type="url" id="input-link-url" class="form-input"
+                 placeholder="https://example.com" maxlength="300" autocomplete="off">
+        </details>
+      </div>
+
+      <!-- ジャンプモード用フィールド -->
+      <div id="hs-jump-fields" style="display:none">
+        <div class="form-group">
+          <label class="form-label" for="input-jump-scene">ジャンプ先シーン</label>
+          <select id="input-jump-scene" class="form-select" required></select>
+          <p class="form-help">閲覧時にはジャンプ先のシーン名が表示されます</p>
+        </div>
+      </div>
+
       <div id="marker-style-panel" class="marker-style-panel">
-        <button id="marker-style-toggle" type="button" class="marker-style-toggle" onclick="toggleMarkerStylePanel()">
+        <button id="marker-style-toggle" type="button" class="marker-style-toggle" aria-expanded="false" onclick="toggleMarkerStylePanel()">
           <span class="marker-style-toggle-main">
             <span id="marker-style-preview" class="marker-preview marker-shape-circle marker-color-blue">
               <span class="hs-marker-core marker-icon-info"></span>
             </span>
             <span class="marker-style-toggle-text">
-              <span class="marker-style-toggle-label">マーカー見た目</span>
+              <span class="marker-style-toggle-label">外観</span>
               <span id="marker-style-summary-text" class="marker-style-summary">丸・青・情報</span>
             </span>
           </span>
@@ -496,91 +583,6 @@
         </div>
       </div>
 
-      <div id="input-label-group" class="form-group">
-        <label id="input-label-label" class="form-label" for="input-label">ラベル（表示名）</label>
-        <input type="text" id="input-label" class="form-input"
-               placeholder="例：山頂の望遠台" maxlength="50" autocomplete="off">
-      </div>
-
-      <!-- 情報モード用フィールド -->
-      <div id="hs-info-fields">
-        <!-- 通常の説明欄（情報モード） -->
-        <div class="form-group" id="hs-desc-group">
-          <label class="form-label" for="input-desc">詳細説明</label>
-          <textarea id="input-desc" class="form-textarea"
-                    placeholder="例：標高 1,523m。晴れた日には遠くの都市まで見渡せる絶景ポイント。"
-                    maxlength="300"></textarea>
-        </div>
-        <!-- クイズ用の質問・答え欄（クイズモード時のみ表示） -->
-        <div id="hs-quiz-desc-group" style="display:none">
-          <div class="form-group">
-            <label class="form-label" for="quiz-input-question">質問</label>
-            <textarea id="quiz-input-question" class="form-textarea"
-                      placeholder="例: この山の高さは何メートルですか？"
-                      maxlength="200"></textarea>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="quiz-input-answer">答え</label>
-            <textarea id="quiz-input-answer" class="form-textarea"
-                      placeholder="例: 3776m（富士山）"
-                      maxlength="200"></textarea>
-          </div>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="input-link-url">リンク（任意）</label>
-          <input type="url" id="input-link-url" class="form-input"
-                 placeholder="https://example.com" maxlength="300" autocomplete="off">
-        </div>
-        <div class="form-group" id="photo-select-group" style="display:none">
-          <label class="form-label" for="input-photo-id">写真（任意）</label>
-          <select id="input-photo-id" class="form-select" onchange="onHotspotPhotoSelectChange()"></select>
-          <input id="hotspot-photo-file-input" type="file"
-                 accept=".jpg,.jpeg,image/jpeg,.png,image/png,.webp,image/webp"
-                 hidden tabindex="-1" aria-hidden="true"
-                 onchange="handleHotspotPhotoFileChange(event)"
-                 oncancel="cancelHotspotPhotoPicker()">
-          <div id="hotspot-photo-upload-card" class="hotspot-photo-upload-card" hidden>
-            <img id="hotspot-photo-preview" class="hotspot-photo-preview" alt="選択した写真のプレビュー">
-            <div class="hotspot-photo-details">
-              <span id="hotspot-photo-file-name" class="hotspot-photo-file-name"></span>
-              <span id="hotspot-photo-file-size" class="hotspot-photo-file-size"></span>
-            </div>
-            <div class="hotspot-photo-actions">
-              <button id="hotspot-photo-change-btn" class="hotspot-photo-action" type="button" onclick="openHotspotPhotoPicker()">変更</button>
-              <button id="hotspot-photo-clear-btn" class="hotspot-photo-action danger" type="button" onclick="clearHotspotPhotoUpload()">解除</button>
-            </div>
-          </div>
-          <p id="hotspot-photo-error" class="hotspot-photo-error" role="alert" aria-live="assertive" hidden></p>
-        </div>
-        <div class="form-group" id="audio-attachment-group">
-          <span class="form-label">音声（任意・1件まで）</span>
-          <button id="hotspot-audio-open-editor-btn" class="hotspot-audio-open-editor" type="button" onclick="chooseHotspotAudioFile(event.currentTarget)">音声を選んで編集</button>
-          <input id="hotspot-audio-source-file" type="file" accept="audio/mp4,audio/mpeg,audio/wav,.m4a,.mp3,.wav" hidden>
-          <div id="hotspot-audio-attachment-card" class="hotspot-audio-attachment-card" hidden>
-            <audio id="hotspot-audio-preview" class="hotspot-audio-preview" controls preload="none" aria-label="添付する音声の確認再生" hidden></audio>
-            <div class="hotspot-audio-details">
-              <span id="hotspot-audio-file-name" class="hotspot-audio-file-name"></span>
-              <span id="hotspot-audio-file-meta" class="hotspot-audio-file-meta"></span>
-            </div>
-            <div class="hotspot-audio-actions">
-              <button id="hotspot-audio-change-btn" class="hotspot-audio-action" type="button" onclick="chooseHotspotAudioFile(event.currentTarget)">変更</button>
-              <button id="hotspot-audio-remove-btn" class="hotspot-audio-action danger" type="button" onclick="toggleHotspotAudioRemoval()">解除</button>
-            </div>
-          </div>
-          <p id="hotspot-audio-status" class="hotspot-audio-status" role="status" aria-live="polite"></p>
-          <p id="hotspot-audio-error" class="hotspot-audio-error" role="alert" aria-live="assertive" hidden></p>
-        </div>
-      </div>
-
-      <!-- ジャンプモード用フィールド -->
-      <div id="hs-jump-fields" style="display:none">
-        <div class="form-group">
-          <label class="form-label" for="input-jump-scene">ジャンプ先シーン</label>
-          <select id="input-jump-scene" class="form-select" required></select>
-          <p class="form-help">閲覧時にはジャンプ先のシーン名が表示されます</p>
-        </div>
-      </div>
-
       <div id="hs-position-controls" class="hs-position-controls">
         <button id="hs-change-position-btn" type="button" class="btn-position" onclick="startHotspotDraftReposition()">
           <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -591,7 +593,7 @@
             <line x1="2" y1="12" x2="22" y2="12"/>
             <line x1="12" y1="2" x2="12" y2="22"/>
           </svg>
-          <span>位置を変更</span>
+          <span>位置を調整</span>
         </button>
         <p id="hs-position-status" class="form-help" aria-live="polite"></p>
       </div>
@@ -611,6 +613,10 @@
           <span id="save-label">保存する</span>
         </button>
       </div>
+    </div>
+    <div id="hs-adjust-bar">
+      <span>写真で位置を選択</span>
+      <button type="button" class="btn-cancel" onclick="cancelHotspotDraftReposition()">調整を取消</button>
     </div>
   </div>
 
@@ -743,27 +749,6 @@
       <polyline points="20 6 9 17 4 12"/>
     </svg>
     <span id="toast-msg"></span>
-  </div>
-
-  <!-- 操作ヒントバー -->
-  <div id="hint-bar">
-    <div class="hint-item">
-      <!-- move アイコン -->
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/>
-        <polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/>
-        <line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/>
-      </svg>
-      <span>ドラッグで視点変更</span>
-    </div>
-    <div class="hint-sep"></div>
-    <div class="hint-item">
-      <!-- mouse-pointer アイコン -->
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M4 4l11.733 11.733M4 4v6.667M4 4h6.667"/>
-      </svg>
-      <span>マーカーをクリックで詳細表示</span>
-    </div>
   </div>
 
 </div><!-- #ui-overlay -->

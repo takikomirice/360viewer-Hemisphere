@@ -786,6 +786,7 @@ test('selecting jump clears a new draft label but preserves an existing edit val
   const labelInput = { value: 'hidden stale label' };
   const markerIcon = { value: 'info' };
   const context = {
+    allImages: [{ id: 'target' }],
     editingHotspot: null,
     DEFAULT_MARKER_ICON: 'info',
     document: {
@@ -819,8 +820,9 @@ test('jump tooltips use the latest extensionless scene name then saved label and
   const displayName = getFunctionSource(app, 'getSceneDisplayName');
   const jumpDisplayName = getFunctionSource(app, 'getJumpSceneDisplayName');
 
-  assert.match(buildMarker, /showJumpTooltip\(container,\s*args\.jumpSceneId,\s*args\.label\)/);
-  assert.match(render2D, /showJumpTooltip\(marker,\s*hs\.jumpSceneId,\s*hs\.label\)/);
+  assert.match(buildMarker, /bindHotspotInteractions\(container,\s*args\)/);
+  assert.match(render2D, /bindHotspotInteractions\(marker,\s*hs\)/);
+  assert.match(getFunctionSource(app, 'bindHotspotInteractions'), /showJumpTooltip\(container,\s*args\.jumpSceneId,\s*args\.label\)/);
   assert.match(showTooltip, /getJumpSceneDisplayName\(jumpSceneId,\s*savedLabel\)/);
 
   const scenes = new Map([
@@ -898,6 +900,7 @@ test('non-quiz type selection clears a restored quiz icon before saving normal i
   const quizModes = [];
   let summaries = 0;
   const context = {
+    editingHotspot: null,
     document: {
       getElementById(id) {
         if (id === 'marker-icon') return markerIcon;
@@ -1012,6 +1015,7 @@ test('openPopup stops before touching form state when an active move cannot be c
   let documentReads = 0;
   const context = {
     canEdit: true,
+    isEditMode: true,
     canStartHotspotMutation() { return true; },
     hotspotMoveState: { active: true },
     cancelHotspotMove() { return false; },

@@ -71,7 +71,7 @@ test('hotspot popup is split into fixed header, scrollable content, and fixed fo
   assert.match(styles, /#hotspot-popup\s*\{[\s\S]*display:\s*none;[\s\S]*flex-direction:\s*column;/);
   assert.match(styles, /#hotspot-popup-content\s*\{[\s\S]*overflow-y:\s*auto;/);
   assert.match(styles, /#hotspot-popup-footer\s*\{[\s\S]*flex-shrink:\s*0;/);
-  assert.match(styles, /max-height:\s*calc\(100dvh\s*-\s*20px\)/);
+  assert.match(styles, /max-height:[^;]*var\(--hotspot-visual-height\)/);
 
   const popupMode = getFunctionSource(app, 'setPopupMode');
   assert.match(popupMode, /document\.activeElement/);
@@ -79,16 +79,15 @@ test('hotspot popup is split into fixed header, scrollable content, and fixed fo
 });
 
 test('smartphone hotspot editor is a safe-area bottom sheet driven by the visual viewport', () => {
-  assert.match(styles, /@media\s*\(max-width:\s*600px\)[\s\S]*#hotspot-popup\s*\{[\s\S]*border-radius:\s*[^;]*[^0]\s+[^;]*[^0]\s+0\s+0/);
+  assert.match(styles, /@media\s*\(max-width:\s*700px\)[\s\S]*#hotspot-popup[\s\S]*border-radius:\s*[^;]*[^0]\s+[^;]*[^0]\s+0\s+0/);
   assert.match(styles, /#hotspot-popup\s*\{[\s\S]*--hotspot-visual-left/);
   assert.match(styles, /env\(safe-area-inset-left/);
   assert.match(styles, /env\(safe-area-inset-right/);
-  assert.match(styles, /85dvh/);
-  assert.match(styles, /calc\(var\(--hotspot-visual-height\)\s*-\s*8px\)/);
 
   const layout = getFunctionSource(app, 'positionHotspotPopup');
   const listeners = getFunctionSource(app, 'initializeHotspotPopupViewportTracking');
   assert.match(layout, /window\.visualViewport/);
+  assert.doesNotMatch(layout, /client[XY]|anchorClient/);
   assert.match(listeners, /visualViewport\.addEventListener\('resize'/);
   assert.match(listeners, /visualViewport\.addEventListener\('scroll'/);
 });

@@ -188,7 +188,7 @@ test('editing a marker by keyboard offers a cancellable delete and sends only a 
   });
   await page.locator('#mode-toggle').click();
   const marker = page.getByRole('button', { name: '確認対象を開く', exact: true });
-  await marker.press('Enter');
+  await marker.press('Shift+F10');
   await expect(page.locator('#hs-ctx-edit-btn')).toBeFocused();
   await page.locator('#hs-ctx-delete-btn').click();
   const confirmation = page.getByRole('alertdialog', { name: '削除の確認', exact: true });
@@ -197,7 +197,7 @@ test('editing a marker by keyboard offers a cancellable delete and sends only a 
   await page.keyboard.press('Escape');
   expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'deleteHotspot').length)).toBe(0);
   await expect(marker).toBeFocused();
-  await marker.press('Space');
+  await marker.press('ContextMenu');
   await page.locator('#hs-ctx-delete-btn').click();
   await confirmation.getByRole('button', { name: '削除する', exact: true }).click();
   await expect.poll(() => page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'deleteHotspot').length)).toBe(1);

@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { startHarnessServer } = require('./harness-server');
+const { createWavBuffer } = require('../helpers/create-wav-fixture');
 
 const rootDir = path.resolve(__dirname, '..', '..');
 const artifactRoot = path.join(rootDir, 'output', 'playwright');
@@ -97,6 +98,10 @@ for (const sceneType of ['360', '2D']) {
   test(`解説・クイズ・移動マーカーは小さいままタップとキーで操作できる ${sceneType}`, async ({ page }) => {
     await page.goto(`/?mode=public&sceneType=${sceneType}`);
     await expect(page.locator('#loading')).toBeHidden();
+    if (sceneType === '360') {
+      await page.addStyleTag({ path: require.resolve('pannellum/build/pannellum.css') });
+      await page.locator('#panorama').evaluate(el => el.classList.add('pnlm-container'));
+    }
     await page.evaluate(() => {
       const spots = ['info', 'quiz', 'jump'].map((id, i) => ({
         id, label: id, markerIcon: id, description: '説明', pitch: is2DMode ? 50 : 0,
@@ -113,8 +118,8 @@ for (const sceneType of ['360', '2D']) {
       await expect(marker).toBeFocused();
       await expect(marker).toHaveAccessibleName(/info|quiz|jump/);
       const rect = await marker.boundingBox();
-      expect(rect.width).toBeLessThanOrEqual(24);
-      expect(rect.height).toBeLessThanOrEqual(24);
+      expect(rect.width).toBeCloseTo(22);
+      expect(rect.height).toBeCloseTo(22);
       expect(await marker.evaluate(el => {
         const r = el.getBoundingClientRect(), x = r.x + r.width/2, y = r.y + r.height/2;
         return [[21,0], [-21,0], [0,21], [0,-21]].every(([dx, dy]) => el.contains(document.elementFromPoint(x+dx, y+dy)));
@@ -236,6 +241,7 @@ async function openNewHotspotFormDirect(page, offset = 0) {
 }
 
 async function chooseHotspotPhoto(page, options = {}) {
+  if (!await page.locator('#input-photo-id').isVisible()) await page.locator('#hs-media summary').click();
   const file = {
     ...tinyPngFile,
     name: options.name || tinyPngFile.name
@@ -346,6 +352,322 @@ async function readPopupGeometry(page) {
   });
 }
 
+test('入力位置はクリック位置によらない。回転と高さ縮小でも下書きと添付を保持する', async ({ page }) => {
+  await openHarness(page, viewports[0], { mode: 'edit', sceneType: '360' });
+  await activateEditing(page);
+  for (const x of [18, 1422]) {
+    await page.mouse.click(x, 360);
+    await page.locator('.hs-type-btn').first().click();
+    const { viewport, popup } = await readPopupGeometry(page);
+    expect(Math.round(viewport.right - popup.right)).toBe(12);
+    expect(popup.width).toBe(340);
+    if (x === 18) await page.locator('#hs-back-btn').click();
+  }
+  await page.locator('#input-label').fill('右端で追加');
+  await page.locator('#input-desc').fill('保持する説明');
+  await page.locator('#hs-media summary').click();
+  await chooseHotspotPhoto(page);
+  await page.evaluate(() => { window.photoDraft = hotspotPhotoUploadState.blob; });
+  const draft = await readDraftState(page);
+  for (const [width, height] of [[701, 390], [700, 390], [390, 844], [390, 300], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const { viewport, popup, save, cancel, content } = await readPopupGeometry(page);
+    if (width > 700) expect([viewport.right - popup.right, popup.width]).toEqual([12, 340]);
+    else expect([popup.bottom, popup.width]).toEqual([height, width - 16]);
+    expect(content.height).toBeGreaterThan(36);
+    for (const button of [save, cancel]) {
+      expect(button.height).toBeGreaterThan(0);
+      expect(button.bottom).toBeLessThanOrEqual(viewport.bottom);
+    }
+    await page.evaluate(() => stepScene(1));
+    expect(await readDraftState(page)).toEqual(draft);
+    await expect(page.locator('#input-label')).toHaveValue('右端で追加');
+    await expect(page.locator('#input-desc')).toHaveValue('保持する説明');
+    expect(await page.evaluate(() => hotspotPhotoUploadState.blob === photoDraft)).toBe(true);
+  }
+  await page.locator('#hs-back-btn').click();
+  await expect(page.locator('#scene-nav')).toBeVisible();
+});
+
+async function addPanelSpots(page) {
+  await page.evaluate(() => {
+    const spots = [
+      { label: '写真と音声', photoId: 'a.jpg', audioId: 'a.mp3', description: 'チャペルの解説', linkUrl: 'https://example.com/' },
+      { label: '庭', description: '短い説明' },
+      { label: '問題', markerIcon: 'quiz', description: '質問|回答' },
+      { label: '行き先', jumpSceneId: allImages.find(i => i.type !== 'folder' && i.id !== currentFileId).id }
+    ].map((spot, i) => ({ id: 'panel-' + i, fileId: currentFileId, pitch: is2DMode ? 32 : 35,
+      yaw: is2DMode ? 12 + i * 11 : -136 + i * 38, ...spot }));
+    if (is2DMode) render2DHotspots(spots);
+    else createPannellumViewerConfig('', spots).hotSpots.forEach(spot => viewer.addHotSpot(spot));
+  });
+  return page.locator('.hs-marker:not(.hs-marker-draft)');
+}
+
+test.describe('パネル操作', () => {
+  test.use({ hasTouch: true });
+  for (const sceneType of ['360', '2D']) {
+    test(`既存の編集はタップで開き、種類と添付を保持する ${sceneType}`, async ({ page }) => {
+      await openHarness(page, { width: 844, height: 390 }, { mode: 'edit', sceneType });
+      await activateEditing(page);
+      const markers = await addPanelSpots(page);
+      await markers.first().tap();
+      await expect(page.locator('#input-label')).toHaveValue('写真と音声');
+      await expect(page.locator('#hs-type-back-btn')).toBeHidden();
+      await page.locator('#btn-save').click();
+      await expect(page.locator('#hotspot-popup')).toBeHidden();
+      const update = await page.evaluate(() => __HARNESS_CALLS__.find(c => c.method === 'updateHotspot').args[0]);
+      expect(update).toMatchObject({ photoId: 'a.jpg', audioId: 'a.mp3', description: 'チャペルの解説' });
+      const quiz = page.getByRole('button', { name: '問題を開く' });
+      await quiz.press('Enter');
+      await expect(page.locator('#quiz-input-question')).toHaveValue('質問');
+      await expect(page.locator('#quiz-input-answer')).toHaveValue('回答');
+      await page.locator('#marker-style-toggle').click();
+      await expect(page.locator('#marker-icon')).toBeDisabled();
+      await page.locator('#hs-back-btn').click();
+      await quiz.press('Shift+F10');
+      await expect(page.locator('#hs-ctx-edit-btn')).toBeFocused();
+      await expect(page.locator('#hs-ctx-move-btn')).toBeVisible();
+      await expect(page.locator('#hs-ctx-delete-btn')).toBeVisible();
+      await page.keyboard.press('Escape');
+      const rect = await quiz.boundingBox();
+      const touch = await page.context().newCDPSession(page);
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart', touchPoints: [{ x: rect.x + 11, y: rect.y + 11 }]
+      });
+      await expect(page.locator('#hotspot-context-menu')).toBeVisible();
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect(page.locator('#hotspot-popup')).toBeHidden();
+      await page.locator('#hs-ctx-edit-btn').tap();
+      await expect(page.locator('#quiz-input-answer')).toHaveValue('回答');
+    });
+
+    test(`解説パネルを開いたまま見回して選択を切り替える ${sceneType}`, async ({ page }) => {
+      await openHarness(page, { width: 701, height: 720 }, { mode: 'internal', sceneType });
+      const src = 'data:audio/wav;base64,' + createWavBuffer({ duration: 5, sampleRate: 8000 }).toString('base64');
+      await page.evaluate(dataUri => {
+        __HARNESS_BEHAVIOR__.getHotspotPhotoDataUri = { delay: 1500 };
+        __HARNESS_BEHAVIOR__.getHotspotAudioData = { response: { success: true, dataUri, mimeType: 'audio/wav' } };
+      }, src);
+      const markers = await addPanelSpots(page);
+      const a = markers.first(), b = markers.nth(1);
+      const panel = page.locator('#active-info-popup');
+      const tip = page.locator('.jump-hover-tooltip');
+      await b.hover();
+      await expect(tip).toHaveText('庭');
+      await page.mouse.move(20, 410);
+      await expect(tip).toBeHidden();
+      await b.focus();
+      await expect(tip).toHaveText('庭');
+      await expect(panel).toHaveCount(0);
+      await a.tap();
+      await expect(panel).toContainText('チャペルの解説');
+      await expect(a).toHaveClass(/hs-marker-selected/);
+      const box = await panel.boundingBox();
+      expect([box.x, box.width]).toEqual([349, 340]);
+      const audio = await panel.locator('audio').elementHandle();
+      await expect(panel.locator('audio')).toHaveAttribute('src', /^data:audio/);
+      await audio.evaluate(el => el.play());
+      if (sceneType === '360') {
+        const yaw = await page.evaluate(() => viewer.getYaw());
+        await page.mouse.move(130, 420);
+        await page.mouse.down();
+        await page.mouse.move(172, 425, { steps: 5 });
+        await page.mouse.up();
+        expect(await page.evaluate(() => viewer.getYaw())).not.toBe(yaw);
+        expect(await panel.boundingBox()).toEqual(box);
+      }
+      await page.setViewportSize({ width: 700, height: 720 });
+      const sheet = await panel.boundingBox();
+      expect(sheet.width).toBe(684);
+      expect(sheet.y + sheet.height).toBeLessThanOrEqual((await page.locator('#scene-nav').boundingBox()).y);
+      await expect(panel.locator('img')).toHaveCount(0);
+      await b.tap();
+      await expect(panel).toHaveCount(1);
+      await expect(panel).toContainText('短い説明');
+      await expect(a).not.toBeFocused();
+      await expect(page.locator('.hs-marker-selected')).toHaveCount(1);
+      await expect(b).toHaveClass(/hs-marker-selected/);
+      expect(await audio.evaluate(el => el.paused && !el.hasAttribute('src'))).toBe(true);
+      await page.waitForFunction(() => __HARNESS_CALLS__.some(c => c.method === 'getHotspotPhotoDataUri' && c.completedAt));
+      await expect(panel.locator('img, audio, a')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(panel).toHaveCount(0);
+      await expect(b).toBeFocused();
+      await expect(page.locator('.hs-marker-selected')).toHaveCount(0);
+    });
+
+    test(`解説パネルの写真拡大とEsc、クイズ、直接移動 ${sceneType}`, async ({ page }) => {
+      await openHarness(page, { width: 844, height: 390 }, { mode: 'public', sceneType });
+      const markers = await addPanelSpots(page);
+      const panel = page.locator('#active-info-popup');
+      await markers.first().press('Space');
+      await expect(panel.locator('img')).toBeVisible();
+      expect(overlapArea(await panel.evaluate(el => el.getBoundingClientRect().toJSON()),
+        await page.locator('#scene-nav').evaluate(el => el.getBoundingClientRect().toJSON()))).toBe(0);
+      await panel.locator('.info-popup-photo-button').click();
+      await expect(page.locator('#photo-lightbox')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#photo-lightbox')).toBeHidden();
+      await expect(panel).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(markers.first()).toBeFocused();
+      await markers.nth(1).press('Enter');
+      await markers.nth(2).click();
+      await expect(panel).toHaveCount(0);
+      await expect(page.locator('.hs-marker-selected')).toHaveCount(0);
+      const quiz = await page.locator('.quiz-card-container').boundingBox();
+      expect([quiz.x + quiz.width / 2, quiz.y + quiz.height / 2]).toEqual([422, 195]);
+      await page.locator('#quiz-flip-button').click();
+      await expect(page.locator('#quiz-card-answer')).toHaveText('回答');
+      await page.keyboard.press('Escape');
+      await markers.nth(1).click();
+      await markers.last().focus();
+      await expect(page.locator('.jump-hover-tooltip')).toContainText('へ');
+      await expect(markers.last().locator('.marker-icon-info svg')).toBeHidden();
+      expect(await markers.last().locator('.hs-marker-core').evaluate(el =>
+        getComputedStyle(el, '::after').content)).not.toBe('none');
+      const id = await page.evaluate(() => currentFileId);
+      await markers.last().click();
+      await expect(panel).toHaveCount(0);
+      await expect(page.locator('.hs-marker-selected')).toHaveCount(0);
+      await page.waitForFunction(old => currentFileId !== old && !isSwitching, id);
+    });
+  }
+});
+
+test('＋から種類を選び、折りたたみ内のエラーを展開して再入力できる', async ({ page }) => {
+  await openHarness(page, { width: 390, height: 844 }, { mode: 'edit', sceneType: '360' });
+  await activateEditing(page);
+  await page.getByRole('button', { name: 'スポットを追加' }).click();
+  await expect(page.locator('#edit-banner')).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.click(175, 235);
+  await page.getByRole('button', { name: /^クイズ/ }).click();
+  await page.locator('#input-label').fill('テスト');
+  await page.locator('#quiz-input-question').fill('問い');
+  await page.locator('#quiz-input-answer').fill('答え');
+  const link = page.locator('#input-link-url');
+  await expect(link).toBeHidden();
+  await page.locator('#hs-link summary').click();
+  await link.fill('invalid');
+  await page.locator('#hs-link summary').click();
+  await page.locator('#btn-save').click();
+  await expect(link).toBeFocused();
+  await expect(link).toBeInViewport();
+  expect(await page.evaluate(() => __HARNESS_CALLS__.some(c => c.method === 'saveHotspot'))).toBe(false);
+  await link.fill('https://example.com/');
+  await page.locator('#btn-save').click();
+  await expect(page.locator('#hotspot-popup')).toBeHidden();
+  const save = await page.evaluate(() => __HARNESS_CALLS__.find(c => c.method === 'saveHotspot').args[0]);
+  expect(save).toMatchObject({ description: '問い|答え', markerIcon: 'quiz', linkUrl: 'https://example.com/' });
+});
+
+test('キーボードで中央に移動先を追加し、単一画像では解説とクイズだけ選べる', async ({ page }) => {
+  for (const storageMode of ['folder', 'single']) {
+    const sceneType = storageMode === 'single' ? '360' : '2D';
+    await openHarness(page, viewports[1], { mode: 'edit', sceneType, storageMode });
+    await activateEditing(page);
+    await page.locator('#edit-banner').press('Enter');
+    const center = sceneType === '360' ? 0 : 50;
+    expect((await readDraftState(page)).coordinates).toEqual({ pitch: center, yaw: center });
+    if (storageMode === 'single') {
+      await page.locator('#hs-type-back-btn').click();
+      await expect(page.locator('.hs-type-btn:visible')).toHaveCount(2);
+      await expect(page.locator('#hs-jump-type')).toBeHidden();
+      await page.getByRole('button', { name: /^クイズ/ }).click();
+      await expect(page.locator('#quiz-input-question')).toBeVisible();
+      await expect(page.locator('#input-jump-scene')).toBeHidden();
+    } else {
+      await page.locator('#hs-jump-type').click();
+      await page.locator('#btn-save').click();
+      await expect(page.locator('#input-jump-scene')).toBeFocused();
+      const [id] = await page.locator('#input-jump-scene').selectOption({ index: 1 });
+      await page.locator('#btn-save').click();
+      await expect(page.locator('#hotspot-popup')).toBeHidden();
+      const save = await page.evaluate(() => __HARNESS_CALLS__.find(c => c.method === 'saveHotspot').args[0]);
+      expect(save).toMatchObject({ jumpSceneId: id, description: '', photoId: '', audioId: '' });
+      const name = await page.evaluate(target => getSceneDisplayName(getSceneImageById(target)), id);
+      await expect(page.locator('.hs-marker')).toHaveAccessibleName(name + 'を開く');
+    }
+  }
+});
+
+for (const theme of ['light', 'dark']) {
+  test(`パネルと上端の吹き出しのガラス、代替背景とコントラスト ${theme}`, async ({ page }) => {
+    await openHarness(page, { width: 1360, height: 810 }, { mode: 'edit', sceneType: '360' });
+    await page.evaluate(value => applyTheme(value, true), theme);
+    const markers = await addPanelSpots(page);
+    await markers.first().evaluate(el => { el.style.top = '4px'; el.style.left = '2px'; });
+    await markers.first().focus();
+    const tip = page.locator('.jump-hover-tooltip');
+    await expect(tip).toBeInViewport({ ratio: 1 });
+    expect((await tip.boundingBox()).y).toBeGreaterThanOrEqual(54);
+    async function checkGlass(selector, fallback = false) {
+      const style = await page.locator(selector).evaluate(el => {
+        const css = getComputedStyle(el);
+        return { fg: css.color, bg: css.backgroundColor, filter: css.backdropFilter, border: css.borderTopWidth };
+      });
+      expect(style.border).toBe('1px');
+      if (fallback) {
+        expect(style.filter).toBe('none');
+        expect(style.bg).toMatch(/^rgb\(/);
+      } else {
+        expect(style.filter).toContain('blur');
+        expect(style.bg).toMatch(/^rgba\(/);
+      }
+      const opacity = Number(style.bg.match(/, (0?\.\d+)\)$/)?.[1] || 1);
+      for (const photo of [0, 255]) {
+        const rgb = parseRgb(style.bg).map(c => Math.round(c * opacity + photo * (1 - opacity)));
+        expect(contrastRatio(style.fg, 'rgb(' + rgb.join(',') + ')'), selector).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    await checkGlass('.jump-hover-tooltip');
+    await markers.nth(1).click();
+    await checkGlass('#active-info-popup');
+    await markers.nth(2).click();
+    await checkGlass('.quiz-card-container');
+    await page.keyboard.press('Escape');
+    await activateEditing(page);
+    await markers.nth(1).click({ button: 'right' });
+    await checkGlass('#hotspot-context-menu');
+    await page.keyboard.press('Escape');
+    await openNewHotspotFormDirect(page);
+    await checkGlass('#hotspot-popup');
+    await expect(page.locator('#input-label')).toHaveCSS('background-color', /^rgb\(/);
+    for (const type of ['Photo', 'Audio']) {
+      await page.evaluate(media => {
+        document.querySelector('#hs-media').open = false;
+        window['setHotspot' + media + 'Error']('添付エラー');
+      }, type);
+      const error = page.locator('#hotspot-' + type.toLowerCase() + '-error');
+      await expect(error).toBeInViewport();
+      const [fg, bg] = await error.evaluate(el => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]);
+      expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+    }
+    await page.locator('#hs-change-position-btn').click();
+    await checkGlass('#hotspot-popup');
+    expect((await page.locator('#hotspot-popup').boundingBox()).height).toBeLessThan(90);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      for (const sheet of document.styleSheets) {
+        if (sheet.href) continue;
+        for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+          const rule = sheet.cssRules[i];
+          if (rule instanceof CSSSupportsRule && rule.conditionText.includes('backdrop-filter')) sheet.deleteRule(i);
+        }
+      }
+    });
+    await checkGlass('#hotspot-popup', true);
+    const button = await page.locator('#hs-back-btn').evaluate(el => {
+      const s = getComputedStyle(el);
+      return [s.borderColor, s.backgroundColor, s.borderStyle];
+    });
+    expect(button[2]).toBe('solid');
+    expect(contrastRatio(button[0], button[1])).toBeGreaterThanOrEqual(3);
+  });
+}
+
 async function collectLayout(page) {
   return page.evaluate(() => {
     function snapshot(element) {
@@ -379,7 +701,6 @@ async function collectLayout(page) {
       '#scene-transition-overlay',
       '#scene-nav',
       '#toast',
-      '#hint-bar',
       '#bulk-input-trigger',
       '#embed-btn',
       '#mode-badge',
@@ -524,6 +845,8 @@ for (const mode of ['public', 'internal', 'edit']) {
     const runtimeErrors = collectRuntimeErrors(page);
     await page.emulateMedia({ colorScheme: 'light' });
     await openHarness(page, viewports[1], { mode, sceneType: '360' });
+    await expect(page.locator('#hint-bar')).toHaveCount(0);
+    await expect(page.getByText(/ドラッグで視点変更|マーカーをクリックで詳細表示/)).toHaveCount(0);
 
     const layout = await collectLayout(page);
     const toolbarToggle = layout.elements['#toolbar-theme-toggle'];
@@ -593,15 +916,14 @@ for (const theme of ['light', 'dark']) {
     await expect(page.locator('#hotspot-popup')).toHaveClass(/visible/);
     const popupSurface = await page.locator('#hotspot-popup').evaluate((element) => {
       const style = getComputedStyle(element);
-      return { foreground: style.color, background: style.backgroundColor, accent: style.borderTopColor };
+      return { foreground: style.color, background: style.backgroundColor };
     });
     expect(contrastRatio(popupSurface.foreground, popupSurface.background), 'hotspot popup text contrast').toBeGreaterThanOrEqual(4.5);
     if (theme === 'dark') {
       const background = parseRgb(popupSurface.background);
-      const accent = parseRgb(popupSurface.accent);
-      expect(Math.max(...background) - Math.min(...background), 'dark popup should use a neutral charcoal surface').toBeLessThanOrEqual(8);
-      expect(Math.max(...background), 'dark popup should stay dark').toBeLessThanOrEqual(40);
-      expect(accent[2] - accent[0], 'dark popup accent should be cool blue rather than amber').toBeGreaterThanOrEqual(80);
+      expect(background[2]).toBeGreaterThan(background[0]);
+      expect(Math.max(...background), 'dark glass stays dark').toBeLessThanOrEqual(45);
+      expect(popupSurface.background).toMatch(/^rgba\(/);
 
       await page.locator('#hs-type-selector .hs-type-btn').first().click();
       const saveBackground = await page.locator('#btn-save').evaluate((element) => getComputedStyle(element).backgroundColor);
@@ -617,7 +939,7 @@ for (const theme of ['light', 'dark']) {
       return { foreground: style.color, background: style.backgroundColor };
     });
     expect(contrastRatio(toastSurface.foreground, toastSurface.background), 'toast text contrast').toBeGreaterThanOrEqual(4.5);
-    await expect(page.locator('#hint-bar')).toBeVisible();
+    await expect(page.locator('#hint-bar')).toHaveCount(0);
     expect(runtimeErrors).toEqual([]);
   });
 }
@@ -1466,7 +1788,7 @@ for (const viewport of viewports.filter((item) => item.width <= 600)) {
       await page.evaluate(() => showToast('モバイル操作案内', 'success'));
       const closedWithToast = await collectLayout(page);
       expect(overlapArea(closedWithToast.elements['#toast'], closedWithToast.elements['#scene-sidebar']), 'toast overlaps collapsed scene sheet').toBe(0);
-      expect(overlapArea(closedWithToast.elements['#toast'], closedWithToast.elements['#hint-bar']), 'toast overlaps viewer hint').toBe(0);
+      expect(overlapArea(closedWithToast.elements['#toast'], closedWithToast.elements['#scene-nav']), 'toast overlaps navigation').toBe(0);
 
       await page.locator('#scene-list-toggle').click();
       await expect(page.locator('#scene-list-toggle')).toHaveAttribute('aria-expanded', 'true');
@@ -1475,8 +1797,7 @@ for (const viewport of viewports.filter((item) => item.width <= 600)) {
       assertNear(open.elements['#panorama'].top, 0, 1, 'expanded mobile sheet must not create top whitespace');
       expect(open.elements['#scene-sidebar'].height).toBeGreaterThan(before.elements['#scene-sidebar'].height);
       expect(overlapArea(open.elements['#toast'], open.elements['#scene-sidebar']), 'toast overlaps expanded scene sheet').toBe(0);
-      expect(overlapArea(open.elements['#toast'], open.elements['#hint-bar']), 'toast overlaps expanded viewer hint').toBe(0);
-      expect(overlapArea(open.elements['#hint-bar'], open.elements['#scene-sidebar']), 'viewer hint overlaps expanded scene sheet').toBe(0);
+      expect(overlapArea(open.elements['#toast'], open.elements['#scene-nav']), 'toast overlaps navigation').toBe(0);
 
       await page.locator('#scene-list-toggle').click();
       await expect(page.locator('#scene-list-toggle')).toHaveAttribute('aria-expanded', 'false');
@@ -1980,6 +2301,7 @@ test('hotspot photo select orders upload, none, and existing photos and preserve
   ]);
   expect(options.slice(2).map((item) => item.value)).toEqual(['fixture-scene-360', 'fixture-scene-2d']);
 
+  await page.locator('#hs-media summary').click();
   await page.locator('#input-photo-id').selectOption('fixture-scene-360');
   await cancelHotspotPhotoChooser(page);
   await expect(page.locator('#input-photo-id')).toHaveValue('fixture-scene-360');
@@ -2049,6 +2371,7 @@ test('closing during photo decode immediately revokes every owned object URL', a
     };
   });
 
+  await page.locator('#hs-media summary').click();
   const fileChooserPromise = page.waitForEvent('filechooser');
   await page.locator('#input-photo-id').selectOption(hotspotPhotoUploadOption);
   const fileChooser = await fileChooserPromise;
@@ -2068,6 +2391,7 @@ test('closing during photo decode immediately revokes every owned object URL', a
 test('single-image mode supports pending hotspot photo upload and confirmed public rendering', async ({ page }) => {
   await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360', storageMode: 'single' });
   await openNewHotspotForm(page, '360');
+  await page.locator('#hs-media summary').click();
   await expect(page.locator('#photo-select-group')).toBeVisible();
   expect(await page.locator('#input-photo-id option').allTextContents()).toEqual([
     '写真をアップロード…',
@@ -2468,8 +2792,9 @@ for (const sceneType of ['2D', '360']) {
     await page.evaluate(() => new Promise(requestAnimationFrame));
     expect((await readDraftState(page)).coordinates).toEqual(before.coordinates);
     await page.locator('#toolbar-theme-toggle').click();
-    await page.locator('#hs-change-position-btn').click();
-    expect(await readDraftState(page)).toEqual(before);
+    await page.locator('#hs-adjust-bar button').click();
+    expect((await readDraftState(page)).coordinates).toEqual(before.coordinates);
+    expect((await readDraftState(page)).repositioning).toBe(false);
     await page.locator('#btn-save').click();
     await expect(page.locator('#hotspot-popup')).toBeHidden();
     const saved = await page.evaluate(() => __HARNESS_CALLS__.find(c => c.method === 'saveHotspot').args[0]);

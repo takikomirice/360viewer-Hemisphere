@@ -752,15 +752,16 @@
       display: none;
       align-items: center;
       gap: 6px;
-      padding: 7px 10px;
-      border-radius: 18px;
-      font-size: 11px;
-      background: #101d2ed9;
-      color: #fff;
+      min-height: 44px;
+      padding: 7px 14px;
+      border-radius: 24px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
       pointer-events: auto;
     }
     #edit-banner.visible { display: flex; }
-    #edit-banner svg { width: 14px; height: 14px; }
+    #edit-banner svg { width: 18px; height: 18px; }
 
     /* =============================================
        カスタムホットスポットマーカー
@@ -773,6 +774,8 @@
       --marker-ink: #ffffff;
       --marker-shadow: 0 2px 8px rgba(15, 23, 42, 0.32);
     }
+    /* Pannellumのcontent-box指定があっても縁を含めて22pxにする。 */
+    .pnlm-container .hs-marker { box-sizing: border-box; }
     .hs-marker {
       width: 22px; height: 22px;
       border-radius: 50%;
@@ -831,6 +834,16 @@
       display: block;
       overflow: visible;
     }
+    /* 移動先の既定アイコンだけを矢印に置き換え、指定された別の絵柄は維持する。 */
+    .hs-marker-jump .marker-icon-info svg { display: none; }
+    .hs-marker-jump .marker-icon-info::after {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border-top: 2px solid;
+      border-right: 2px solid;
+      transform: translateY(2px) rotate(-45deg);
+    }
 
     .marker-shape-square {
       border-radius: 10px;
@@ -855,7 +868,7 @@
     .marker-color-gray   { --marker-bg-start: #52525b; --marker-bg-end: #3f3f46; --marker-border: #f4f4f5; --marker-ink: #ffffff; }
     .marker-color-white  { --marker-bg-start: #ffffff; --marker-bg-end: #f4f4f5; --marker-border: #52525b; --marker-ink: #27272a; }
     .hs-marker.hs-marker-selected {
-      box-shadow: 0 0 0 3px rgba(250,204,21,0.95), 0 5px 16px rgba(15,23,42,0.48);
+      box-shadow: 0 0 0 3px white, 0 0 0 6px #095bb5, 0 5px 16px #0f172a80;
     }
     .hs-marker.hs-marker-moving-source {
       opacity: 0.36;
@@ -894,11 +907,11 @@
       pointer-events: none !important;
       z-index: 24;
     }
-    body.is-panning .hs-marker {
+    body.is-panning .hs-marker:not(.hs-marker-selected) {
       box-shadow: none;
       transition: none;
     }
-    body.is-panning .hs-marker:hover {
+    body.is-panning .hs-marker:not(.hs-marker-selected):hover {
       transform: none;
       box-shadow: none;
     }
@@ -909,18 +922,34 @@
     /* =============================================
        閲覧モード: 情報ポップアップ
     ============================================= */
+    #hotspot-popup,
     .info-popup {
-      position: absolute;
-      background: #FFFFFF;
-      border: 1.5px solid #E4E4E7;
-      border-radius: 14px;
-      padding: 16px;
-      width: 300px;
-      max-width: calc(100vw - 20px);
-      box-shadow: 0 6px 22px rgba(0,0,0,0.09);
+      --panel-top: calc(var(--tour-top) + 52px);
+      --panel-foot: var(--tour-foot);
+      position: fixed;
+      top: calc(var(--hotspot-visual-top) + var(--panel-top));
+      right: calc(var(--hotspot-visual-right) + var(--tour-right));
+      width: 340px;
+      max-width: calc(100vw - var(--hotspot-visual-left) - var(--hotspot-visual-right) - 24px);
+      max-height: min(574px, calc(var(--hotspot-visual-height) - var(--panel-top) - var(--panel-foot)));
+      overflow: hidden;
+      border-radius: 20px;
+      display: none;
+      flex-direction: column;
       pointer-events: auto;
       z-index: 150;
-      animation: popIn 0.18s ease;
+    }
+    .info-popup {
+      --panel-foot: calc(var(--tour-foot) + 58px);
+      display: flex;
+      height: 430px;
+    }
+    .info-popup-content {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 14px 16px;
+      overflow-wrap: anywhere;
+      user-select: text;
     }
     .info-popup-photo {
       width: 100%;
@@ -996,20 +1025,18 @@
     /* ジャンプ先ホバーツールチップ */
     .jump-hover-tooltip {
       position: fixed;
-      background: rgba(24,24,27,0.84);
-      color: #fff;
+      max-width: calc(100vw - 16px);
+      overflow-wrap: anywhere;
       border-radius: 8px;
       padding: 7px 13px;
       font-size: 12px;
       font-weight: 600;
-      white-space: nowrap;
+      white-space: normal;
       pointer-events: none;
       z-index: 155;
       display: flex;
       align-items: center;
       gap: 6px;
-      transform: translateX(-50%);
-      animation: popIn 0.15s ease;
     }
     .jump-hover-tooltip svg {
       width: 13px;
@@ -1021,57 +1048,73 @@
       to   { opacity: 1; transform: scale(1) translateY(0); }
     }
     .info-popup-header {
+      flex: none;
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      margin-bottom: 8px;
+      gap: 8px;
+      padding: 4px 6px 4px 16px;
+      border-bottom: 1px solid #8094ab66;
     }
     .info-popup-title {
-      font-size: 15px; font-weight: 600; color: #18181B;
+      flex: 1;
+      font-size: 17px;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+      overflow-y: auto;
+      max-height: min(3em, 16dvh);
     }
     .info-popup-close {
-      background: none; border: none;
-      cursor: pointer; color: #A1A1AA;
-      font-size: 19px; line-height: 1;
-      padding: 0 2px;
+      flex: none;
+      width: 44px;
+      height: 44px;
+      background: none;
+      border: none;
+      border-radius: 50%;
+      cursor: pointer;
+      color: inherit;
+      font-size: 26px;
     }
-    .info-popup-divider {
-      height: 1px; background: #E4E4E7; margin-bottom: 8px;
-    }
-    .info-popup-body {
-      font-size: 13px; color: #71717A; line-height: 1.55;
+    .info-popup-body { font-size: 14px; line-height: 1.75; }
+    .info-popup a, #quiz-card-link {
+      display: inline-block;
+      margin-top: 10px;
+      color: inherit;
+      font-weight: 700;
     }
 
-    /* =============================================
-       編集モード: ホットスポット入力ポップアップ
-    ============================================= */
-    #hotspot-popup {
-      --hotspot-visual-left: 0px;
-      --hotspot-visual-right: 0px;
-      --hotspot-visual-bottom: 0px;
-      --hotspot-visual-height: 100dvh;
-      position: fixed;
-      width: 340px;
-      max-width: calc(100vw - 20px);
-      max-height: calc(100vh - 20px);
-      max-height: calc(100dvh - 20px);
-      overflow: hidden;
-      background: #FFFFFF;
-      border: 2px solid #fbbf24;
-      border-radius: 16px;
-      padding: 0;
-      box-shadow: 0 8px 28px rgba(251,191,36,0.18);
-      display: none;
-      flex-direction: column;
-      pointer-events: auto;
-      z-index: 200;
-      animation: popIn 0.18s ease;
-    }
+    #hotspot-popup { z-index: 200; }
     #hotspot-popup.visible { display: flex; }
+    #hs-adjust-bar,
+    #hotspot-popup.is-repositioning > :not(#hs-adjust-bar) { display: none; }
     #hotspot-popup.is-repositioning {
-      border-color: #2563eb;
-      box-shadow: 0 8px 28px rgba(37,99,235,0.24);
+      top: auto;
+      bottom: calc(var(--hotspot-visual-bottom) + var(--tour-foot));
+      left: var(--hotspot-visual-left);
+      right: var(--hotspot-visual-right);
+      margin-inline: auto;
+      width: fit-content;
+      border-radius: 28px;
     }
+    #hotspot-popup.is-repositioning #hs-adjust-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 5px 6px 5px 16px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    #hs-adjust-bar button { padding: 0 12px; white-space: nowrap; border-radius: 22px; }
+    #hs-info-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    #hs-info-fields details { border-top: 1px solid #8094ab80; }
+    #hs-info-fields summary {
+      padding: 12px 2px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    #hs-media .form-group + .form-group { margin-top: 12px; }
+    #hs-link label { display: block; margin-bottom: 6px; }
+    #hs-jump-type[hidden] { display: none; }
 
     .popup-header {
       display: flex;
@@ -1128,7 +1171,6 @@
       flex-shrink: 0;
       padding: 12px 20px max(14px, env(safe-area-inset-bottom, 0px));
       border-top: 1px solid #E4E4E7;
-      background: inherit;
     }
     #hs-type-footer,
     #hs-form-footer {
@@ -1420,11 +1462,6 @@
     }
     .btn-position:hover { background: #F4F4F5; }
     .btn-position svg { width: 18px; height: 18px; flex-shrink: 0; }
-    #hotspot-popup.is-repositioning .btn-position {
-      background: #EFF6FF;
-      border-color: #2563EB;
-      color: #1D4ED8;
-    }
     .form-help {
       color: #71717A;
       font-size: 11px;
@@ -1507,25 +1544,25 @@
       .hotspot-photo-actions {
         width: 100%;
       }
-      body.hotspot-form-active #flat-map-inner {
-        align-self: flex-start;
-      }
-      #hotspot-popup {
-        left: calc(var(--hotspot-visual-left) + max(8px, env(safe-area-inset-left, 0px)));
-        right: calc(var(--hotspot-visual-right) + max(8px, env(safe-area-inset-right, 0px)));
+    }
+    @media (max-width: 700px) {
+      #hotspot-popup,
+      .info-popup {
+        --panel-top: calc(var(--tour-top) + 96px);
+        left: calc(var(--hotspot-visual-left) + max(8px, var(--app-safe-left)));
+        right: calc(var(--hotspot-visual-right) + max(8px, var(--app-safe-right)));
         top: auto;
-        bottom: calc(var(--hotspot-visual-bottom) + env(safe-area-inset-bottom, 0px));
+        bottom: calc(var(--hotspot-visual-bottom) + var(--panel-foot));
         width: auto;
         max-width: none;
-        max-height: min(
-          85dvh,
-          calc(var(--hotspot-visual-height) - 8px),
-          max(180px, calc(var(--hotspot-visual-height) - var(--app-top-offset) - 72px))
-        );
-        border-width: 2px 2px 0;
-        border-radius: 20px 20px 0 0;
-        box-shadow: 0 -10px 32px rgba(15,23,42,0.26);
       }
+      #hotspot-popup {
+        --panel-foot: var(--app-safe-bottom);
+        max-height: min(max(52dvh, 200px), calc(var(--hotspot-visual-height) - var(--panel-top) - var(--panel-foot)));
+        border-radius: 20px 20px 0 0;
+      }
+      .info-popup { height: min(40dvh, 420px); }
+      .info-popup-photo { max-height: 220px; }
       #hotspot-popup-content {
         padding-right: max(16px, env(safe-area-inset-right, 0px));
         padding-left: max(16px, env(safe-area-inset-left, 0px));
@@ -1538,6 +1575,12 @@
         padding-left: max(16px, env(safe-area-inset-left, 0px));
         padding-right: max(12px, env(safe-area-inset-right, 0px));
       }
+    }
+
+    @media (max-width: 420px), (max-height: 420px) {
+      #hotspot-popup-footer { padding: 6px 10px max(6px, var(--app-safe-bottom)); }
+      #hs-form-footer { gap: 6px; }
+      #hs-type-back-btn { padding: 0 8px; }
     }
 
     /* 保存中スピナー */
@@ -1596,32 +1639,6 @@
     }
     #toast svg { width: 17px; height: 17px; flex-shrink: 0; }
 
-    /* =============================================
-       操作ヒントバー（下部中央）
-    ============================================= */
-    #hint-bar {
-      position: absolute;
-      bottom: calc(var(--tour-foot) + 56px);
-      left: 50%;
-      transform: translateX(-50%);
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      padding: 0 14px;
-      height: 30px;
-      background: rgba(250,250,250,0.88);
-      border: 1px solid #E4E4E7;
-      border-radius: 8px;
-      pointer-events: none;
-      white-space: nowrap;
-    }
-    .hint-item {
-      display: flex; align-items: center; gap: 4px;
-      font-size: 12px; color: #A1A1AA;
-    }
-    .hint-item svg { width: 13px; height: 13px; }
-    .hint-sep { width: 1px; height: 14px; background: #D4D4D8; }
-
     /* Shared tour controls */
     #scene-nav {
       position: fixed;
@@ -1639,7 +1656,7 @@
       z-index: 105;
     }
     #scene-nav[hidden], body.hotspot-form-active #scene-nav,
-    body.hotspot-form-active #edit-banner, body.scene-list-open #hint-bar { display: none; }
+    body.hotspot-form-active #edit-banner { display: none; }
     #scene-nav button, #viewer-tools button, .scene-actions button {
       flex: none;
       display: inline-flex;
@@ -1800,10 +1817,9 @@
       max-height: calc(100dvh - 20px);
       overflow-y: auto;
       padding: 6px;
-      background: #FFFFFF;
-      border: 1px solid #E4E4E7;
+      max-height: calc(100dvh - 80px);
+      overflow-y: auto;
       border-radius: 12px;
-      box-shadow: 0 10px 28px rgba(0,0,0,0.12);
       pointer-events: auto;
       z-index: 260;
     }
@@ -1976,6 +1992,7 @@
     #hotspot-context-menu.visible { display: block; }
     .hs-context-btn {
       width: 100%;
+      min-height: 44px;
       padding: 9px 10px;
       border: none;
       border-radius: 8px;
@@ -2149,47 +2166,6 @@
       z-index: 10;
     }
 
-    /* =============================================
-       public閲覧向けモバイルUI
-    ============================================= */
-    @media (max-width: 700px) {
-      body.mobile-public-view .info-popup.mobile-info-sheet {
-        position: fixed;
-        left: 10px;
-        right: 10px;
-        bottom: calc(var(--tour-foot) + 56px);
-        top: auto;
-        width: auto;
-        max-width: none;
-        max-height: min(70dvh, 420px);
-        overflow-y: auto;
-        padding: 18px;
-        border-radius: 18px 18px 14px 14px;
-        box-shadow: 0 -10px 28px rgba(0,0,0,0.22);
-        animation: mobileSheetIn 0.18s ease;
-      }
-      body.mobile-public-view .info-popup-close {
-        min-width: 44px;
-        min-height: 44px;
-        font-size: 28px;
-      }
-      body.mobile-public-view .info-popup-title {
-        font-size: 17px;
-      }
-      body.mobile-public-view .info-popup-body {
-        font-size: 14px;
-        line-height: 1.65;
-      }
-      body.mobile-public-view .info-popup-photo {
-        max-height: 220px;
-      }
-    }
-
-    @keyframes mobileSheetIn {
-      from { opacity: 0; transform: translateY(18px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-
     /* アップロードモーダル */
     #upload-modal {
       position: fixed;
@@ -2269,7 +2245,8 @@
     .quiz-card-container {
       perspective: 1000px;
       max-height: calc(100dvh - 64px);
-      padding: 4px;
+      padding: 6px;
+      border-radius: 20px;
       overflow-y: auto;
       overscroll-behavior: contain;
     }
@@ -2301,7 +2278,7 @@
 
     .quiz-card {
       width: min(300px, calc(100vw - 40px));
-      height: min(400px, calc(var(--app-viewport-base) - 120px));
+      height: min(400px, calc(var(--app-viewport-base) - 142px));
       position: relative;
       transition: transform 0.6s;
       transform-style: preserve-3d;
@@ -2320,7 +2297,7 @@
       -webkit-backface-visibility: hidden;
       border-radius: 16px;
       padding: 28px 24px 24px;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28);
+      overflow-wrap: anywhere;
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -2328,9 +2305,8 @@
     }
 
     .quiz-card-front {
-      background: #ffffff;
       align-items: flex-start;
-      justify-content: center;
+      justify-content: safe center;
     }
     .quiz-card-front h3 {
       font-size: 13px;
@@ -2354,10 +2330,9 @@
     }
 
     .quiz-card-back {
-      background: #1e3a5f;
       transform: rotateY(180deg);
       align-items: flex-start;
-      justify-content: center;
+      justify-content: safe center;
     }
     .quiz-card-back h3 {
       font-size: 13px;
@@ -2373,14 +2348,6 @@
       color: #ffffff;
       line-height: 1.55;
       margin: 0;
-    }
-    #quiz-card-link {
-      display: inline-block;
-      font-size: 13px;
-      font-weight: 600;
-      color: #93c5fd;
-      text-decoration: underline;
-      align-self: flex-start;
     }
     #quiz-card-link.hidden { display: none; }
 
@@ -2470,15 +2437,11 @@
       .topbar-title { display: none; }
       .topbar-left { padding: 0 8px; }
       body:not(.public-view) .topbar-left svg { display: none; }
-      #edit-banner { padding: 6px; gap: 3px; font-size: 10px; }
     }
     @media (max-width: 350px) {
       #mode-badge { padding: 5px; }
       #mode-badge .dot { display: none; }
       .topbar-left { padding: 0 4px; }
-    }
-    @media (max-width: 420px), (max-height: 420px) {
-      #hint-bar { display: none; }
     }
 
     /* =============================================
@@ -2492,14 +2455,10 @@
     }
 
     #embed-modal,
-    .info-popup,
-    #hotspot-popup,
     #scene-settings-dialog,
     #scene-properties-dialog,
     #upload-modal-inner,
-    #scene-context-menu,
-    #hotspot-context-menu,
-    .quiz-card-front {
+    #scene-context-menu {
       background: var(--theme-surface);
       color: var(--theme-text);
       border-color: var(--theme-border);
@@ -2508,7 +2467,6 @@
 
     .topbar-title,
     .embed-modal-header,
-    .info-popup-title,
     .popup-header-title,
     .hs-type-btn-title,
     .scene-settings-reference,
@@ -2528,7 +2486,6 @@
     .form-help,
     .marker-style-summary,
     .hs-type-btn-desc,
-    .info-popup-body,
     .scene-settings-fieldset legend,
     .scene-settings-number-row label,
     .scene-settings-note,
@@ -2537,8 +2494,7 @@
     #upload-modal .upload-type-label,
     #upload-home-help,
     #upload-status,
-    #loading p,
-    .hint-item {
+    #loading p {
       color: var(--theme-text-soft);
     }
 
@@ -2614,7 +2570,6 @@
     }
 
     .embed-modal-header,
-    .info-popup-divider,
     #hotspot-popup-footer,
     #sidebar-back-btn,
     .scene-properties-row {
@@ -2654,7 +2609,6 @@
       color: var(--theme-text);
     }
 
-    #hotspot-popup,
     .marker-style-panel,
     .form-select,
     .hs-type-btn,
@@ -2664,7 +2618,7 @@
       color: var(--theme-edit-text);
     }
 
-    #hotspot-popup.is-repositioning {
+    .hs-type-btn:focus-visible {
       border-color: var(--theme-accent);
     }
 
@@ -2715,8 +2669,7 @@
     html[data-theme="dark"] #hotspot-popup .hotspot-photo-file-size {
       color: #A1A1AA;
     }
-    html[data-theme="dark"] #hotspot-popup .hotspot-audio-file-meta,
-    html[data-theme="dark"] #hotspot-popup .hotspot-audio-status {
+    html[data-theme="dark"] #hotspot-popup .hotspot-audio-file-meta {
       color: #A1A1AA;
     }
     html[data-theme="dark"] #hotspot-popup .hotspot-audio-open-editor {
@@ -2889,9 +2842,7 @@
       color: #FAFAFA;
     }
     html[data-theme="dark"] #hotspot-popup .hotspot-photo-action.danger,
-    html[data-theme="dark"] #hotspot-popup .hotspot-photo-error,
-    html[data-theme="dark"] #hotspot-popup .hotspot-audio-action.danger,
-    html[data-theme="dark"] #hotspot-popup .hotspot-audio-error {
+    html[data-theme="dark"] #hotspot-popup .hotspot-audio-action.danger {
       color: #FCA5A5;
     }
     html[data-theme="dark"] #hotspot-popup .popup-header-left svg,
@@ -2910,22 +2861,13 @@
       border-color: #FFFFFF;
       border-top-color: transparent;
     }
-    html[data-theme="dark"] #hotspot-popup.is-repositioning .btn-position {
-      background: #172554;
-      border-color: #60A5FA;
-      color: #BFDBFE;
-    }
 
-    .access-notice,
-    #hint-bar {
+    .access-notice {
       background: var(--theme-surface-translucent);
       border-color: var(--theme-border);
       color: var(--theme-text-muted);
     }
     .access-notice strong { color: var(--theme-text); }
-    .hint-sep {
-      background: var(--theme-border-strong);
-    }
 
     #toast.success {
       background: var(--theme-success-background);
@@ -3002,8 +2944,66 @@
     html[data-theme="dark"] #open-hotspot-folder-btn:hover:not(:disabled) {
       background: var(--theme-accent-soft);
     }
-    html[data-theme="dark"] .quiz-card-back {
-      background: #0F172A;
+    /* 文字を写真の明暗から保護し、ぼかしがない環境では不透明にする。 */
+    :root {
+      --spot-glass: #f5faffc4;
+      --spot-edge: #ffffffb0;
+      --spot-line: #60738a;
+    }
+    html[data-theme="dark"] {
+      --spot-glass: #0c192bd6;
+      --spot-edge: #ffffff55;
+      --spot-line: #99aec5;
+    }
+    :is(#hotspot-popup, .info-popup, .quiz-card-container, #hotspot-context-menu, .jump-hover-tooltip, #edit-banner) {
+      color: var(--tour-ink);
+      background: var(--theme-surface);
+      border: 1px solid var(--spot-edge);
+      box-shadow: 0 4px 18px #001c3a26, inset 0 1px 1px #ffffff80, inset 0 -1px 2px #ffffff30;
+    }
+    @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+      :is(#hotspot-popup, .info-popup, .quiz-card-container, #hotspot-context-menu, .jump-hover-tooltip, #edit-banner) {
+        background: linear-gradient(120deg, var(--tour-glint), transparent 50%, #ffffff0c), var(--spot-glass);
+        backdrop-filter: blur(15px) saturate(140%);
+        -webkit-backdrop-filter: blur(15px) saturate(140%);
+      }
+    }
+    #edit-banner[aria-pressed="true"] { color: #542800; background: #ffce87; border-color: #a44800; }
+    #hotspot-popup :is(.popup-header-title, .popup-close-btn, .form-label, .form-help, .hotspot-audio-status),
+    #hotspot-context-menu .hs-context-btn,
+    #quiz-card :is(h3, p, .flip-hint) { color: inherit; }
+    #hotspot-context-menu .danger,
+    #hotspot-popup :is(.hotspot-photo-error, .hotspot-audio-error) {
+      background: var(--theme-danger-background);
+      color: var(--theme-danger-text);
+      padding: 8px 10px;
+      border-radius: 8px;
+    }
+    #hotspot-popup :is(.btn-cancel, .btn-position, .marker-style-panel, .hs-type-btn, .hotspot-audio-open-editor),
+    #quiz-modal-close {
+      background: var(--theme-button-background);
+      color: var(--theme-text);
+      border: 1px solid var(--spot-line);
+    }
+    #hotspot-popup :is(.btn-cancel, .btn-position, .hs-type-btn, .marker-style-toggle):hover,
+    .info-popup-close:hover, #quiz-modal-close:hover { background: var(--theme-surface-hover); }
+    #hotspot-popup :is(.hs-type-btn-title, .hs-type-btn-desc, .marker-style-toggle-label, .marker-style-summary),
+    .info-popup-photo-placeholder, .info-popup-audio-status { color: var(--theme-text); }
+    #hotspot-popup :is(.popup-header-left svg, .hs-type-btn svg, .marker-style-chevron) { color: var(--theme-accent); }
+    #hotspot-popup :is(input, select, textarea) {
+      color: var(--theme-text);
+      background-color: var(--theme-input-background);
+      border-color: var(--spot-line);
+      font-size: 16px;
+    }
+    #hotspot-popup ::placeholder { color: var(--theme-text-muted); opacity: 1; }
+    #hotspot-popup .error { border-color: var(--theme-danger-text); }
+    #hotspot-popup .hotspot-photo-action, #hotspot-popup .hotspot-audio-action { border-color: var(--spot-line); }
+    #hotspot-popup .btn-save, #quiz-flip-button { background: #095bb5; color: white; }
+    #hotspot-popup .btn-save:hover:not(:disabled), #quiz-flip-button:hover { background: #08488e; }
+    #hotspot-popup summary:focus-visible { outline: 3px solid var(--theme-focus-ring); outline-offset: -3px; }
+    @media (prefers-reduced-motion: reduce) {
+      .quiz-card, .marker-style-chevron { transition: none; }
     }
 
     /* HEMISPHERE_AUDIO_EDITOR_STYLES_START */

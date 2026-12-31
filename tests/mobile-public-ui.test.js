@@ -59,15 +59,13 @@ test('mobile and desktop share a keyboard accessible scene list', () => {
   assert.match(readStyles(), /#scene-list\s*\{[^}]*overflow-x:\s*auto/);
 });
 
-test('mobile public hotspot details use bottom sheet class and CSS', () => {
+test('mobile hotspot details use the same bottom sheet in every viewing mode', () => {
   const app = readApp();
   const styles = readStyles();
   const markerBody = getFunctionBody(app, 'onMarkerClick');
 
-  assert.match(markerBody, /isPublicViewingMode\(\)\s*&&\s*isSmallViewport\(\)/);
-  assert.match(markerBody, /mobile-info-sheet/);
-  assert.match(styles, /body\.mobile-public-view[\s\S]*\.info-popup\.mobile-info-sheet/);
-  assert.match(styles, /max-height:\s*min\(70dvh/);
+  assert.doesNotMatch(markerBody, /isPublicViewingMode\(|popup\.style\.(left|top)/);
+  assert.match(styles, /@media\s*\(max-width:\s*700px\)[\s\S]*\.info-popup[\s\S]*top:\s*auto/);
 });
 
 test('mobile public viewing removes topbar offset and enlarges viewer controls', () => {
