@@ -72,10 +72,10 @@
 
 ### P1　原本を分け、配布ファイルを維持する
 
-- [ ] 新規 `tests/build-app.test.js` で出力の欠落・二重挿入・順序違い・生成漏れを検出する。`node --test tests/build-app.test.js` で確認する。
-- [ ] `Code.js` と `app.html` から、編集認証、スポット保存、設置・移行、編集画面制御のまとまりを `src/server/{access,hotspots,setup}.js` と `src/client/edit.js` に順序を維持して切り出す。残りは `src/server/main.js` と `src/client/app.html` に置き、必要な位置に挿入目印を置く。無関係な処理の書換えや全関数の細分化はしない。
-- [ ] `scripts/build-app.js` を Node 標準機能で作り、明示した順序で原本を組み立てて直下の `Code.js` と `app.html` を再生成する。`--check` は書込なしで不一致を検出する。`scripts/sync-audio-vendor.js` は音声領域の生成元を一つに保ち、生成済みコードの二重管理を避ける。`index.html` と `styles.html` は直接編集を継続する。
-- [ ] 同じ原本から2回生成して差分0。分割前の7本との比較も改行正規化後に一致させる。スクリプト順、GAS公開関数名、音声の遅延読込、画像配信の生成処理は変更しない。
+- [x] 新規 `tests/build-app.test.js` で出力の欠落・二重挿入・順序違い・生成漏れを検出する。`node --test tests/build-app.test.js` で確認する。
+- [x] `Code.js` と `app.html` から、編集認証、スポット保存、設置・移行、編集画面制御のまとまりを `src/server/{access,hotspots,setup}.js` と `src/client/edit.js` に順序を維持して切り出す。残りは `src/server/main.js` と `src/client/app.html` に置き、必要な位置に挿入目印を置く。無関係な処理の書換えや全関数の細分化はしない。
+- [x] `scripts/build-app.js` を Node 標準機能で作り、明示した順序で原本を組み立てて直下の `Code.js` と `app.html` を再生成する。`--check` は書込なしで不一致を検出する。`scripts/sync-audio-vendor.js` は音声領域の生成元を一つに保ち、生成済みコードの二重管理を避ける。`index.html` と `styles.html` は直接編集を継続する。
+- [x] 同じ原本から2回生成して差分0。分割前の7本との比較も改行正規化後に一致させる。スクリプト順、GAS公開関数名、音声の遅延読込、画像配信の生成処理は変更しない。
 
 ### P2　テストを個別・並列で実行できるようにする
 
@@ -179,3 +179,4 @@
 
 - 2027-01-01　主担当は grampus の Orca 予約 run 8（Codex GPT-6.3 Astra xhigh 指定）。先行の統合検証・最終監査・プッシュを含む `e5f02fd` が origin と一致。別の担当が不在であることと、自分の予約の停止を確認。工程0で配布7本、外部39関数、アプリの呼出箇所26件を照合。
 - 工程0　Node 464件、vendor、ブラウザ通常602件と別途撮影10件が成功。実画像5組の中央値は初回199.6 ms、移動165.2 ms、再訪151.5 ms。編集とプレビュー間で画像再取得・追加RPCなし。
+- P1　Orca `hem-class-p1`、GPT-6.3 Astra high、`bd7ac12` → `6a534b5`。分割後 Node 467件成功。主担当が統合し、新規3件、生成物と基準7本の一致を再確認。
