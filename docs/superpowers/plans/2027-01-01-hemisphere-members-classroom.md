@@ -106,7 +106,7 @@
 
 ### C　Classroomから担当クラスを読む
 
-- [ ] `tests/classroom-import.test.js` に2ページ以上のクラスと生徒、担当外、空名簿、メール欠落、権限不足、途中失敗、同じページの反復、確認後の担当変更を用意。`node --test tests/classroom-import.test.js` で失敗時に登録0件を確認する。
+- [x] `tests/classroom-import.test.js` に2ページ以上のクラスと生徒、担当外、空名簿、メール欠落、権限不足、途中失敗、同じページの反復、確認後の担当変更を用意。`node --test tests/classroom-import.test.js` で失敗時に登録0件を確認する。
 - [ ] 新規 `src/server/classroom.js` の `listClassroomCourses` と `listClassroomStudents` は設置者本人と実行者の一致を確認してからAPIを呼ぶ。`Classroom.Courses.list({teacherId:'me', courseStates:['ACTIVE']})` で担当を限定し、選択先が担当内か再確認して `Classroom.Courses.Students.list` を使う。両方とも `nextPageToken` がなくなるまで同じ条件で取得する。
 - [ ] 氏名は候補確認中だけ使用し、メールは個別に表示できるようにする。確定時に担当と選択した生徒の所属・メールを再照合する。候補が変化した場合は再確認を求める。名簿全体、氏名、クラスIDをログ・ブラウザ永続領域・共有キャッシュに残さない。Classroom側への書込や招待メール送信は行わない。
 - [ ] `docs/classroom-setup.md` に任意の高度なサービス Classroom v1 と `classroom.courses.readonly`、`classroom.rosters.readonly`、`classroom.profile.emails` の設定手順を記す。`appsscript.json` の既存Drive設定を維持し、連携しない環境でClassroomの承認を要求しないことを検証する。連携未設定ならメール貼付を案内する。
@@ -183,3 +183,4 @@
 - P2　Orca `hem-class-p2`、GPT-6.3 Astra high、`bd7ac12` → `a6e7320`、統合 `cb01864`。4391・4392番で同一8件ずつ並列成功。主担当が統合後の生成一致と Node 470件を確認。
 - P3　主担当が起動コマンドと開発手順を追加。`clasp -P .clasp.json.example status` で原本や試験を除く配布7本と照合。配布フィルターの試験も7本の明示指定に合わせた。
 - P3　構成整理版 `93a97ea` をクリーンな状態で確認。主担当の `npm ci` → `npm run validate` は Node 470件、ブラウザ通常603件成功。撮影用も別途10件成功、配布7本一致、差分検査成功。
+- C　Orca `hem-class-c`、GPT-6.3 Astra high、`e686b87` → `577b15a`。単独25件と Node 495件が成功。主担当も単独25件を再確認。実際の本人・実行者判定との結合は I、名簿登録と画面の確認は B・F 統合後。標準マニフェストには Classroom の指定なし。GAS の承認画面は未確認。
