@@ -48,7 +48,6 @@ for (const width of [390, 1360]) test(`100枚を閉じた一覧で一括取得�
     metadata: __HARNESS_CALLS__.filter(c => c.method === 'loadHotspots').length,
     gasImages: __HARNESS_CALLS__.filter(c => /SceneThumbnail$|getImageDataUri/.test(c.method)).length
   }));
-  console.log({ width, ...initial, thumbnails: thumbnails.length, originals: originals.length });
   expect.soft(initial.insertions).toBe(100);
   expect(initial.metadata).toBeGreaterThan(0);
   expect(initial.gasImages).toBe(0);
@@ -74,7 +73,6 @@ for (const width of [390, 1360]) test(`100枚を閉じた一覧で一括取得�
     const first = Number(visible[0].split('-')[1]);
     const allowed = ['scene-' + (first - 1), ...visible, 'scene-' + (first + visible.length)];
     const requested = thumbnails.slice(before);
-    console.log({ width, position, visible: visible.length, requested: requested.length, peak });
     expect(requested).toEqual(expect.arrayContaining(visible));
     expect(requested.filter(id => !allowed.includes(id))).toEqual([]);
     expect(new Set(requested).size).toBe(requested.length);

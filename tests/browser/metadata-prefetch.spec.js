@@ -4,6 +4,32 @@ let server;
 test.beforeAll(async () => { server = await startHarnessServer(); });
 test.afterAll(async () => { if (server) await server.close(); });
 
+for (const retry of [false, true]) {
+  const entry = retry ? '初回失敗から互換表示で再試行' : '写真のないルートから移動';
+  test(`${entry}後にジャンプ先読み無効でも一覧の情報取得を再開する`, async ({ page }) => {
+    await page.addInitScript(retry => document.addEventListener('DOMContentLoaded', () => {
+      if (retry) __HARNESS_BEHAVIOR__.pannellum = { queue: ['failed', 'loaded'] };
+      else __HARNESS_BEHAVIOR__.getConfig = { response: { images: [
+        { id: 'fixture-subfolder', name: '別館', type: 'folder' }
+      ] } };
+    }), retry);
+    await page.goto('/?mode=public&delivery=direct&hotspotPrefetch=0&thumbnailDelivery=gas');
+    if (!retry) {
+      await page.locator('#scene-list-toggle').click();
+      await page.getByRole('button', { name: '別館' }).press('Enter');
+    }
+    const start = page.getByRole('button', { name: retry ? '互換表示で再試行' : '中庭パノラマ', exact: true });
+    await expect(start).toBeVisible();
+    const reads = () => page.evaluate(() => __HARNESS_CALLS__
+      .filter(c => c.method === 'loadHotspots' && c.completedAt).map(c => c.args[0]));
+    await page.waitForTimeout(500); // Let the initial 350 ms queue timer expire with no scene ready.
+    expect(await reads()).toEqual(retry ? ['fixture-scene-360'] : []);
+    await start.click();
+    await expect(page.locator('#loading')).toBeHidden();
+    await expect.poll(reads).toEqual(['fixture-scene-360', 'fixture-scene-2d']);
+  });
+}
+
 for (const setting of ['0', '1', 'default']) test(`first selection uses ${setting === '0' ? 'network' : 'prefetched'} metadata with direct images (${setting})`, async ({ page }) => {
   const enabled = setting !== '0';
   const query = setting === 'default' ? '' : `&metadataPrefetch=${setting}`;

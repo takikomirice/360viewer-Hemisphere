@@ -4,7 +4,14 @@ let server;
 test.beforeAll(async () => { server = await startHarnessServer(); });
 test.afterAll(async () => { if (server) await server.close(); });
 
-for (const setting of ['saveData', '2g', 'off', 'high', 'enabled']) {
+for (const { setting, saveData = false, query = '' } of [
+  { setting: 'saveData', saveData: true },
+  { setting: 'saveData+off', saveData: true, query: '&hotspotPrefetch=0' },
+  { setting: '2g' },
+  { setting: 'off', query: '&hotspotPrefetch=0' },
+  { setting: 'high', query: '&quality=high' },
+  { setting: 'enabled' }
+]) {
   test(`ジャンプ20件の原画像は操作まで取得しない ${setting}`, async ({ page }) => {
     const originals = [], thumbnails = [];
     await page.route('https://lh3.googleusercontent.com/d/**', route => {
@@ -13,9 +20,9 @@ for (const setting of ['saveData', '2g', 'off', 'high', 'enabled']) {
       return route.fulfill({ contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' },
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"/>' });
     });
-    await page.addInitScript(setting => {
+    await page.addInitScript(({ setting, saveData }) => {
       Object.defineProperty(navigator, 'connection', { value: {
-        saveData: setting === 'saveData', effectiveType: setting === '2g' ? '2g' : '4g'
+        saveData, effectiveType: setting === '2g' ? '2g' : '4g'
       } });
       document.addEventListener('DOMContentLoaded', () => {
         const images = Array.from({ length: 21 }, (_, i) => ({
@@ -27,15 +34,12 @@ for (const setting of ['saveData', '2g', 'off', 'high', 'enabled']) {
         __HARNESS_BEHAVIOR__.getConfig = { response: { images } };
         __HARNESS_BEHAVIOR__.loadHotspots = { queue: [{ response: { hotspots } }] };
       });
-    }, setting);
-    const query = setting === 'off' || setting === 'saveData' ? '&hotspotPrefetch=0' : setting === 'high' ? '&quality=high' : '';
+    }, { setting, saveData });
     await page.goto('/?mode=public&delivery=base64&perf=1' + query);
     await expect(page.locator('#loading')).toBeHidden();
     await expect(page.locator('.hs-marker')).toHaveCount(20);
     await page.waitForTimeout(1000);
     const reads = method => page.evaluate(method => __HARNESS_CALLS__.filter(c => c.method === method).map(c => c.args[0]), method);
-    const metadata = await reads('loadHotspots');
-    console.log({ setting, metadata, thumbnails: thumbnails.length, originals: originals.length });
     expect(originals).toHaveLength(0);
     expect(thumbnails).toHaveLength(0);
     expect(await reads('getImageDataUri')).toEqual(['scene-0']);
@@ -63,7 +67,7 @@ for (const setting of ['saveData', '2g', 'off', 'high', 'enabled']) {
       await page.clock.runFor(1);
       expect(await reads('getImageDataUri')).toEqual(['scene-0', 'scene-20', 'scene-19']);
     } else {
-      if (setting === '2g' || setting === 'saveData') expect(metadata).toEqual(['scene-0']);
+      if (setting === '2g' || saveData) expect(await reads('loadHotspots')).toEqual(['scene-0']);
       await marker.focus();
       await page.waitForTimeout(400);
       expect(await reads('getImageDataUri')).toEqual(['scene-0']);

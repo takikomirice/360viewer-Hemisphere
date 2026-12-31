@@ -4711,7 +4711,6 @@ function prioritizeJumpMetadata(hotspots) {
       sceneMetadataPrefetchPriority.push(id);
     }
   }
-  sceneMetadataPrefetchResume();
 }
 
 /**
@@ -4843,6 +4842,7 @@ function loadScene(imgData, preferredYaw, preferredPitch) {
     clearTimeout(sceneLoadTimer);
     if (autoFallbackController) autoFallbackController.cancel();
     endSceneLoad('loaded');
+    if (sceneMetadataPrefetchResume) sceneMetadataPrefetchResume();
     hotspotPreparation.then(function (prepared) {
       if (isCurrentSceneLoadRequest(loadGeneration, imgData.id)) scheduleHotspotMediaPrefetch(prepared.hotspots);
     });
