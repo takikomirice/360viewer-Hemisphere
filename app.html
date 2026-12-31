@@ -1070,7 +1070,9 @@ var hotspotMoveState = {
   mode2D: false,
   listenersAttached: false
 };
-// 新規追加専用。既存マーカー移動の hotspotMoveState とは独立して管理する。
+// フォーム内の仮マーカー。メニューから即時保存する hotspotMoveState とは独立。
+var hotspotPositionHistory = [];
+var hotspotPositionIndex = -1;
 var hotspotDraftState = {
   active: false,
   startSceneId: '',
@@ -5858,7 +5860,7 @@ function getHotspotDraftAppearance() {
 function buildHotspotDraftMarkerElement(container, args) {
   renderMarkerAppearance(container, args.markerShape, args.markerColor, args.markerIcon);
   container.classList.add('hs-marker-draft');
-  container.style.pointerEvents = 'none';
+  container.classList.toggle('hs-marker-jump', currentPopupMode === 'jump');
   hotspotDraftState.draftElement = container;
 }
 
@@ -5877,7 +5879,6 @@ function renderHotspotDraftAtCoordinates() {
       positioner.style.pointerEvents = 'none';
       var marker = createStandaloneMarkerElement(appearance);
       marker.classList.add('hs-marker-draft');
-      marker.style.pointerEvents = 'none';
       positioner.appendChild(marker);
       inner.appendChild(positioner);
       hotspotDraftState.draftElement = marker;
@@ -5919,7 +5920,7 @@ function updateHotspotDraftAppearance() {
     appearance.markerIcon
   );
   hotspotDraftState.draftElement.classList.add('hs-marker-draft');
-  hotspotDraftState.draftElement.style.pointerEvents = 'none';
+  hotspotDraftState.draftElement.classList.toggle('hs-marker-jump', currentPopupMode === 'jump');
   return true;
 }
 
@@ -5957,6 +5958,32 @@ function setHotspotDraftCoordinates(coordinates) {
   return renderHotspotDraftAtCoordinates();
 }
 
+function recordHotspotPosition(coordinates) {
+  var current = hotspotPositionHistory[hotspotPositionIndex];
+  if (current && current.pitch === coordinates.pitch && current.yaw === coordinates.yaw) return;
+  hotspotPositionIndex += 1;
+  hotspotPositionHistory.length = hotspotPositionIndex;
+  hotspotPositionHistory.push({ pitch: coordinates.pitch, yaw: coordinates.yaw });
+}
+
+function clearHotspotPositionHistory() {
+  hotspotPositionHistory.length = 0;
+  hotspotPositionIndex = -1;
+}
+
+function syncHotspotPositionButtons() {
+  document.getElementById('hs-position-undo').disabled = hotspotPositionIndex <= 0;
+  document.getElementById('hs-position-redo').disabled = hotspotPositionIndex + 1 >= hotspotPositionHistory.length;
+}
+
+function stepHotspotPosition(delta) {
+  var next = hotspotPositionIndex + delta;
+  if (!hotspotDraftState.repositioning || hotspotDraftState.pointerDown || !hotspotPositionHistory[next]) return;
+  hotspotPositionIndex = next;
+  setHotspotDraftCoordinates(hotspotPositionHistory[next]);
+  syncHotspotPositionButtons();
+}
+
 function getHotspotDraftCoordinatesFromPointer(evt) {
   if (!hotspotDraftState.active || !evt || !isFinite(evt.clientX) || !isFinite(evt.clientY)) return null;
   if (String(currentFileId || '') !== hotspotDraftState.startSceneId ||
@@ -5964,7 +5991,9 @@ function getHotspotDraftCoordinatesFromPointer(evt) {
     handleUnexpectedHotspotSceneChange();
     return null;
   }
-  if (shouldIgnorePanoramaPointer(evt)) return null;
+  // キャプチャ中の event.target は指の下の要素とは限らない。
+  var target = document.elementFromPoint(evt.clientX, evt.clientY);
+  if (!target || (!target.closest('.hs-marker-draft') && shouldIgnorePanoramaPointer({ target: target }))) return null;
   if (hotspotDraftState.mode2D) {
     return get2DHotspotCoordinates(
       evt.clientX,
@@ -6024,45 +6053,54 @@ function isHotspotDraftPointerDrag(start, evt) {
 }
 
 function onHotspotDraftPointerDown(evt) {
-  if (!hotspotDraftState.active || !hotspotDraftState.repositioning) return;
-  if (evt.button != null && evt.button !== 0) return;
-  var coordinates = getHotspotDraftCoordinatesFromPointer(evt);
-  if (!coordinates) return;
+  if (!hotspotDraftState.repositioning || hotspotDraftState.pointerDown || evt.button !== 0 || !evt.isPrimary) return;
+  var marker = !!evt.target.closest('.hs-marker-draft');
+  if (marker) {
+    evt.preventDefault();
+    evt.stopPropagation();
+    // 360°では再描画のたびにマーカーのDOMが置き換わる。
+    document.body.setPointerCapture(evt.pointerId);
+  } else if (!getHotspotDraftCoordinatesFromPointer(evt)) return;
   hotspotDraftState.pointerDown = {
+    marker: marker,
     pointerId: evt.pointerId,
     clientX: evt.clientX,
     clientY: evt.clientY
   };
-  hotspotDraftState.pointerPosition = { clientX: evt.clientX, clientY: evt.clientY };
-  setHotspotDraftCoordinates(coordinates);
 }
 
 function onHotspotDraftPointerMove(evt) {
-  if (!hotspotDraftState.active || !hotspotDraftState.repositioning) return;
-  if (!isFinite(evt.clientX) || !isFinite(evt.clientY)) return;
-  hotspotDraftState.pointerPosition = { clientX: evt.clientX, clientY: evt.clientY, target: evt.target };
+  var start = hotspotDraftState.pointerDown;
+  if (!start || start.pointerId !== evt.pointerId) return;
+  if (isHotspotDraftPointerDrag(start, evt)) start.dragged = true;
+  if (!start.marker || !start.dragged) return;
+  hotspotDraftState.pointerPosition = { clientX: evt.clientX, clientY: evt.clientY };
   scheduleHotspotDraftRender();
 }
 
 function onHotspotDraftPointerUp(evt) {
-  if (!hotspotDraftState.active || !hotspotDraftState.repositioning) return;
   var start = hotspotDraftState.pointerDown;
-  if (!start) return;
-  if (start.pointerId != null && evt.pointerId != null && start.pointerId !== evt.pointerId) return;
+  if (!start || start.pointerId !== evt.pointerId) return;
   hotspotDraftState.pointerDown = null;
+  hotspotDraftState.pointerPosition = null;
+  suppressHotspotMoveFollowupClick();
+  var dragged = start.dragged || isHotspotDraftPointerDrag(start, evt);
+  // マーカーはドラッグ、背景はクリックだけを位置指定として扱う。
+  if (start.marker !== dragged) return;
   var coordinates = getHotspotDraftCoordinatesFromPointer(evt);
-  if (coordinates) setHotspotDraftCoordinates(coordinates);
-  if (isHotspotDraftPointerDrag(start, evt)) {
-    suppressHotspotMoveFollowupClick();
+  if (!coordinates) {
+    if (start.marker) setHotspotDraftCoordinates(hotspotPositionHistory[hotspotPositionIndex]);
     return;
   }
-  if (!coordinates) return;
-  suppressHotspotMoveFollowupClick();
-  finishHotspotDraftReposition();
+  setHotspotDraftCoordinates(coordinates);
+  recordHotspotPosition(coordinates);
+  syncHotspotPositionButtons();
+  if (!start.marker) finishHotspotDraftReposition();
 }
 
-function onHotspotDraftPointerCancel() {
-  cancelHotspotDraftReposition();
+function onHotspotDraftPointerCancel(evt) {
+  var start = hotspotDraftState.pointerDown;
+  if (start && start.pointerId === evt.pointerId) cancelHotspotDraftReposition();
 }
 
 function updateHotspotDraftPositionStatus(message) {
@@ -6071,39 +6109,35 @@ function updateHotspotDraftPositionStatus(message) {
 }
 
 function startHotspotDraftReposition() {
-  if (!hotspotDraftState.active || editingHotspot) return false;
+  if (!canEdit || !isEditMode || hotspotSaveUiRequestId || !validateHotspotFormScene()) return false;
   if (hotspotDraftState.repositioning) return true;
-  hotspotDraftState.positionBeforeChange = {
-    pitch: hotspotDraftState.coordinates.pitch,
-    yaw: hotspotDraftState.coordinates.yaw
-  };
+  if (editingHotspot && !hotspotDraftState.active) {
+    startHotspotDraft({ pitch: pendingPitch, yaw: pendingYaw });
+  }
+  if (!hotspotDraftState.draftElement) return false;
+  hotspotDraftState.positionBeforeChange = hotspotDraftState.coordinates;
+  recordHotspotPosition(hotspotDraftState.coordinates);
+  syncHotspotPositionButtons();
   hotspotDraftState.repositioning = true;
   hotspotDraftState.pointerDown = null;
   hotspotDraftState.pointerPosition = null;
   document.getElementById('hotspot-popup').classList.add('is-repositioning');
-  document.querySelector('#hs-adjust-bar button').focus({ preventScroll: true });
+  document.body.classList.add('is-adjusting-position');
+  document.getElementById('hs-position-cancel').focus({ preventScroll: true });
   document.getElementById('hs-change-position-btn').setAttribute('aria-pressed', 'true');
-  updateHotspotDraftPositionStatus('画像上で位置を選んでください。ドラッグは視点移動、Escは元の位置へ戻します。');
   attachHotspotDraftListeners();
   return true;
 }
 
-function finishHotspotDraftReposition() {
+function cancelHotspotDraftReposition() {
   if (!hotspotDraftState.repositioning) return false;
-  hotspotDraftState.repositioning = false;
-  hotspotDraftState.positionBeforeChange = null;
-  hotspotDraftState.pointerDown = null;
-  hotspotDraftState.pointerPosition = null;
-  detachHotspotDraftListeners();
-  document.getElementById('hotspot-popup').classList.remove('is-repositioning');
-  restoreHotspotPositionButton();
-  updateHotspotDraftPositionStatus('新しい位置を確定しました。');
-  return true;
+  setHotspotDraftCoordinates(hotspotDraftState.positionBeforeChange);
+  clearHotspotPositionHistory();
+  return finishHotspotDraftReposition(true);
 }
 
-function cancelHotspotDraftReposition() {
-  if (!hotspotDraftState.active || !hotspotDraftState.repositioning) return false;
-  var previous = hotspotDraftState.positionBeforeChange;
+function finishHotspotDraftReposition(cancelled) {
+  if (!hotspotDraftState.repositioning || (!cancelled && hotspotDraftState.pointerDown)) return false;
   hotspotDraftState.repositioning = false;
   hotspotDraftState.positionBeforeChange = null;
   hotspotDraftState.pointerDown = null;
@@ -6113,10 +6147,13 @@ function cancelHotspotDraftReposition() {
     hotspotDraftState.rafId = null;
   }
   detachHotspotDraftListeners();
-  if (previous) setHotspotDraftCoordinates(previous);
+  document.body.classList.remove('is-adjusting-position');
   document.getElementById('hotspot-popup').classList.remove('is-repositioning');
+  if (cancelled && editingHotspot && pendingPitch === editingHotspot.pitch && pendingYaw === editingHotspot.yaw) {
+    cleanupHotspotDraft();
+  }
   restoreHotspotPositionButton();
-  updateHotspotDraftPositionStatus('位置の変更を取り消しました。');
+  updateHotspotDraftPositionStatus(cancelled ? '位置の変更を取り消しました。' : '新しい位置を確定しました。');
   return true;
 }
 
@@ -6127,6 +6164,8 @@ function restoreHotspotPositionButton() {
 }
 
 function cleanupHotspotDraft() {
+  clearHotspotPositionHistory();
+  document.body.classList.remove('is-adjusting-position');
   if (hotspotDraftState.rafId !== null) {
     cancelAnimationFrame(hotspotDraftState.rafId);
   }
@@ -6684,9 +6723,7 @@ function setPopupMode(mode) {
   var typeBackBtn  = document.getElementById('hs-type-back-btn');
   var labelGroup   = document.getElementById('input-label-group');
   var labelInput   = document.getElementById('input-label');
-  var positionControls = document.getElementById('hs-position-controls');
   document.querySelector('#marker-icon [value="quiz"]').disabled = !!editingHotspot || mode === 'jump';
-  if (positionControls) positionControls.style.display = editingHotspot ? 'none' : '';
   if (labelGroup) labelGroup.style.display = mode === 'jump' ? 'none' : '';
   if (labelInput) {
     labelInput.disabled = mode === 'jump';
@@ -8116,6 +8153,7 @@ function closePopup(options) {
 //  ホットスポット保存（GAS呼び出し）
 // =============================================
 function onSaveClick() {
+  if (hotspotDraftState.repositioning) return;
   if (!canEdit) {
     closePopup();
     return;

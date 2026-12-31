@@ -489,7 +489,7 @@ test('調整取消と新規・既存フォームの閉鎖で起点にフォー�
   await page.locator('.hs-type-btn').first().press('Enter');
   const adjust = page.locator('#hs-change-position-btn');
   await adjust.press('Enter');
-  await expect(page.locator('#hs-adjust-bar button')).toBeFocused();
+  await expect(page.getByRole('button', { name: '調整を取消' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(adjust).toBeFocused();
   await page.locator('#hs-back-btn').press('Enter');
@@ -2070,9 +2070,9 @@ for (const viewport of viewports) {
       await expect(page.locator('#hotspot-popup')).toHaveClass(/is-repositioning/);
       await page.mouse.move(moveStart.x, moveStart.y);
       await page.evaluate(() => new Promise(requestAnimationFrame));
-      const followedState = await readDraftState(page);
-      expect(followedState.repositioning).toBe(true);
-      expect(followedState.coordinates).not.toEqual(initialState.coordinates);
+      const hoveredState = await readDraftState(page);
+      expect(hoveredState.repositioning).toBe(true);
+      expect(hoveredState.coordinates).toEqual(initialState.coordinates);
 
       await page.mouse.down();
       await page.mouse.move(dragEnd.x, dragEnd.y, { steps: 4 });
@@ -2105,7 +2105,7 @@ for (const viewport of viewports) {
       const beforeEscape = (await readDraftState(page)).coordinates;
       await page.locator('#hs-change-position-btn').click();
       await page.mouse.move(dragEnd.x, dragEnd.y);
-      await expect.poll(async () => (await readDraftState(page)).coordinates).not.toEqual(beforeEscape);
+      expect((await readDraftState(page)).coordinates).toEqual(beforeEscape);
       await page.keyboard.press('Escape');
       const restored = await readDraftState(page);
       expect(restored.repositioning).toBe(false);
@@ -2924,7 +2924,7 @@ for (const sceneType of ['2D', '360']) {
     await page.evaluate(() => new Promise(requestAnimationFrame));
     expect((await readDraftState(page)).coordinates).toEqual(before.coordinates);
     await page.locator('#toolbar-theme-toggle').click();
-    await page.locator('#hs-adjust-bar button').click();
+    await page.getByRole('button', { name: '調整を取消' }).click();
     expect((await readDraftState(page)).coordinates).toEqual(before.coordinates);
     expect((await readDraftState(page)).repositioning).toBe(false);
     await page.locator('#btn-save').click();
@@ -2933,3 +2933,166 @@ for (const sceneType of ['2D', '360']) {
     expect(saved).toMatchObject(before.coordinates);
   });
 }
+
+test.describe('位置調整中', () => {
+  test.use({ hasTouch: true });
+
+  const coordinates = page => page.evaluate(() => editingHotspot
+    ? { pitch: pendingPitch, yaw: pendingYaw } : hotspotDraftState.coordinates);
+  const writes = page => page.evaluate(() => __HARNESS_CALLS__.filter(c =>
+    c.method === 'saveHotspot' || c.method === 'updateHotspot'));
+
+  async function dragMarker(page, x, y) {
+    const marker = await page.locator('.hs-marker-draft').boundingBox();
+    await page.mouse.move(marker.x + marker.width / 2, marker.y + marker.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 5 });
+    await page.mouse.up();
+  }
+
+  for (const sceneType of ['360', '2D']) {
+    for (const existing of [false, true]) {
+      test(`位置調整中だけマーカーをドラッグできる ${sceneType} ${existing ? '既存' : '新規'}`, async ({ page }) => {
+        await openHarness(page, viewports[1], { mode: 'edit', sceneType });
+        await activateEditing(page);
+        if (existing) await (await addPanelSpots(page)).first().click();
+        else await openNewHotspotForm(page, sceneType);
+        await page.locator('#input-label').fill('位置と添付');
+        const original = await coordinates(page);
+        const adjust = page.locator('#hs-change-position-btn');
+        const undo = page.getByRole('button', { name: '位置を戻す' });
+        const redo = page.getByRole('button', { name: '位置をやり直す' });
+        await expect(adjust).toBeVisible();
+        await adjust.click();
+        const view = () => page.evaluate(() => is2DMode ? null : [viewer.getYaw(), viewer.getPitch()]);
+        const before = await view();
+        await dragMarker(page, 512, 384);
+        expect(await view()).toEqual(before);
+        const moved = await coordinates(page);
+        const area = await page.locator(sceneType === '360' ? '#panorama' : '#flat-map-img').boundingBox();
+        const x = (512 - area.x) / area.width;
+        const y = (384 - area.y) / area.height;
+        expect(moved.yaw).toBeCloseTo(before ? before[0] + x * 360 - 180 : x * 100, 3);
+        expect(moved.pitch).toBeCloseTo(before ? before[1] + 90 - y * 180 : y * 100, 3);
+        await undo.press('Enter');
+        expect(await coordinates(page)).toEqual(original);
+        await expect(undo).toBeDisabled();
+        await redo.click();
+        expect(await coordinates(page)).toEqual(moved);
+        await page.getByRole('button', { name: '調整を取消' }).click();
+        const restored = await coordinates(page);
+        expect(restored).toEqual(original);
+        if (existing) await expect(page.locator('.hs-marker-draft')).toHaveCount(0);
+        const writeCalls = await writes(page);
+        expect(writeCalls).toHaveLength(0);
+
+        await adjust.click();
+        await expect(undo).toBeDisabled();
+        await expect(redo).toBeDisabled();
+        await dragMarker(page, 430, 420);
+        await undo.click();
+        await dragMarker(page, 512, 384);
+        await expect(redo).toBeDisabled();
+        await page.getByRole('button', { name: '調整を完了' }).click();
+        await expect(page.locator('.hs-marker-draft')).toHaveCSS('pointer-events', 'none');
+        await page.locator('#btn-save').click();
+        await expect(page.locator('#hotspot-popup')).toBeHidden();
+        const saved = await writes(page);
+        expect(saved).toHaveLength(1);
+        expect(saved[0].method).toBe(existing ? 'updateHotspot' : 'saveHotspot');
+        expect(saved[0].args[0]).toMatchObject({ ...moved, label: '位置と添付' });
+        if (existing) expect(saved[0].args[0]).toMatchObject({ photoId: 'a.jpg', audioId: 'a.mp3' });
+        await expect(page.locator('.hs-marker-draft')).toHaveCount(0);
+      });
+    }
+
+    test(`背景ドラッグ、タッチ中断とEscで誤保存しない ${sceneType}`, async ({ page }) => {
+      await openHarness(page, viewports[2], { mode: 'edit', sceneType });
+      await openNewHotspotForm(page, sceneType);
+      const original = await coordinates(page);
+      const adjust = page.locator('#hs-change-position-btn');
+      await adjust.click();
+      const bar = page.locator('#hs-adjust-bar');
+      await expect(page.locator('#hotspot-popup')).toHaveCSS('backdrop-filter', /blur/);
+      await expect(bar.getByText(/ドラッグ/)).toBeVisible();
+      await expect(bar).toBeInViewport({ ratio: 1 });
+      expect(await bar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await page.mouse.move(240, 430);
+      await page.mouse.down();
+      await page.mouse.move(268, 445, { steps: 4 });
+      await page.mouse.up();
+      expect(await coordinates(page)).toEqual(original);
+      if (sceneType === '360') expect(await page.evaluate(() => viewer.getYaw())).not.toBe(0);
+      else {
+        await dragMarker(page, 200, 160);
+        expect(await coordinates(page)).toEqual(original);
+      }
+      const client = await page.context().newCDPSession(page);
+      const touch = (type, ...touchPoints) => client.send('Input.dispatchTouchEvent', { type, touchPoints });
+      for (const end of ['touchCancel', 'touchEnd']) {
+        const marker = await page.locator('.hs-marker-draft').boundingBox();
+        await touch('touchStart', { x: marker.x + 11, y: marker.y + 11 });
+        await touch('touchMove', { x: 225, y: 415 });
+        await expect.poll(() => coordinates(page)).not.toEqual(original);
+        await touch(end);
+        if (end === 'touchCancel') {
+          await expect(adjust).toBeVisible();
+          expect(await coordinates(page)).toEqual(original);
+          await adjust.click();
+        } else {
+          await expect(page.getByRole('button', { name: '位置を戻す' })).toBeEnabled();
+          await page.keyboard.press('Escape');
+        }
+      }
+      expect(await coordinates(page)).toEqual(original);
+      await expect(adjust).toBeFocused();
+      await page.locator('#hs-back-btn').click();
+      expect(await writes(page)).toHaveLength(0);
+    });
+
+    test(`移動メニューと編集で保存失敗後も元の位置と添付を保持する ${sceneType}`, async ({ page }) => {
+      await openHarness(page, viewports[1], { mode: 'edit', sceneType });
+      await activateEditing(page);
+      const source = (await addPanelSpots(page)).first();
+      const rect = await source.boundingBox();
+      await page.evaluate(() => { __HARNESS_BEHAVIOR__.updateHotspot = { queue: ['error', 'failure'] }; });
+      await source.click({ button: 'right' });
+      await page.locator('#hs-ctx-move-btn').click();
+      await page.mouse.click(510, 370);
+      await expect.poll(() => page.evaluate(() => hotspotMoveState.active)).toBe(false);
+      expect(await source.boundingBox()).toEqual(rect);
+      expect((await writes(page))[0].args[0]).toMatchObject({ photoId: 'a.jpg', audioId: 'a.mp3' });
+      await source.click();
+      const original = await coordinates(page);
+      await page.locator('#input-desc').fill('変更中の本文');
+      await chooseHotspotPhoto(page, { name: 'pending.png' });
+      await page.evaluate(() => { window.pendingPhoto = hotspotPhotoUploadState.blob; });
+      await expect(page.locator('#hs-change-position-btn')).toBeVisible();
+      await page.locator('#hs-change-position-btn').click();
+      await page.setViewportSize({ width: 320, height: 720 });
+      await expect(page.locator('#hs-adjust-bar')).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('button', { name: '調整を完了' })).toBeInViewport({ ratio: 1 });
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await page.mouse.click(512, 384);
+      const moved = await coordinates(page);
+      expect(moved).not.toEqual(original);
+      await page.locator('#btn-save').click();
+      await expect(page.locator('#btn-save')).toBeEnabled();
+      expect(await writes(page)).toHaveLength(2);
+      expect(await source.boundingBox()).toEqual(rect);
+      expect(await page.evaluate(() => ({
+        pitch: editingHotspot.pitch, yaw: editingHotspot.yaw, photo: editingHotspot.photoId,
+        audio: editingHotspot.audioId, pending: hotspotPhotoUploadState.blob === pendingPhoto
+      }))).toEqual({ ...original, photo: 'a.jpg', audio: 'a.mp3', pending: true });
+      await expect(page.locator('#input-desc')).toHaveValue('変更中の本文');
+      expect(await coordinates(page)).toEqual(moved);
+      await page.locator('#hs-change-position-btn').click();
+      await page.getByRole('button', { name: '位置を戻す' }).click();
+      expect(await coordinates(page)).toEqual(original);
+      await page.keyboard.press('Escape');
+      await page.locator('#hs-back-btn').click();
+      await expect(page.locator('.hs-marker-draft')).toHaveCount(0);
+      expect(await source.boundingBox()).toEqual(rect);
+    });
+  }
+});

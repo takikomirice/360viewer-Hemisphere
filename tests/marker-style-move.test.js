@@ -866,6 +866,25 @@ test('Japanese and English documentation list thirteen selectable icons and vide
   assert.match(readmeEn, /jump mode[^\n]*label field[^\n]*disabled/i);
 });
 
+test('position history stores only coordinate pairs and branches only on an actual change', () => {
+  const context = { hotspotPositionHistory: [], hotspotPositionIndex: -1 };
+  vm.createContext(context);
+  vm.runInContext(getFunctionSource(app, 'recordHotspotPosition'), context);
+  const first = { pitch: 0, yaw: 0, label: '入力', photoId: 'a.jpg' };
+  context.recordHotspotPosition(first);
+  first.pitch = 30;
+  context.recordHotspotPosition({ pitch: 10, yaw: 20 });
+  context.hotspotPositionIndex = 0;
+  context.recordHotspotPosition({ pitch: 0, yaw: 0 });
+  assert.equal(context.hotspotPositionIndex, 0);
+  assert.equal(context.hotspotPositionHistory.length, 2);
+  context.recordHotspotPosition({ pitch: 5, yaw: 6 });
+  assert.equal(context.hotspotPositionIndex, 1);
+  assert.deepEqual(context.hotspotPositionHistory.map(point => ({ ...point })), [
+    { pitch: 0, yaw: 0 }, { pitch: 5, yaw: 6 }
+  ]);
+});
+
 test('a submitted move cannot be cancelled or replaced while its server save is pending', () => {
   const state = {
     active: true,

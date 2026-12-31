@@ -614,9 +614,12 @@
         </button>
       </div>
     </div>
-    <div id="hs-adjust-bar">
-      <span>写真で位置を選択</span>
-      <button type="button" class="btn-cancel" onclick="cancelHotspotDraftReposition()">調整を取消</button>
+    <div id="hs-adjust-bar" role="group" aria-label="位置の調整">
+      <span>マーカーをドラッグ、または写真で位置を選択</span>
+      <button id="hs-position-undo" type="button" class="btn-cancel" aria-label="位置を戻す" onclick="stepHotspotPosition(-1)" disabled>戻す</button>
+      <button id="hs-position-redo" type="button" class="btn-cancel" aria-label="位置をやり直す" onclick="stepHotspotPosition(1)" disabled>やり直す</button>
+      <button id="hs-position-cancel" type="button" class="btn-cancel" aria-label="調整を取消" onclick="cancelHotspotDraftReposition()">取消</button>
+      <button type="button" class="btn-save" aria-label="調整を完了" onclick="finishHotspotDraftReposition()">完了</button>
     </div>
   </div>
 
