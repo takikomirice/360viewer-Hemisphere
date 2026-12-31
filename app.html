@@ -3235,9 +3235,13 @@ function hasPendingHotspotMutationForScene(fileId) {
   return false;
 }
 
-function canStartHotspotMutation() {
+function canStartHotspotMutation(target) {
   if (hotspotMoveState.active && hotspotMoveState.saving) {
     showToast('ホットスポットの移動を保存中です。完了までお待ちください。', 'error');
+    return false;
+  }
+  if (target && target.jumpSceneId && !(allImages && allImages.length)) {
+    showToast('単一画像では移動先を設定できません。', 'error');
     return false;
   }
   return true;
@@ -3774,7 +3778,7 @@ function onHotspotMoveClick() {
   var target = hotspotContextTarget;
   var sourceElement = hotspotContextTargetElement;
   closeHotspotContextMenu();
-  if (!target) return;
+  if (!target || !canStartHotspotMutation(target)) return;
 
   if (startHotspotMovePreview(target, sourceElement)) syncModeToggle();
 }
@@ -6811,7 +6815,7 @@ function setPopupMode(mode) {
     typeFooter.style.display   = 'none';
     formFooter.style.display   = 'flex';
     infoFields.style.display   = mode === 'info' ? '' : 'none';
-    jumpFields.style.display   = mode === 'jump' && inFolderMode ? '' : 'none';
+    jumpFields.style.display   = mode === 'jump' ? '' : 'none';
     // 写真アップロードは単一画像／フォルダの双方で情報モードに表示する。
     if (photoGroup) photoGroup.style.display = mode === 'info' ? '' : 'none';
     // 新規追加では種類選択へ戻る操作も残し、キャンセルは常設する。
@@ -6831,8 +6835,7 @@ function setPopupMode(mode) {
       if (document.activeElement &&
           popup.contains(document.activeElement) &&
           document.activeElement.offsetParent !== null) return;
-      var firstField = mode === 'jump' ? (inFolderMode ? 'input-jump-scene' : 'marker-style-toggle') : 'input-label';
-      document.getElementById(firstField).focus();
+      document.getElementById(mode === 'jump' ? 'input-jump-scene' : 'input-label').focus();
     }, 60);
   }
 }
@@ -8099,7 +8102,7 @@ function onPanoramaClick(evt) {
 function openPopup(clientX, clientY, editArgs) {
   if (!canEdit || !isEditMode) return false;
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('open-hotspot-form')) return false;
-  if (!canStartHotspotMutation()) return false;
+  if (!canStartHotspotMutation(editArgs)) return false;
   if ((hotspotMoveState.active || hotspotMoveState.previewElement) &&
       !cancelHotspotMove('編集画面を開いたため移動をキャンセルしました。', { silent: true })) {
     return false;
@@ -8222,7 +8225,7 @@ function onSaveClick() {
     closePopup();
     return;
   }
-  if (!canStartHotspotMutation()) return;
+  if (!canStartHotspotMutation(editingHotspot)) return;
   if (!validateHotspotFormScene()) return;
   if (editingHotspot && hasPendingHotspotMutationForTarget(editingHotspot.id)) {
     showToast('このホットスポットの更新を処理中です。完了までお待ちください。', 'error');
@@ -8273,10 +8276,8 @@ function onSaveClick() {
     };
   }
   var jumpSceneInput = document.getElementById('input-jump-scene');
-  var jumpSceneId = '';
+  var jumpSceneId = inFolderMode && currentPopupMode === 'jump' ? jumpSceneInput.value : '';
   if (currentPopupMode === 'jump') {
-    // 単一画像では行き先を選び直せないため、既存スポットのIDを維持する。
-    jumpSceneId = inFolderMode ? jumpSceneInput.value : editingHotspot && editingHotspot.jumpSceneId;
     desc = '';
     linkUrlInput = '';
   }

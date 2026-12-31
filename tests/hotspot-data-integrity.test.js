@@ -289,11 +289,11 @@ test('saveHotspot accepts a blank label only when a jump destination is preserve
   assert.equal(emptyResult.success, false);
 });
 
-test('single-image updates can only retain the jump ID already in the verified row', () => {
+test('single images save info and quizzes but only folders allow jump destinations', () => {
   const rows = [
-    ['date', 'scene-b', '', '', '', 1, 2, 'circle', 'blue', 'info', '', 'other', 'jump-id', ''],
+    ['date', '', '', '', '', 1, 2, 'circle', 'blue', 'info', '', 'garden', 'jump-id', ''],
     ['date', 'scene-a', '', '', '', 1, 2, 'circle', 'blue', 'info', '', 'garden', 'jump-id', ''],
-    ['date', 'scene-a', '庭', '', '', 1, 2, 'circle', 'blue', 'info', '', '', 'info-id', '']
+    ['date', '', '庭', '', '', 1, 2, 'circle', 'blue', 'info', '', '', 'info-id', '']
   ];
   const writes = [];
   const lookups = [];
@@ -318,7 +318,7 @@ test('single-image updates can only retain the jump ID already in the verified r
     getReadableImageContext_(id) { lookups.push(id); return {}; },
     getEditableSceneContext_(id) {
       lookups.push(id);
-      if (id !== 'scene-a') throw new Error('未登録の移動先');
+      if (id !== 'scene-a' && id !== 'garden') throw new Error('未登録の移動先');
       return { fileId: id, rootFolderId: 'root' };
     },
     assertEditToken_(data) {
@@ -328,39 +328,35 @@ test('single-image updates can only retain the jump ID already in the verified r
   installMarkerHelpers(context);
   vm.runInContext(['normalizeSceneType_', 'getHotspotStorageContext_', 'validateHotspotRelatedIds_', 'buildNormalizedHotspot_',
     'saveHotspot', 'updateHotspot'].map(getFunctionSource).join('\n'), context);
-  const data = { fileId: 'scene-a', label: '', pitch: 3, yaw: 4, jumpSceneId: 'garden', __editToken: 'valid' };
-  assert.throws(() => context.updateHotspot({ ...data, __editToken: '' }, 'jump-id'), /unauthorized/);
-  assert.equal(context.saveHotspot(data).success, false);
-  assert.equal(context.updateHotspot(data, 'info-id').success, false);
-  assert.equal(context.updateHotspot({ ...data, jumpSceneId: 'other' }, 'jump-id').success, false);
-  assert.equal(context.updateHotspot({ ...data, fileId: 'scene-b' }, 'jump-id').success, false);
-  assert.equal(context.updateHotspot({ ...data, audioId: 'audio' }, 'jump-id').success, false);
+  const data = { fileId: '', label: '庭', pitch: 3, yaw: 4, __editToken: 'valid' };
+  const jump = { ...data, label: '', jumpSceneId: 'garden' };
+  assert.throws(() => context.updateHotspot({ ...jump, __editToken: '' }, 'jump-id'), /unauthorized/);
+  assert.match(context.saveHotspot(jump).error, /単一画像/);
+  assert.match(context.updateHotspot(jump, 'info-id').error, /単一画像/);
+  assert.match(context.updateHotspot(jump, 'jump-id').error, /単一画像/);
+  assert.match(context.updateHotspot({ ...jump, fileId: 'scene-a' }, 'jump-id').error, /単一画像/);
+  assert.equal(context.updateHotspot({ ...jump, fileId: 'scene-b' }, 'jump-id').success, false);
+  assert.equal(context.updateHotspot({ ...jump, audioId: 'audio' }, 'jump-id').success, false);
   assert.equal(writes.length, 0);
 
-  const result = context.updateHotspot(data, 'jump-id');
-  assert.equal(result.success, true, result.error);
-  assert.equal(result.hotspot.jumpSceneId, 'garden');
-  assert.equal(writes.length, 1);
-  assert.equal(writes[0].row, 3);
-  assert.equal(writes[0].data[11], 'garden');
-  assert.equal(context.updateHotspot({ ...data, fileId: '' }, 'jump-id').success, false);
-
-  // 単一画像の保存キーは空文字。応答は実画像IDを返し、シートの空キーは書き換えない。
-  rows.push(['date', '', '', '', '', 1, 2, 'circle', 'blue', 'info', '', 'garden', 'single-id', '']);
-  const single = context.updateHotspot({ ...data, fileId: '' }, 'single-id');
-  assert.equal(single.success, true, single.error);
-  assert.equal(single.hotspot.fileId, 'scene-a');
-  assert.equal(single.hotspot.jumpSceneId, 'garden');
-  assert.equal(writes[1].row, 5);
-  assert.equal(writes[1].data[1], '');
-  assert.equal(writes[1].data[11], 'garden');
+  const info = context.updateHotspot({ ...data, description: '説明' }, 'info-id');
+  const quiz = context.saveHotspot({ ...data, markerIcon: 'quiz', description: '質問|答え' });
+  assert.equal(info.success, true, info.error);
+  assert.equal(quiz.success, true, quiz.error);
+  assert.equal(info.hotspot.fileId, 'scene-a');
+  assert.deepEqual(writes.map(({ data }) => [data[1], data[3], data[9], data[11]]), [
+    ['', '説明', 'info', ''], ['', '質問|答え', 'quiz', '']
+  ]);
   assert.deepEqual([...new Set(lookups)], ['scene-a']);
 
-  // フォルダでは同じIDを送っても、行き先の登録状況を再検証する。
   context.extractDriveFolderId_ = () => 'root';
-  assert.match(context.updateHotspot(data, 'jump-id').error, /未登録の移動先/);
-  assert.equal(lookups.at(-1), 'garden');
+  const folder = { ...jump, fileId: 'scene-a' };
+  assert.match(context.updateHotspot({ ...folder, jumpSceneId: 'other' }, 'jump-id').error, /未登録の移動先/);
   assert.equal(writes.length, 2);
+  assert.equal(context.updateHotspot(folder, 'jump-id').success, true);
+  assert.equal(lookups.at(-1), 'garden');
+  assert.equal(writes[2].row, 3);
+  assert.equal(writes[2].data[11], 'garden');
 });
 
 test('updateHotspot moves a blank-label jump without discarding marker metadata', () => {

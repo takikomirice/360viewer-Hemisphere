@@ -672,7 +672,7 @@ test('解説上の共有をEscで先に閉じ、次のEscで解説を閉じる',
   await expect(marker).toBeFocused();
 });
 
-test('単一画像の既存ジャンプは移動先候補がなくても元のIDで更新できる', async ({ page }) => {
+test('単一画像では移動先付きのマーカーを編集や位置変更で上書きしない', async ({ page }) => {
   await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360', storageMode: 'single' });
   await activateEditing(page);
   await page.evaluate(() => addSpotToViewer({
@@ -680,12 +680,13 @@ test('単一画像の既存ジャンプは移動先候補がなくても元のID
   }, 'jump'));
   const marker = page.getByRole('button', { name: '庭を開く' });
   await marker.click();
-  await page.locator('#btn-save').click();
   await expect(page.locator('#hotspot-popup')).toBeHidden();
-  const calls = await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'updateHotspot'));
-  expect(calls).toHaveLength(1);
-  expect(calls[0].args[0]).toMatchObject({ jumpSceneId: 'garden', label: '庭' });
-  await expect(marker).toBeFocused();
+  await expect(page.locator('#toast-msg')).toContainText('単一画像');
+  await marker.click({ button: 'right' });
+  await page.locator('#hs-ctx-move-btn').click();
+  await expect(page.locator('.hs-marker-move-preview')).toHaveCount(0);
+  await expect(marker).toHaveClass(/hs-marker-jump/);
+  expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => ['saveHotspot', 'updateHotspot'].includes(c.method)))).toHaveLength(0);
 });
 
 test.describe('パネル操作', () => {
@@ -1011,12 +1012,27 @@ test('キーボードで中央に移動先を追加し、単一画像では解�
     const center = sceneType === '360' ? 0 : 50;
     expect((await readDraftState(page)).coordinates).toEqual({ pitch: center, yaw: center });
     if (storageMode === 'single') {
+      await page.locator('#input-label').fill('庭');
+      await page.locator('#input-desc').fill('説明');
+      await page.locator('#btn-save').click();
+      await expect(page.locator('#hotspot-popup')).toBeHidden();
+      await page.locator('#edit-banner').press('Enter');
       await page.locator('#hs-type-back-btn').click();
       await expect(page.locator('.hs-type-btn:visible')).toHaveCount(2);
       await expect(page.locator('#hs-jump-type')).toBeHidden();
       await page.getByRole('button', { name: /^クイズ/ }).click();
       await expect(page.locator('#quiz-input-question')).toBeVisible();
       await expect(page.locator('#input-jump-scene')).toBeHidden();
+      await page.locator('#input-label').fill('問題');
+      await page.locator('#quiz-input-question').fill('質問');
+      await page.locator('#quiz-input-answer').fill('答え');
+      await page.locator('#btn-save').click();
+      await expect(page.locator('#hotspot-popup')).toBeHidden();
+      const saves = await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'saveHotspot').map(c => c.args[0]));
+      expect(saves).toMatchObject([
+        { label: '庭', description: '説明', jumpSceneId: '' },
+        { markerIcon: 'quiz', description: '質問|答え', jumpSceneId: '' }
+      ]);
     } else {
       await page.locator('#hs-jump-type').click();
       await page.locator('#btn-save').click();
@@ -1028,6 +1044,11 @@ test('キーボードで中央に移動先を追加し、単一画像では解�
       expect(save).toMatchObject({ jumpSceneId: id, description: '', photoId: '', audioId: '' });
       const name = await page.evaluate(target => getSceneDisplayName(getSceneImageById(target)), id);
       await expect(page.locator('.hs-marker')).toHaveAccessibleName(name + 'を開く');
+      await page.locator('.hs-marker').press('Enter');
+      await expect(page.locator('#input-jump-scene')).toHaveValue(id);
+      await page.locator('#btn-save').click();
+      await expect(page.locator('#hotspot-popup')).toBeHidden();
+      expect(await page.evaluate(() => __HARNESS_CALLS__.find(c => c.method === 'updateHotspot').args[0].jumpSceneId)).toBe(id);
     }
   }
 });
