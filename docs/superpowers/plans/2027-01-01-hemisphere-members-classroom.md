@@ -86,7 +86,7 @@
 ### P3　機能追加前に比較する
 
 - [x] `package.json` に `npm run build:app`、`npm run check`（生成一致・構文・Node）、`npm run validate`（全試験）を追加。`.claspignore` は原本・試験・スクリプトを配布対象から除外する。`docs/DEVELOPMENT.md` に編集対象、生成方法、1ファイルだけの試験例、並列時のポート指定を書く。
-- [ ] クリーンな作業ツリーで `npm ci` → `npm run validate` を再現し、分割前の配布内容と回帰結果を照合。`git diff --check` を実行する。ここまでを構成整理だけのコミットとして切り離す。
+- [x] クリーンな作業ツリーで `npm ci` → `npm run validate` を再現し、分割前の配布内容と回帰結果を照合。`git diff --check` を実行する。ここまでを構成整理だけのコミットとして切り離す。
 
 ## 第2段階　本人と編集できる範囲を決める
 
@@ -182,3 +182,4 @@
 - P1　Orca `hem-class-p1`、GPT-6.3 Astra high、`bd7ac12` → `6a534b5`。分割後 Node 467件成功。主担当が統合し、新規3件、生成物と基準7本の一致を再確認。
 - P2　Orca `hem-class-p2`、GPT-6.3 Astra high、`bd7ac12` → `a6e7320`、統合 `cb01864`。4391・4392番で同一8件ずつ並列成功。主担当が統合後の生成一致と Node 470件を確認。
 - P3　主担当が起動コマンドと開発手順を追加。`clasp -P .clasp.json.example status` で原本や試験を除く配布7本と照合。配布フィルターの試験も7本の明示指定に合わせた。
+- P3　構成整理版 `93a97ea` をクリーンな状態で確認。主担当の `npm ci` → `npm run validate` は Node 470件、ブラウザ通常603件成功。撮影用も別途10件成功、配布7本一致、差分検査成功。
