@@ -1266,6 +1266,7 @@ var MOBILE_PUBLIC_HINT_STORAGE_KEY = 'mobilePublicGyroHintShown';
 var THEME_STORAGE_KEY = String(window.__APP_THEME_STORAGE_KEY__ || 'hemisphereTheme');
 var hotspotPopupLayoutFrame = null;
 var hotspotPopupViewportTrackingInitialized = false;
+var hotspotFieldScrolledAway = false;
 
 function normalizeTheme(value) {
   value = String(value || '').trim().toLowerCase();
@@ -6707,17 +6708,9 @@ function syncMarkerStyleSummaryFromInputs() {
   updateHotspotDraftAppearance();
 }
 
-function positionHotspotPopup(focusChanged) {
+function positionHotspotPopup() {
   var content = document.getElementById('hotspot-popup-content');
   var field = document.activeElement;
-  var focused = content.contains(field);
-  var reveal = focusChanged;
-  // 表示域の更新前に、手動スクロールで隠した入力欄かどうかを判別する。
-  if (focused && !focusChanged) {
-    var bounds = content.getBoundingClientRect();
-    var rect = field.getBoundingClientRect();
-    reveal = rect.bottom > bounds.top && rect.top < bounds.bottom;
-  }
   var viewport = window.visualViewport;
   var style = document.getElementById('ui-overlay').style;
   var left = viewport ? viewport.offsetLeft : 0;
@@ -6731,9 +6724,9 @@ function positionHotspotPopup(focusChanged) {
   style.setProperty('--hotspot-visual-height', height + 'px');
   var popup = document.getElementById('hotspot-popup');
   popup.classList.toggle('is-compact', height <= 300);
-  if (focused) {
+  if (content.contains(field)) {
     if (field.offsetHeight > content.clientHeight) popup.classList.add('is-compact');
-    if (reveal) field.scrollIntoView({ block: 'nearest' });
+    if (!hotspotFieldScrolledAway) field.scrollIntoView({ block: 'nearest' });
   }
 }
 
@@ -6749,7 +6742,19 @@ function scheduleHotspotPopupReposition() {
 function initializeHotspotPopupViewportTracking() {
   if (hotspotPopupViewportTrackingInitialized) return;
   hotspotPopupViewportTrackingInitialized = true;
-  document.getElementById('hotspot-popup-content').addEventListener('focusin', function () { positionHotspotPopup(true); });
+  var content = document.getElementById('hotspot-popup-content');
+  content.addEventListener('focusin', function () {
+    hotspotFieldScrolledAway = false;
+    positionHotspotPopup();
+  });
+  // 回転時は resize より先に配置が変わるため、欄を隠したかはスクロール時に記録する。
+  content.addEventListener('scroll', function () {
+    var field = document.activeElement;
+    if (!content.contains(field)) return;
+    var bounds = content.getBoundingClientRect();
+    var rect = field.getBoundingClientRect();
+    hotspotFieldScrolledAway = rect.bottom <= bounds.top || rect.top >= bounds.bottom;
+  });
   window.addEventListener('resize', scheduleHotspotPopupReposition);
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', scheduleHotspotPopupReposition);

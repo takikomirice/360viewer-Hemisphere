@@ -589,6 +589,8 @@ for (const [width, height, available, input] of [[390, 844, 460, '#input-label']
     for (const [next, type] of [[available, 'scroll'], [available - 44, 'resize'], [height, 'resize']]) {
       const before = await content.evaluate(el => {
         el.scrollTop = el.scrollHeight;
+        // フォームの scroll イベントが届く前に表示域も動く場合がある。
+        visualViewport.dispatchEvent(new Event('scroll'));
         return el.scrollTop;
       });
       await expect(adjust).toBeInViewport({ ratio: 1 });
@@ -734,6 +736,26 @@ test.describe('パネル操作', () => {
       }
       await expect(page.locator('#edit-banner')).toBeFocused();
       await expect(page.locator('#mode-toggle')).toBeEnabled();
+    });
+  }
+
+  for (const [width, height, nextWidth, nextHeight, input] of [
+    [320, 568, 568, 320, '#input-desc'],
+    [390, 844, 390, 420, '#input-link-url']
+  ]) {
+    test(`画面の回転や縮小後もタップした入力欄を表示する ${width}×${height}`, async ({ page }) => {
+      await openHarness(page, { width, height }, { mode: 'edit', sceneType: '360' });
+      await openNewHotspotFormDirect(page);
+      await expect(page.locator('#input-label')).toBeFocused();
+      if (input === '#input-link-url') await page.locator('#hs-link summary').tap();
+      const field = page.locator(input);
+      await field.tap();
+      // リンク欄の境界には1px未満の丸めが入る。
+      await expect(field).toBeInViewport({ ratio: 0.99 });
+      await page.setViewportSize({ width: nextWidth, height: nextHeight });
+      await expect(page.locator('#ui-overlay')).toHaveCSS('--hotspot-visual-height', nextHeight + 'px');
+      await expect(field).toBeFocused();
+      await expect(field).toBeInViewport({ ratio: 0.99 });
     });
   }
 
