@@ -84,6 +84,23 @@ test('a failed sharing check blocks writes but only the same visitor may keep a 
   assert.deepEqual(roster.writes, []);
 });
 
+test('a roster read outage at save time is distinguishable from a malformed or missing roster', () => {
+  const { gas, session, state, roster } = createMemberApp(seed);
+  session.activeEmail = student;
+  const payload = { __actor: gas.getEditAccess_().actorKey };
+  const sheet = roster.getSheetByName('members');
+  const read = sheet.getDataRange;
+  state.onLock = () => { sheet.getDataRange = () => { throw Error('service outage'); }; };
+  assert.throws(() => gas.saveHotspot(payload), { message: 'ACCESS_CHECK_FAILED' });
+  assert.equal(state.locked, false);
+  assert.equal(gas.getEditAccess_().canEdit, false);
+  assert.deepEqual(roster.writes, []);
+  sheet.getDataRange = read;
+  assert.equal(gas.requireAction_('saveHotspot', payload).role, 'editor');
+  sheet.getRange(1, 1).setValue('invalid');
+  assert.throws(() => gas.requireAction_('saveHotspot', payload), { message: 'IDENTITY_UNAVAILABLE' });
+});
+
 test('Classroom and paste accept an internal apostrophe without changing identity', () => {
   const { gas, profile, session } = school();
   const owner = { __actor: gas.getEditAccess_().actorKey };

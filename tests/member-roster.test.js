@@ -135,7 +135,7 @@ test('missing sheets, wrong headers and failed reads refuse access without touch
       } else {
         sheet.getDataRange = () => { throw new Error('internal error with private data'); };
       }
-      assert.throws(() => gas.listMembers(request), { message: 'ROSTER_CHANGED' });
+      assert.throws(() => gas.listMembers(request), { message: fault === 'read' ? 'ACCESS_CHECK_FAILED' : 'ROSTER_CHANGED' });
       assert.deepEqual(ss.writes, []);
     }
   }

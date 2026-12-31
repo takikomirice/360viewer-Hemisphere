@@ -444,11 +444,22 @@ function checkRosterAccess_(groupIds, groupId, scope) {
 
 function readRosterRows_(ss, name) {
   const header = MEMBER_ROSTER_HEADERS[name];
-  const range = ss.getSheetByName(name).getDataRange();
-  const rows = range.getValues();
+  let rows, formulas;
+  try {
+    const sheet = ss.getSheetByName(name);
+    if (sheet) {
+      const range = sheet.getDataRange();
+      rows = range.getValues();
+      formulas = range.getFormulas();
+    }
+  } catch (error) {
+    // 読取自体の失敗と、確認できた名簿の欠落・不整合を分ける。
+    throw new Error('ACCESS_CHECK_FAILED');
+  }
+  checkMemberRoster_(rows && formulas);
   checkMemberRoster_(rows.length && rows[0].length === header.length &&
     header.every((key, i) => key === rows[0][i]));
-  checkMemberRoster_(!range.getFormulas().some(row => row.some(Boolean)));
+  checkMemberRoster_(!formulas.some(row => row.some(Boolean)));
   return rows.slice(1);
 }
 
@@ -474,6 +485,7 @@ function readMemberRoster_(ss) {
     });
     return { members, groups };
   } catch (error) {
+    if (error && error.message === 'ACCESS_CHECK_FAILED') throw error;
     throw new Error('ROSTER_CHANGED');
   }
 }
