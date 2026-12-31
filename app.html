@@ -1006,7 +1006,6 @@ var foldersRefreshedAfterManualRefresh = null;
 var rootFolderId    = null;   // ルートフォルダのDrive ID
 var currentFileId   = null;   // 現在表示中の画像ファイルID
 var previousSceneId = null;   // ジャンプ前のシーンID（振り返り視点計算用）
-var preloadedScenes = new Set(); // プリロード済みシーンIDのセット（先読みキャッシュ管理）
 var isSwitching     = false;  // シーン切替中フラグ（二重クリック防止）
 var imageQualityMode = 'fast'; // 画質モード: 'fast'(=w4096) | 'high'(=s0)
 // 互換表示の再転送を抑制。永続ストレージには保存せず、容量と保持時間を制限する。
@@ -1020,7 +1019,7 @@ var isRefreshingSceneList = false; // シーン一覧の再取得中かどうか
 var hotspotFolderOpenPending = false; // 共通Hotspotフォルダ取得APIの応答待ちかどうか
 var sceneNavigationReturnFocus = null;
 var sceneThumbnailGeneration = 0;
-var sceneThumbnailTimer = null;
+var sceneThumbnailObserver = null;
 var sceneThumbnailCache = new Map();
 var sceneThumbnailDirectEnabled = true; // thumbnailDelivery=gas で従来方式と比較可能
 var sceneThumbnailActive = 0;
@@ -1991,6 +1990,11 @@ function updateShareQrPanel(url, format) {
 //  初期化: ページ読み込み後にGASからデータ取得
 // =============================================
 window.addEventListener('load', function () {
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) clearTimeout(scenePrefetchTimer);
+    if (sceneThumbnailResume) sceneThumbnailResume();
+    if (!document.hidden && sceneMetadataPrefetchResume) sceneMetadataPrefetchResume();
+  });
   applyTheme(window.__APP_THEME__ || getCurrentTheme(), false);
   initializeHotspotPopupViewportTracking();
   initializePhotoLightbox();
@@ -2364,8 +2368,10 @@ function setSceneListOpen(open) {
     focusSceneList();
     revealActiveSceneCard();
   } else {
+    clearTimeout(scenePrefetchTimer);
     toggle.focus({ preventScroll: true });
   }
+  if (sceneThumbnailResume) sceneThumbnailResume();
   syncSceneNavigation();
 }
 
@@ -2373,6 +2379,8 @@ function focusSceneList() {
   var list = document.getElementById('scene-list');
   var active = list.querySelector('.scene-item.active .scene-item-name');
   (active || list.querySelector('.scene-folder-item, .scene-item-name') || document.getElementById('scene-refresh-btn')).focus();
+  // Restoring the keyboard position is not a request to visit this photo.
+  clearTimeout(scenePrefetchTimer);
 }
 
 function selectScene(img) {
@@ -2748,7 +2756,7 @@ function onConfigLoaded(config) {
 
 
 /** Public images can skip GAS; private images retain the authorized server path. */
-function requestSceneThumbnail(fileId, complete) {
+function requestSceneThumbnail(fileId, complete, node, canFallback) {
   function viaGas() {
     var request = google.script.run.withSuccessHandler(function (result) {
       complete(result && result.success && /^data:image\/jpeg;base64,/.test(result.imageUrl || '') ? result.imageUrl : null, 'gas');
@@ -2759,15 +2767,17 @@ function requestSceneThumbnail(fileId, complete) {
   // Editors keep preparing the stored derivative used by the private fallback.
   if (!sceneThumbnailDirectEnabled || canEdit) { viaGas(); return; }
   var url = 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(fileId) + '=w320';
-  var image = new Image(), settled = false;
+  var image = node || new Image(), settled = false;
   var timer = setTimeout(function () { finish(false); }, 2500);
   function finish(success) {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
     image.onload = image.onerror = null;
-    if (success) complete(url, 'direct');
-    else viaGas();
+    if (success) return complete(url, 'direct');
+    if (node) node.removeAttribute('src');
+    if (canFallback && !canFallback()) return complete(null, 'deferred');
+    viaGas();
   }
   image.onload = function () { finish(true); };
   image.onerror = function () { finish(false); };
@@ -2775,25 +2785,56 @@ function requestSceneThumbnail(fileId, complete) {
   image.src = url;
 }
 
-/** At most two background reads; scene changes pause new work and folder changes invalidate callbacks. */
+/** One queue per list. In-flight reads from older lists still occupy their slots. */
 function startSceneThumbnailQueue() {
   var generation = ++sceneThumbnailGeneration;
-  clearTimeout(sceneThumbnailTimer);
-  var nodes = Array.prototype.slice.call(document.querySelectorAll('.scene-thumbnail'));
-  var next = 0;
+  if (sceneThumbnailObserver) sceneThumbnailObserver.disconnect();
+  sceneThumbnailObserver = null;
+  var list = document.getElementById('scene-list');
+  var panel = document.getElementById('scene-sidebar');
+  var cards = list.querySelectorAll('.scene-item');
+  var nearby = new Set(), requested = new Set();
+  // Never extend the observation area by more than the smallest card width.
+  var margin = 94;
   var started = Date.now(), completed = 0;
-  var stats = { generation: generation, total: nodes.length, loaded: 0, failed: 0, direct: 0, gas: 0, cache: 0, firstReady: null };
-  sceneThumbnailResume = pump;
+  var stats = { generation: generation, total: cards.length, loaded: 0, failed: 0, direct: 0, gas: 0, cache: 0, firstReady: null };
+  sceneThumbnailResume = cards.length ? pump : null;
+  function inRange(card) {
+    if (generation !== sceneThumbnailGeneration || panel.hidden || document.hidden) return false;
+    // A read may finish after scrolling but before the next intersection callback.
+    var bounds = list.getBoundingClientRect(), rect = card.getBoundingClientRect();
+    return bounds.width && rect.right > bounds.left - margin && rect.left < bounds.right + margin;
+  }
   function pump() {
     if (generation !== sceneThumbnailGeneration) return;
-    clearTimeout(sceneThumbnailTimer);
-    if (isSwitching || !sceneDisplayReady || scenePrefetchActive) {
-      sceneThumbnailTimer = setTimeout(pump, 250);
+    if (panel.hidden || document.hidden) {
+      if (sceneThumbnailObserver) sceneThumbnailObserver.disconnect();
+      sceneThumbnailObserver = null;
+      nearby.clear();
       return;
     }
-    while (sceneThumbnailActive < 2 && next < nodes.length) start(nodes[next++]);
+    if (!sceneThumbnailObserver) {
+      sceneThumbnailObserver = new IntersectionObserver(function (entries, observer) {
+        if (observer !== sceneThumbnailObserver) return;
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting && !requested.has(entry.target)) nearby.add(entry.target);
+          else nearby.delete(entry.target);
+        });
+        pump();
+      }, { root: list, rootMargin: '0px ' + margin + 'px' });
+      cards.forEach(function (card) { if (!requested.has(card)) sceneThumbnailObserver.observe(card); });
+    }
+    if (isSwitching || scenePrefetchActive) return;
+    for (var card of nearby) {
+      if (sceneThumbnailActive >= 2) break;
+      if (inRange(card)) start(card);
+    }
   }
-  function start(node) {
+  function start(card) {
+    nearby.delete(card);
+    requested.add(card);
+    sceneThumbnailObserver.unobserve(card);
+    var node = card.querySelector('.scene-thumbnail');
     var key = node.dataset.fileId;
     var cached = sceneThumbnailCache.get(key);
     sceneThumbnailActive++;
@@ -2802,15 +2843,26 @@ function startSceneThumbnailQueue() {
       if (settled) return;
       settled = true;
       sceneThumbnailActive--;
-      if (generation !== sceneThumbnailGeneration) {
+      if (generation !== sceneThumbnailGeneration || !node.isConnected) {
         if (sceneThumbnailResume) sceneThumbnailResume();
         return;
       }
-      if (node.isConnected && url) {
-        sceneThumbnailCache.set(key, url);
-        while (sceneThumbnailCache.size > 100) sceneThumbnailCache.delete(sceneThumbnailCache.keys().next().value);
-        node.crossOrigin = 'anonymous';
-        node.src = url;
+      if (source === 'deferred') {
+        requested.delete(card);
+        if (sceneThumbnailObserver) sceneThumbnailObserver.observe(card);
+        pump();
+        return;
+      }
+      if (url) {
+        // Only a data URI is a completed read. Direct URLs use the browser's HTTP cache.
+        if (source === 'gas') {
+          sceneThumbnailCache.set(key, url);
+          while (sceneThumbnailCache.size > 100) sceneThumbnailCache.delete(sceneThumbnailCache.keys().next().value);
+        }
+        if (source !== 'direct') {
+          node.crossOrigin = 'anonymous';
+          node.src = url;
+        }
         node.classList.add('loaded');
         stats.loaded++;
         if (stats.firstReady === null) stats.firstReady = Date.now() - started;
@@ -2818,16 +2870,16 @@ function startSceneThumbnailQueue() {
         stats.failed++;
       }
       stats[source]++;
-      if (++completed === nodes.length && scenePerformanceEnabled) {
+      if (++completed === cards.length && scenePerformanceEnabled) {
         stats.duration = Date.now() - started;
         console.info('[thumbnail-perf]', JSON.stringify(stats));
       }
       pump();
     }
     if (cached) finish(cached, 'cache');
-    else requestSceneThumbnail(key, finish);
+    else requestSceneThumbnail(key, finish, node, function () { return inRange(card); });
   }
-  sceneThumbnailTimer = setTimeout(pump, 350);
+  if (cards.length) pump();
 }
 
 function buildSceneSidebar(images) {
@@ -2836,6 +2888,7 @@ function buildSceneSidebar(images) {
   closeSceneContextMenu();
   var backBtn = document.getElementById('sidebar-back-btn');
   var restoreFocus = list.contains(document.activeElement) || document.activeElement === backBtn;
+  clearTimeout(scenePrefetchTimer);
   list.innerHTML = '';
 
   // 「戻る」ボタンの表示切替
@@ -2847,7 +2900,8 @@ function buildSceneSidebar(images) {
     }
   }
 
-  sortSceneListItems(images).forEach(function (img) {
+  var photoIndex = 0;
+  images.forEach(function (img) {
     if (img.type === 'folder') {
       // ---- サブフォルダアイテム ----
       var folderEl = document.createElement('div');
@@ -2872,6 +2926,7 @@ function buildSceneSidebar(images) {
       list.appendChild(folderEl);
     } else {
       // ---- 画像アイテム ----
+      if (canEdit) list.appendChild(createSceneDropZone(photoIndex++));
       var item = document.createElement('div');
       item.className = 'scene-item';
       item.dataset.id = img.id;
@@ -2882,19 +2937,9 @@ function buildSceneSidebar(images) {
             '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="3" r="1"/><circle cx="11" cy="3" r="1"/><circle cx="5" cy="8" r="1"/><circle cx="11" cy="8" r="1"/><circle cx="5" cy="13" r="1"/><circle cx="11" cy="13" r="1"/></svg>' +
             '</button>'
           : '') +
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-        '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/>' +
-        '<path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>' +
-        '</svg>' +
+        '<img class="scene-thumbnail" alt="" draggable="false" decoding="async">' +
         '<button type="button" class="scene-item-name">' + escapeHtml(getSceneDisplayName(img)) + '</button>';
-      var thumbnail = document.createElement('img');
-      thumbnail.className = 'scene-thumbnail';
-      thumbnail.alt = '';
-      thumbnail.draggable = false;
-      thumbnail.decoding = 'async';
-      thumbnail.dataset.fileId = img.id;
-      var sceneIcon = item.querySelector(':scope > svg');
-      if (sceneIcon) sceneIcon.replaceWith(thumbnail);
+      item.querySelector('.scene-thumbnail').dataset.fileId = img.id;
       if (canEdit) {
         var menuButton = document.createElement('button');
         menuButton.type = 'button';
@@ -2928,10 +2973,7 @@ function buildSceneSidebar(images) {
         }
         selectScene(img);
       });
-      item.addEventListener('mouseenter', function () { scheduleSceneImagePrefetch(img.id); });
-      item.addEventListener('focusin', function () { scheduleSceneImagePrefetch(img.id); });
-      item.addEventListener('mouseleave', function () { clearTimeout(scenePrefetchTimer); });
-      item.addEventListener('focusout', function () { clearTimeout(scenePrefetchTimer); });
+      bindSceneImagePrefetch(item, function () { scheduleSceneImagePrefetch(img.id); });
       item.addEventListener('contextmenu', function (evt) {
         if (shouldSuppressSceneItemInteraction()) {
           evt.preventDefault();
@@ -2947,7 +2989,8 @@ function buildSceneSidebar(images) {
     }
   });
 
-  arrangeSceneItemsInDom(getOrderedSceneImageIds(images));
+  if (photoIndex) list.appendChild(createSceneDropZone(photoIndex));
+  syncActiveSceneItem(currentFileId);
   setSceneReorderSaving(sceneReorderState.saving);
   if (restoreFocus) focusSceneList();
 
@@ -2993,7 +3036,7 @@ function openSubfolder(folderItem) {
       }
       request.items = allImages;
       folderStack.push(request);
-      allImages = res.images;
+      allImages = sortSceneListItems(res.images);
       if (forceRefresh && refreshState) refreshState[folderItem.id] = true;
       buildSceneSidebar(allImages);
       syncActiveSceneItem(null);
@@ -3075,6 +3118,7 @@ function refreshSceneList() {
 
       allImages = sortSceneListItems(config.images);
       folderStack = []; // ルートに戻るためスタックをクリア
+      sceneThumbnailCache.clear();
       buildSceneSidebar(allImages);
       updateRootHomeImageId();
 
@@ -3954,7 +3998,6 @@ function reloadCurrentSceneAfterSettings(previousScene, nextScene) {
   if (!nextScene || String(nextScene.id || nextScene.fileId || '') !== String(currentFileId || '')) return;
   var fileId = String(nextScene.id || nextScene.fileId || '');
   clearHotspotCache(fileId);
-  preloadedScenes.delete(fileId);
 
   var previousType = getExplicitSceneType(previousScene || {});
   var nextType = getExplicitSceneType(nextScene);
@@ -4474,6 +4517,16 @@ function getSceneDeliveryMode(fileId) {
   return (cached && cached.expiresAt > Date.now()) || base64ImageRequests.has(key) ? 'base64' : 'auto';
 }
 
+function bindSceneImagePrefetch(element, schedule) {
+  function cancel() { clearTimeout(scenePrefetchTimer); }
+  element.addEventListener('pointerenter', function (event) {
+    if (!event.pointerType || event.pointerType === 'mouse') schedule();
+  });
+  element.addEventListener('focusin', schedule);
+  element.addEventListener('pointerleave', cancel);
+  element.addEventListener('focusout', cancel);
+}
+
 function scheduleSceneImagePrefetch(fileId) {
   clearTimeout(scenePrefetchTimer);
   var generation = ++scenePrefetchGeneration;
@@ -4484,13 +4537,17 @@ function scheduleSceneImagePrefetch(fileId) {
     if (connection && (connection.saveData || /(^|-)2g$/.test(connection.effectiveType || ''))) return;
     scenePrefetchActive = true;
     var pending = isPublicViewingMode() && !isEditMode ? 2 : 1;
-    function finish() { if (--pending === 0) scenePrefetchActive = false; }
+    function finish() {
+      if (--pending) return;
+      scenePrefetchActive = false;
+      if (sceneThumbnailResume) sceneThumbnailResume();
+    }
     if (pending === 2) loadHotspotsCached(fileId, finish, finish, fileId);
     if (deliveryMode === 'base64') {
       loadBase64ImageForScene(fileId, finish, finish);
     } else {
       // Match the foreground URL / CORS mode. A speculative read must not switch auto to Base64.
-      var scene = (allImages || []).filter(function (item) { return item.id === fileId; })[0] || { id: fileId };
+      var scene = getSceneImageById(fileId) || { id: fileId };
       preloadSceneImage(getDirectImageUrl(scene), null, null, 3000).then(finish, finish);
     }
   }, 180);
@@ -4499,7 +4556,6 @@ function scheduleSceneImagePrefetch(fileId) {
 function clearBase64ImageCache() {
   base64ImageCache.clear();
   base64ImageRequests.clear();
-  sceneThumbnailCache.clear();
   scenePrefetchGeneration++;
   clearTimeout(scenePrefetchTimer);
 }
@@ -4622,7 +4678,9 @@ function startSceneMetadataPrefetchQueue(images) {
     if (generation !== sceneMetadataPrefetchGeneration || !sceneMetadataPrefetchEnabled || !isPublicViewingMode() || isEditMode) return;
     var connection = navigator.connection;
     if (connection && (connection.saveData || /(^|-)2g$/.test(connection.effectiveType || ''))) return;
-    if (isSwitching || !sceneDisplayReady || document.hidden || sceneMetadataPrefetchActive) { schedule(); return; }
+    if (document.hidden || (!sceneMetadataPrefetchPriority.length && next >= candidates.length)) return;
+    if (isSwitching || sceneMetadataPrefetchActive) { schedule(); return; }
+    if (!sceneDisplayReady) return;
     while (sceneMetadataPrefetchPriority.length || next < candidates.length) {
       var priorityId = sceneMetadataPrefetchPriority.shift();
       var index = priorityId ? -1 : next++;
@@ -4644,27 +4702,16 @@ function startSceneMetadataPrefetchQueue(images) {
   schedule();
 }
 
-/**
- * ホットスポットのジャンプ先シーン画像を先読み（プリロード）してブラウザキャッシュに乗せる。
- * @param {Array} hotspots ホットスポット配列
- */
-function preloadJumpScenes(hotspots) {
-  if (!Array.isArray(hotspots)) return;
-  if (hotspotPrefetchEnabled && canPrefetchHotspotContent()) {
-    sceneMetadataPrefetchPriority = hotspots.map(function (hs) { return hs.jumpSceneId; }).filter(function (id, index, ids) {
-      return id && id !== currentFileId && ids.indexOf(id) === index && getSceneImageById(id);
-    }).slice(0, 4);
-    if (sceneMetadataPrefetchResume) sceneMetadataPrefetchResume();
+function prioritizeJumpMetadata(hotspots) {
+  if (!sceneMetadataPrefetchResume || !canPrefetchHotspotContent()) return;
+  sceneMetadataPrefetchPriority = [];
+  for (var i = 0; i < hotspots.length && sceneMetadataPrefetchPriority.length < 4; i++) {
+    var id = hotspots[i].jumpSceneId;
+    if (id && id !== currentFileId && !sceneMetadataPrefetchPriority.includes(id) && getSceneImageById(id)) {
+      sceneMetadataPrefetchPriority.push(id);
+    }
   }
-  hotspots.forEach(function (hs) {
-    var sceneId = hs.jumpSceneId;
-    if (!sceneId || preloadedScenes.has(sceneId)) return;
-    preloadedScenes.add(sceneId);
-    var url = 'https://lh3.googleusercontent.com/d/' + sceneId + getQualitySuffix();
-    var img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.src = url;
-  });
+  sceneMetadataPrefetchResume();
 }
 
 /**
@@ -4689,6 +4736,7 @@ function loadScene(imgData, preferredYaw, preferredPitch) {
   cancelHotspotMove('シーンが変更されたため移動をキャンセルしました。', { silent: true });
   closePopup();
   closeActiveInfoPopup({ restoreFocus: false });
+  clearTimeout(scenePrefetchTimer);
   prepareHotspotMediaForSceneChange();
   var loadGeneration = ++sceneLoadGeneration;
   isSwitching   = true;
@@ -4734,8 +4782,7 @@ function loadScene(imgData, preferredYaw, preferredPitch) {
   // GASコールが返ってこない場合のタイムアウト（30秒）
   var sceneLoadTimer = setTimeout(function () {
     if (isCurrentLoad() && isSwitching) {
-      isSwitching = false;
-      finishScenePerformanceRecord(performanceRecord, 'timeout');
+      endSceneLoad('timeout');
       showLoadError('画像の読み込みがタイムアウトしました。再度お試しください。');
     }
   }, 30000);
@@ -4777,9 +4824,7 @@ function loadScene(imgData, preferredYaw, preferredPitch) {
   }
   hotspotPreparation.then(function (prepared) {
     if (!isCurrentLoad()) return;
-    setTimeout(function () {
-      if (isCurrentSceneLoadRequest(loadGeneration, imgData.id)) preloadJumpScenes(prepared.hotspots || []);
-    }, 0);
+    prioritizeJumpMetadata(prepared.hotspots || []);
   });
 
   function clearSceneTransitionOverlay() {
@@ -4787,12 +4832,17 @@ function loadScene(imgData, preferredYaw, preferredPitch) {
     if (ov) ov.classList.remove('active');
   }
 
+  function endSceneLoad(status) {
+    isSwitching = false;
+    finishScenePerformanceRecord(performanceRecord, status);
+    if (sceneThumbnailResume) sceneThumbnailResume();
+  }
+
   function finishSceneDisplay() {
     if (!isCurrentLoad()) return;
     clearTimeout(sceneLoadTimer);
     if (autoFallbackController) autoFallbackController.cancel();
-    isSwitching = false;
-    finishScenePerformanceRecord(performanceRecord, 'loaded');
+    endSceneLoad('loaded');
     hotspotPreparation.then(function (prepared) {
       if (isCurrentSceneLoadRequest(loadGeneration, imgData.id)) scheduleHotspotMediaPrefetch(prepared.hotspots);
     });
@@ -4802,8 +4852,7 @@ function loadScene(imgData, preferredYaw, preferredPitch) {
     if (!isCurrentLoad()) return;
     clearTimeout(sceneLoadTimer);
     if (autoFallbackController) autoFallbackController.cancel();
-    isSwitching = false;
-    finishScenePerformanceRecord(performanceRecord, 'error');
+    endSceneLoad('error');
     clearSceneTransitionOverlay();
     showLoadError(message, sceneDeliveryMode === 'direct' ? function () {
       deliveryMode = 'base64';
@@ -5323,9 +5372,6 @@ function toggleQuality() {
   // モード反転
   imageQualityMode = imageQualityMode === 'high' ? 'fast' : 'high';
   updateQualityToggleBtn();
-
-  // プリロードキャッシュをクリア（品質変更後は古いキャッシュ不要）
-  preloadedScenes.clear();
 
   // 現在表示中のシーン画像データを取得して再ロード
   var imgData = getSceneImageById(currentFileId);
@@ -7244,13 +7290,15 @@ function bindHotspotAudioPrefetch(container, args) {
     container.click();
   });
   if (!args.audioId && !args.photoId && !args.jumpSceneId) return;
-  function prefetchContent() {
-    if (args.jumpSceneId) {
+  if (args.jumpSceneId) {
+    bindSceneImagePrefetch(container, function () {
       if (canPrefetchHotspotContent()) scheduleSceneImagePrefetch(args.jumpSceneId);
-    } else {
-      if (args.audioId) prefetchHotspotAudio(args);
-      if (args.photoId && (mediaWarmupEnabled || args.markerIcon !== 'quiz') && canPrefetchHotspotContent()) requestHotspotPhoto(args);
-    }
+    });
+    return;
+  }
+  function prefetchContent() {
+    if (args.audioId) prefetchHotspotAudio(args);
+    if (args.photoId && (mediaWarmupEnabled || args.markerIcon !== 'quiz') && canPrefetchHotspotContent()) requestHotspotPhoto(args);
   }
   var hoverTimer = null;
   function cancelHoverPrefetch() {
