@@ -70,7 +70,7 @@ npx playwright test tests/browser/harness-port.spec.js
 ```sh
 node --test tests/member-identity.test.js tests/member-access.test.js tests/member-actions.test.js tests/edit-token.test.js tests/hotspot-edit-session.test.js
 node --test tests/member-roster.test.js tests/classroom-import.test.js tests/hotspot-ownership.test.js tests/member-migration.test.js
-npx playwright test tests/browser/edit-access.spec.js tests/browser/members.spec.js
+npx playwright test tests/browser/edit-access.spec.js tests/browser/members.spec.js tests/browser/member-access.spec.js
 ```
 
 - 訪問者が空のときは実行者が設置者でも閲覧専用。同じ本人は翌日やキャッシュ削除後も再発行不要。停止・本人変更後の古いタブでの保存は書込・再送とも0件。
