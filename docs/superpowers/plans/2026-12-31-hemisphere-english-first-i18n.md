@@ -20,7 +20,7 @@
 |---|---|---|
 | 閲覧・共有・埋め込み | 初回は端末言語にかかわらず英語。有効なパックがあれば「その他」に地球アイコンと `English / 日本語` を表示。英語だけのときは切替項目を出さない | 位置・向き・ズーム、2Dの表示領域、写真順、開いた解説、クイズ回答、再生位置 |
 | 編集・プレビュー | 閲覧と同じ切替を使う。狭い画面でも常設バーの幅を増やさない。開いているフォームとメニューを翻訳 | 編集対象ID、入力・選択、フォーカス、添付、位置調整、録音・トリミング範囲、保存中の状態 |
-| スプレッドシート | `onOpen` で個人設定を読み、設定メニュー、確認、警告、取込結果を表示。言語変更時はメニューを再構築 | 他のユーザーの言語、共有シート上の既存データ、編集キー、取込済み状態 |
+| スプレッドシート | `onOpen` で個人設定を読み、設定メニュー、確認、警告、取込結果を表示。言語変更時はメニューを再構築 | 他のユーザーの言語、共有シート上の既存データ、名簿と編集範囲、取込済み状態 |
 
 Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込みで `localStorage` の読み書きに失敗してもそのページ内では切り替える。GASメニューは `PropertiesService.getUserProperties()` を使う。保存値が未知、パックが未設置・不正なら英語で起動する。URL、QR、共有設定、写真キャッシュに言語を混ぜない。
 
@@ -30,7 +30,7 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 
 ## 並列実行と担当
 
-[全面ツアーと編集パネルの計画](2026-12-31-hemisphere-tour-editor.md)とは独立に管理する。UI刷新中も 0、A、B、C の独立部分は着手できる。共通ファイルの統合 I は、先行するUI変更があればその統合先を基準にする。UI刷新が未着手なら現行画面で進め、地球アイコンは既存の設定導線へ置く。後から画面を差し替える側が辞書IDを引き継ぎ K を再実行する。
+[全面ツアーと編集パネルの計画](2026-12-31-hemisphere-tour-editor.md) → [開発環境の整理・編集権限・Classroom連携](2027-01-01-hemisphere-members-classroom.md) → 本計画の順に統合する。以降の `Code.js` と `app.html` は配布先を示す。実際の変更は `docs/DEVELOPMENT.md` に沿って `src/server/` と `src/client/` の対応する原本に入れ、`npm run build:app` で生成する。
 
 主担当は **Codex GPT-6.3 Astra `xhigh`**。表の実装・試験担当はすべて Codex GPT-6.3 Astra。各行に担当の種類、推論強度と完了条件を示す。独立した監査は読み取り専用の Orca ワーカーに任せる。
 
@@ -55,7 +55,7 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 
 - 各並列組は同じ開始SHAを指すブランチを `--worktree new-child --base-branch <branch>` に明示し、別の作業ツリーで進める。最大4ワーカー。空き枠があれば待ち合わせ不要の作業から開始。担当者は自分の範囲の差分、試験結果、コミットを返し、主担当だけが統合、計画更新、プッシュを行う。
 - 実装は `gpt-6.3-astra`、R1 は `antigravity` の `gemini-4-neon`。R2 は `claude` で Opus 5.6 の選択可否と実効強度を開始時に確認。選べない場合は別の Gemini 4 Neon `xhigh` ワーカーに割り当てる。両方とも使えない場合は監査未完了と記録する。担当変更時は理由・実際のモデル・強度を残す。
-- `Code.js` と `app.html` は関数単位、`index.html` と `styles.html` は画面単位に所有範囲を決める。共通部品・競合の解消は主担当。D〜G は自分の辞書原本だけを変更し、試験用の生成結果をコミットしない。J で一度だけ統合生成する。I で共通操作名、エラーID、試験用の言語指定方法を確定し、D〜G が互いの未統合コードに依存しないようにする。G の全画面検査は J で合否を判定する。試験用ポート 4173 を固定した既存テストは K の単独実行に限定する。
+- `src/server/` と `src/client/` は原本単位、`index.html` と `styles.html` は画面単位に所有範囲を決める。共通部品・競合の解消は主担当。D〜G は自分の辞書原本だけを変更し、試験用の生成結果をコミットしない。J で一度だけ統合生成する。I で共通操作名、エラーID、試験用の言語指定方法を確定し、D〜G が互いの未統合コードに依存しないようにする。G の全画面検査は J で合否を判定する。並列試験では `UI_HARNESS_PORT` を作業ツリーごとに変える。
 
 ## 実装手順
 
@@ -86,13 +86,13 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 ]
 ```
 
-- [ ] `scripts/sync-i18n.js` と `package.json` に `npm run i18n:sync` と `npm run i18n:check`（`--check`）を追加。`Code.js` の専用コメント間だけに英語辞書を書き、直下の `Ja.js` に非公開関数 `hemisphereLanguagePack_()` を生成する。戻り値は `{language:'ja', label:'日本語', messages:[[id,text], ...]}`。`.gitattributes` で生成対象をLFに固定する。
+- [ ] `scripts/sync-i18n.js` と `package.json` に `npm run i18n:sync` と `npm run i18n:check`（`--check`）を追加。`scripts/build-app.js` から英語辞書を `Code.js` へ組み込み、直下の `Ja.js` に非公開関数 `hemisphereLanguagePack_()` を生成する。戻り値は `{language:'ja', label:'日本語', messages:[[id,text], ...]}`。`.gitattributes` で生成対象をLFに固定する。
 - [ ] A の作業ツリーで連続生成して差分ゼロ、手編集した生成物は検査失敗、`node --check Ja.js` は成功と確認する。音声ベンダーと画像配信コードの生成領域には触れない。
 
 ### B　表示から独立した認証とシート処理
 
-- [ ] `tests/edit-token.test.js` と `tests/hotspot-edit-session.test.js` で、認証拒否時だけ更新・再試行が各1回、通信断、書込後の失敗、翻訳済みの似た文面では再送0回を確認する。
-- [ ] `Code.js` の `assertEditToken_` が書込前に拒否する場合だけ `EDIT_AUTH_REJECTED` を返す。例外経路ではメッセージ先頭の固定識別子を使い、`app.html` の `isExpiredEditTokenError` でGASの例外接頭辞を除いて判定。旧版の固定日本語は完全一致で互換対応する。`runHotspotEditRequest` と `refreshHotspotEditToken` の再試行上限を守る。
+- [ ] `tests/edit-token.test.js` と `tests/hotspot-edit-session.test.js` で、言語切替・翌日の再訪でも登録は有効、本人変更・停止・通信断・書込後の失敗で自動再送0回を確認する。
+- [ ] `src/server/access.js` の `IDENTITY_UNAVAILABLE`、`ACCOUNT_CHANGED`、`EDIT_FORBIDDEN`、`OWNER_ONLY`、`CLASSROOM_UNAVAILABLE`、`ROSTER_CHANGED` を対応する表示箇所で翻訳する。言語切替で権限判定や選択中の名簿を変更しない。共有キー・6時間の期限・再発行処理は導入しない。
 - [ ] `tests/sheet-foundation.test.js` と新規 `tests/i18n-sheets.test.js` で旧日本語、英語新規、旧列数、未知の列順、取込済みと未処理の混在を用意する。`node --test tests/edit-token.test.js tests/hotspot-edit-session.test.js tests/sheet-foundation.test.js tests/i18n-sheets.test.js` を実行する。
 - [ ] `Code.js` の `CONFIG_HEADERS`、`INFO_HEADERS`、`STUDENT_SHEET_HEADERS` に対応する英日列定義を用意する。`hasReadableInfoSheetSchema_`、`migrateSheetIfNeeded_`、`ensureStudentSheetHeaders_` と各再出力箇所で既知の形式と列数を判定し、既存形式を保持。未知の並びで上書きしない。従来の列追加処理と翻訳を切り離す。
 - [ ] `importDataFromStudentSheet_` ではH列の `済` と `done` を同じ完了状態として読む。新規英語シートは `done`、従来のシートは `済` を書く。2回目の取込で追加0件、既存ID・添付・完了セルに差分なしを確認する。
@@ -107,7 +107,7 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 
 - [ ] 新規 `tests/i18n-server.test.js` と `tests/i18n-client.test.js` に、パックなし・一部欠落・重複・例外、保存拒否、無効な編集URL、`</script>` と `$&` を含む訳、同一変数の反復を用意。`node --test tests/i18n-server.test.js tests/i18n-client.test.js` で失敗を確認する。
 - [ ] `Code.js` に `getMessages_(scope, language)` と `getI18nJson_(scope)` を追加。英語原本のIDで絞り、`typeof hemisphereLanguagePack_ === 'function'` のときだけ読む。独自パックの欠落はそのIDだけ英語。不正な構造・重複・変数不一致・実行例外はパック全体を無効化する。構文エラーは配布前の検査で止める。
-- [ ] `doGet(e)` で編集トークン発行の成否が確定した後に辞書を選ぶ。通常・内部・無効な編集リンクは `common + view`、発行済みの編集画面はそれに `edit` を加える。`server` の文言は含めない。権限判定、`getConfig`、共有キャッシュに言語分岐や追加のシート読み出しを入れない。
+- [ ] `doGet(e)` ではサーバーが判定した `canEdit` と `canManage` に従って辞書を選ぶ。公開・内部・編集不可の画面は `common + view`、編集可能な場合は `edit` を加える。管理専用IDは `canManage` の場合だけ含める。`server` の文言は含めない。権限判定、`getConfig`、共有キャッシュに言語分岐や追加のシート読み出しを入れない。
 - [ ] `index.html` の `lang` 初期値を `en` にし、`{en, pack}` を初期HTMLへ埋め込む。JSON化後に `< > &` と U+2028、U+2029 をUnicodeエスケープする。`tests/browser/harness-server.js` は同じ構造をテスト用テンプレートに関数置換で渡し、認証済み・未認証、7本・8本の両構成を再現する。
 - [ ] `app.html` のベンダー領域外で `I18n.init(bundle)`、`t(id, params)`、`apply(root)`、`bind(element, render, prop)`、`setLanguage(code)` を実装する。初期描画前に保存言語を解決。英語の件数は1だけ `one`、0・2は `other`。名前付き変数を1回の置換で展開し、値に含まれる波括弧やドル記号を再解釈しない。
 - [ ] 静的ラベルは `data-i18n` と専用の子要素へ `textContent` で反映。属性は `title`、`aria-label`、`placeholder`、`alt` に限定。動的表示は `WeakMap` で要素と更新関数を対応付け、切替時に生存する対象だけを再評価。`document.documentElement.lang` とページタイトルも更新し、同言語の再選択は何もしない。設定項目の共通DOMとCSSはこの工程で接続する。
@@ -122,14 +122,14 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 ### E　編集・メディア
 
 - [ ] 新規 `tests/browser/i18n-edit.spec.js` に解説AとBを用意。Bの削除確認中に言語を切り替え、取消で0件、再確認でBだけ1件の削除要求を検証。モーダルで切替操作ができない場合は共通の `setLanguage` をテストから呼び、フォーカス制御を維持する。
-- [ ] `src/i18n/edit.*.json` と `index.html`、`app.html`、`styles.html` の編集部を担当。写真管理、ホットスポット、位置、リンク、音声編集・録音、クイズ作成、プレビュー、再認証と保存処理に接続する。フォームや波形を作り直さず、確認対象はIDで保持する。非同期完了時にはその時点の選択言語で通知する。
+- [ ] `src/i18n/edit.*.json` と `index.html`、`app.html`、`styles.html` の編集部を担当。写真管理、ホットスポット、位置、リンク、音声編集・録音、クイズ作成、プレビュー、権限変更、保存、メンバー・班管理、Classroomの選択と確認、停止・再開を翻訳する。氏名・メール・班名・クラス名を翻訳したり、言語変更で選択した人を変えたりしない。フォームや波形を作り直さず、確認対象はIDで保持する。非同期完了時にはその時点の選択言語で通知する。
 - [ ] `npx playwright test tests/browser/i18n-edit.spec.js tests/browser/audio-hotspot.spec.js` と `node --test tests/audio-editor-integration.test.js tests/hotspot-edit-session.test.js` を実行。IME変換中の入力・カーソル、未保存の添付と範囲、録音、保存失敗後の再編集、二重送信なしを確認。実機IMEを自動化できない分は手動試験に残す。
 
 ### F　GASとシートの操作案内
 
-- [ ] 新規 `tests/i18n-menu.test.js` で利用者2名の設定を分ける。`node --test tests/i18n-menu.test.js tests/i18n-sheets.test.js` で、片方の言語変更による共有セルへの書込・キー更新・一括取込が各0回と確認する。
-- [ ] `src/i18n/server.*.json` と `Code.js` の `onOpen`、`setupSheets`、`generateOrUpdateEditUrlFromMenu`、`regenerateEditKey`、`createStudentSheetFromMenu`、`updateStudentSheetDropdownsFromMenu`、`bulkImportStudentSheetFromMenu` を接続する。英日メニューの行き来で二重に残らないよう同じトップレベル名 `Hemisphere` を使用。パックなしでも全操作を英語で提供する。
-- [ ] RPCの既存 `success` と `error` を維持し、必要な失敗に安定した `errorCode` と安全な引数を加える。画面側との対応は 0 の一覧で照合し、未知の失敗は一般的な案内を表示する。サーバーの生の例外、編集キー、トークン、個人のファイルパスを辞書・画面に出さない。B の再認証条件は保持する。
+- [ ] 新規 `tests/i18n-menu.test.js` で利用者2名の設定を分ける。`node --test tests/i18n-menu.test.js tests/i18n-sheets.test.js` で、片方の言語変更による共有セルへの書込・名簿変更・一括取込が各0回と確認する。
+- [ ] `src/i18n/server.*.json` と `Code.js` の `onOpen`、`setupSheets`、設置者向けのメンバー方式の案内、`createStudentSheetFromMenu`、`updateStudentSheetDropdownsFromMenu`、`bulkImportStudentSheetFromMenu` を接続する。英日メニューの行き来で二重に残らないよう同じトップレベル名 `Hemisphere` を使用。パックなしでも全操作を英語で提供する。
+- [ ] RPCの既存 `success` と `error` を維持し、必要な失敗に安定した `errorCode` と安全な引数を加える。画面側との対応は 0 の一覧で照合し、未知の失敗は一般的な案内を表示する。サーバーの生の例外、編集キー、トークン、個人のファイルパスを辞書・画面に出さない。B の自動再送禁止を維持する。
 
 ### G　翻訳漏れと試験環境
 
@@ -152,7 +152,7 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 
 - [ ] 現在の日本語 `README.md` と英語 `README.en.md` の章・画像・リンクを照合し、片方だけにある注意事項を洗い出す。`git grep -n -i 'readme.*md' -- tests docs` で参照元を確認。先に `tests/marker-style-move.test.js` の英語参照先を `README.md`、日本語を `README.ja.md` に変え、移行前に失敗することを確認する。
 - [ ] 現行の日本語版を `README.ja.md` に移し、既存の英語版を `README.md` に統合する。旧 `README.en.md` は旧リンクから英語版へ案内する短いリンクだけにする。両版の冒頭に `[English](README.md) | [日本語](README.ja.md)` を置く。目次、ファイル構成、現行ドキュメント内のリンクを修正する。
-- [ ] 冒頭を「何ができるかを示す短い紹介 → 閲覧画面の写真 → 最短の導入手順」の順にする。続けて写真の切替、解説・写真・音声・クイズの追加、プレビュー、共有と埋め込みを実際のボタン名で案内する。詳細なシート仕様、トラブル対応、ライセンスは後半にまとめ、重複説明を削る。公開URLと編集URLの違いは共有手順のすぐそばで説明する。
+- [ ] 冒頭を「何ができるかを示す短い紹介 → 閲覧画面の写真 → 最短の導入手順」の順にする。続けて写真の切替、解説・写真・音声・クイズの追加、プレビュー、共有と埋め込みを実際のボタン名で案内する。詳細なシート仕様、トラブル対応、ライセンスは後半にまとめ、重複説明を削る。共有手順に公開閲覧と編集入口の違いを示す。設置者によるClassroom取込、個別追加・停止、登録に期限がないこととGoogle再ログインの違いを両言語で説明する。
 - [ ] 「UIは日本語のみ」「自分でソースを翻訳」の旧案内を削除する。両README、`docs/codex-gas-workflow.md`、新規 `docs/localization/README.md` で英語7本・日本語対応8本、`Ja.js` と GAS 上の `Ja.gs`、初回の英語表示、Webとシートの個別設定、既存日本語シートの扱いを統一する。翻訳追加の詳細は手引きへのリンクに集約する。
 - [ ] `tests/{audio-editor-integration,edit-token,marker-style-move,mobile-public-ui,performance-cache}.test.js` の参照先と文言を言語別に更新する。既存の権限・互換性・ライセンス等の検査を保ち、両版の相互リンクと導入手順を確認する。L2 と先に画像パスを共有し、本文に画像を組み込む。画像ファイルは L2 だけが変更する。
 - [ ] GitHub リポジトリの About にある Description の現在値を控え、README冒頭と整合する短い英文を監査に出す。文案は “Create and share interactive 360° tours and 2D maps with photos, audio, and quizzes. Built with Google Apps Script and Pannellum.” とする。反映は Z で主担当が行う。
@@ -172,7 +172,7 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 ### R1・R2　同一SHAの独立監査
 
 - [ ] **R1 / Gemini 4 Neon**　初めて使う人の手順で英語設置、日本語切替、閲覧、共有、録音・編集、狭い画面での操作を確認。両READMEと実画面の一致、画像の読みやすさ、About の英文、未翻訳ラベルとKの性能比較を検証し、再現手順と該当箇所を返す。
-- [ ] **R2 / Claude Code Opus 5.6**　無効編集リンク、辞書の安全な埋め込み、認証再試行、確認中の対象、英日混在シートの重複取込、パック撤去を確認。READMEの例と画像に秘密情報や個人情報が含まれないことも確認する。重大度、再現手順、データへの影響を返す。両監査とも合成データと対象差分だけを使う。
+- [ ] **R2 / Claude Code Opus 5.6**　無効編集リンク、辞書の安全な埋め込み、停止後の書込拒否、言語切替時の登録対象と権限、確認中の対象、英日混在シートの重複取込、パック撤去を確認。READMEの例と画像に秘密情報や個人情報が含まれないことも確認する。重大度、再現手順、データへの影響を返す。両監査とも合成データと対象差分だけを使う。
 
 ### Z　指摘対応と完了判定
 
