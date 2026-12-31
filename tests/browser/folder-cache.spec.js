@@ -149,6 +149,90 @@ test('子フォルダの取得中にフォームを開いても一覧が変わ�
   expect(state).toEqual([0, true, false]);
 });
 
+for (const [location, outcome] of [
+  ['ルート', 'success'], ['子フォルダ', 'success'], ['ルート', 'failure'], ['ルート', 'error']
+]) test(`一覧更新中に開いたフォームの入力・写真・更新ボタンを保護する (${location}, ${outcome})`, async ({ page }) => {
+  await openFolders(page, 'edit');
+  await page.locator('#mode-toggle').click();
+  const child = location === '子フォルダ';
+  if (child) {
+    await page.evaluate(() => {
+      const scene = { ...allImages.find(img => img.type === '2D'), id: 'child-map', parentFolderId: 'fixture-subfolder', isRootScene: false };
+      __HARNESS_BEHAVIOR__.navigateToFolder = { response: { images: [scene] } };
+    });
+    await page.locator('.scene-folder-item').click();
+    await page.locator('[data-id="child-map"] .scene-item-name').click();
+    await page.waitForFunction(() => currentFileId === 'child-map' && !isSwitching);
+  }
+  const before = await page.evaluate(outcome => {
+    __HARNESS_BEHAVIOR__.getConfig = { delay: 100, outcome };
+    const before = __HARNESS_CALLS__.length;
+    refreshSceneList();
+    pendingPitch = 10;
+    pendingYaw = 20;
+    openPopup(220, 180);
+    document.querySelector('#input-label').value = '未保存';
+    return before;
+  }, outcome);
+  await page.waitForFunction(start => __HARNESS_CALLS__.slice(start).some(c => c.method === 'getConfig' && c.completedAt), before);
+  const state = await page.evaluate(() => {
+    const button = document.querySelector('#scene-refresh-btn');
+    const result = {
+      active: isHotspotFormSessionActive(), label: document.querySelector('#input-label').value,
+      scene: currentFileId, depth: folderStack.length, locked: button.disabled,
+      cardLocked: document.querySelector('.scene-item').getAttribute('aria-disabled')
+    };
+    closePopup();
+    return { ...result, enabledAfterClose: !button.disabled && !isRefreshingSceneList };
+  });
+  expect(state).toEqual({
+    active: true, label: '未保存', scene: child ? 'child-map' : 'fixture-scene-360', depth: child ? 1 : 0,
+    locked: true, cardLocked: 'true', enabledAfterClose: true
+  });
+});
+
+for (const operation of ['子フォルダ取得', '一覧更新', '並べ替え']) test(`${operation}中はシーンメニューを開けない`, async ({ page }) => {
+  await openFolders(page, 'edit');
+  await page.locator('#mode-toggle').click();
+  const result = await page.evaluate(operation => {
+    const menu = document.querySelector('#scene-context-menu');
+    const button = document.querySelector('.scene-menu-button');
+    button.click();
+    const opened = menu.classList.contains('visible');
+    if (operation === '子フォルダ取得') {
+      __HARNESS_BEHAVIOR__.navigateToFolder = { delay: 100 };
+      openSubfolder(allImages.find(item => item.type === 'folder'));
+    } else if (operation === '一覧更新') {
+      __HARNESS_BEHAVIOR__.getConfig = { delay: 100 };
+      refreshSceneList();
+    } else {
+      document.querySelector('.scene-drag-handle').dispatchEvent(new DragEvent('dragstart', { cancelable: true }));
+    }
+    const closed = !menu.classList.contains('visible');
+    button.click();
+    return [opened, closed, menu.classList.contains('visible')];
+  }, operation);
+  expect(result).toEqual([true, true, false]);
+});
+
+for (const reason of ['位置保存中', 'ホーム画像なし']) test(`ホームを拒否しても子フォルダの取得を続ける (${reason})`, async ({ page }) => {
+  await openFolders(page, 'edit');
+  await page.locator('#mode-toggle').click();
+  await page.evaluate(reason => {
+    __HARNESS_BEHAVIOR__.navigateToFolder = { delay: 100, response: { images: [] } };
+    document.querySelector('.scene-folder-item').click();
+    if (reason === '位置保存中') {
+      hotspotMoveState.active = true;
+      hotspotMoveState.saving = true;
+    } else {
+      homeImageId = 'missing';
+    }
+    goHome();
+  }, reason);
+  await waitForFolderCalls(page, 1);
+  expect(await page.evaluate(() => [getCurrentFolderId(), folderStack.length])).toEqual(['fixture-subfolder', 1]);
+});
+
 for (const outcome of ['failure', 'error']) test(`failed folder refresh (${outcome}) retries fresh data and only successful refresh enables reuse`, async ({ page }) => {
   await openFolders(page);
   await page.getByRole('button', { name: 'シーン一覧を更新', exact: true }).click();
