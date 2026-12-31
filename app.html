@@ -3505,6 +3505,7 @@ function onDocumentClickForContextMenus(evt) {
 }
 
 function onGlobalKeyDown(evt) {
+  if (activeJumpTooltip && (evt.key.startsWith('Arrow') || /^[wasd]$/i.test(evt.key))) hideJumpTooltip();
   if (evt.key !== 'Escape') return;
   var audioEditorDialog = document.getElementById('hotspot-audio-editor-dialog');
   var audioHelpDialog = audioEditorDialog && audioEditorDialog.querySelector('[data-hae-help-dialog]');
@@ -6629,8 +6630,9 @@ function positionHotspotPopup() {
   style.setProperty('--hotspot-visual-bottom', Math.max(0, window.innerHeight - top - height) + 'px');
   style.setProperty('--hotspot-visual-height', height + 'px');
   var popup = document.getElementById('hotspot-popup');
-  popup.classList.toggle('is-compact', height < 260);
-  if (height < 260 && popup.contains(document.activeElement)) {
+  var compact = height <= 300;
+  popup.classList.toggle('is-compact', compact);
+  if (compact && popup.contains(document.activeElement)) {
     document.activeElement.scrollIntoView({ block: 'nearest' });
   }
 }
@@ -6810,8 +6812,7 @@ function bindHotspotInteractions(container, args) {
   }
   container.addEventListener('contextmenu', showActions);
   container.addEventListener('keydown', function (evt) {
-    if (evt.key === 'Shift') return evt.stopPropagation(); // Pannellumのズーム開始を防ぐ
-    if (evt.key.startsWith('Arrow')) hideJumpTooltip();
+    if (evt.key === 'Shift' || evt.key === 'Control') return evt.stopPropagation();
     if (evt.key === 'ContextMenu' || (evt.shiftKey && evt.key === 'F10')) return showActions(evt);
     if (evt.key !== 'Enter' && evt.key !== ' ') return;
     evt.preventDefault();
@@ -6824,6 +6825,8 @@ function bindHotspotInteractions(container, args) {
     touchStart = null;
   }
   container.addEventListener('pointerdown', function (evt) {
+    // 写真側で修飾キーを押し始めた場合は、マーカー選択時にズームの慣性も止める。
+    if ((evt.ctrlKey || evt.shiftKey) && !is2DMode && viewer && viewer.stopMovement) viewer.stopMovement();
     if (evt.pointerType !== 'touch' || !isEditMode || !evt.isPrimary) return;
     touchStart = evt;
     hold = setTimeout(function () {

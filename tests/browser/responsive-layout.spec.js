@@ -410,7 +410,7 @@ test('マーカーのShift+F10はビューアのズームキーを押したま�
   await activateEditing(page);
   const marker = (await addPanelSpots(page)).nth(1);
   await page.evaluate(() => {
-    // Pannellum は Shift を拡大キーとして扱う。メニューへフォーカスが移ると keyup は届かない。
+    // Pannellum は Shift と Ctrl でズームする。メニューへフォーカスが移ると keyup は届かない。
     window.viewerKeys = [];
     document.getElementById('panorama').addEventListener('keydown', e => viewerKeys.push(e.key));
   });
@@ -418,17 +418,44 @@ test('マーカーのShift+F10はビューアのズームキーを押したま�
   await expect(page.locator('#hs-ctx-edit-btn')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(marker).toBeFocused();
+  await marker.press('Control');
   await page.keyboard.press('ArrowRight');
   expect(await page.evaluate(() => viewerKeys)).toEqual(['ArrowRight']);
 });
 
-for (const [width, height] of [[844, 390], [667, 375]]) {
-  test(`横向きでキーボードを開いても入力・保存・取消を操作できる ${width}`, async ({ page }) => {
+test('写真側で始まったズームは修飾キーを押したままマーカーを選んでも止まる', async ({ page }) => {
+  await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
+  await activateEditing(page);
+  const marker = (await addPanelSpots(page)).nth(1);
+  await page.evaluate(() => {
+    const panorama = document.getElementById('panorama');
+    panorama.tabIndex = 0;
+    panorama.addEventListener('keydown', e => {
+      if (e.key === 'Shift' || e.key === 'Control') window.zooming = true;
+    });
+    viewer.stopMovement = () => { window.zooming = false; };
+  });
+  for (const [key, button] of [['Control', 'right'], ['Shift', 'left']]) {
+    await page.locator('#panorama').focus();
+    await page.keyboard.down(key);
+    expect(await page.evaluate(() => window.zooming)).toBe(true);
+    await marker.click({ button });
+    await page.keyboard.up(key);
+    await expect(page.locator(button === 'right' ? '#hotspot-context-menu' : '#hotspot-popup')).toBeVisible();
+    expect(await page.evaluate(() => window.zooming)).toBe(false);
+    await page.keyboard.press('Escape');
+  }
+});
+
+for (const [width, height] of [[844, 390], [667, 375], [390, 844]]) {
+  test(`縦向き・横向きでキーボードを開いても入力・保存・取消を操作できる ${width}`, async ({ page }) => {
     await openHarness(page, { width, height }, { mode: 'edit', sceneType: '360' });
     await openNewHotspotFormDirect(page);
     const label = page.locator('#input-label');
     await label.fill('礼拝堂');
-    for (const available of [150, 160, 180, 210]) {
+    for (const available of [150, 160, 180, 210, 260, 280, 300]) {
+      const field = available < 260 ? label : page.locator('#input-desc');
+      await field.focus();
       await page.evaluate(h => {
         Object.defineProperty(visualViewport, 'height', { configurable: true, value: h });
         visualViewport.dispatchEvent(new Event('resize'));
@@ -436,7 +463,7 @@ for (const [width, height] of [[844, 390], [667, 375]]) {
       await page.waitForFunction(h => document.getElementById('ui-overlay').style
         .getPropertyValue('--hotspot-visual-height') === h + 'px', available);
       const { popup, content, save, cancel } = await readPopupGeometry(page);
-      const input = await label.boundingBox();
+      const input = await field.boundingBox();
       expect(popup.top).toBeGreaterThanOrEqual(0);
       expect(popup.bottom).toBeLessThanOrEqual(available);
       expect(input.y).toBeGreaterThanOrEqual(content.top);
@@ -493,8 +520,13 @@ test('解説を閉じて見回しても吹き出しが残らない', async ({ pa
   await expect(page.locator('.jump-hover-tooltip')).toHaveCount(0);
   await marker.press('ArrowRight');
   await expect(page.locator('.jump-hover-tooltip')).toHaveCount(0);
-  await marker.hover();
-  await expect(page.locator('.jump-hover-tooltip')).toHaveText('庭');
+  for (const key of ['d', 'w', 'a', 's']) {
+    await page.mouse.move(10, 420);
+    await marker.hover();
+    await expect(page.locator('.jump-hover-tooltip')).toHaveText('庭');
+    await marker.press(key);
+    await expect(page.locator('.jump-hover-tooltip')).toHaveCount(0);
+  }
 });
 
 test('解説上の共有をEscで先に閉じ、次のEscで解説を閉じる', async ({ page }) => {

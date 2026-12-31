@@ -344,13 +344,23 @@ test('single-image updates can only retain the jump ID already in the verified r
   assert.equal(writes[0].row, 3);
   assert.equal(writes[0].data[11], 'garden');
   assert.equal(context.updateHotspot({ ...data, fileId: '' }, 'jump-id').success, false);
+
+  // 単一画像の保存キーは空文字。応答は実画像IDを返し、シートの空キーは書き換えない。
+  rows.push(['date', '', '', '', '', 1, 2, 'circle', 'blue', 'info', '', 'garden', 'single-id', '']);
+  const single = context.updateHotspot({ ...data, fileId: '' }, 'single-id');
+  assert.equal(single.success, true, single.error);
+  assert.equal(single.hotspot.fileId, 'scene-a');
+  assert.equal(single.hotspot.jumpSceneId, 'garden');
+  assert.equal(writes[1].row, 5);
+  assert.equal(writes[1].data[1], '');
+  assert.equal(writes[1].data[11], 'garden');
   assert.deepEqual([...new Set(lookups)], ['scene-a']);
 
   // フォルダでは同じIDを送っても、行き先の登録状況を再検証する。
   context.extractDriveFolderId_ = () => 'root';
   assert.match(context.updateHotspot(data, 'jump-id').error, /未登録の移動先/);
   assert.equal(lookups.at(-1), 'garden');
-  assert.equal(writes.length, 1);
+  assert.equal(writes.length, 2);
 });
 
 test('updateHotspot moves a blank-label jump without discarding marker metadata', () => {
