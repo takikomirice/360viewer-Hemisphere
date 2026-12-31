@@ -30,20 +30,23 @@
 - `hotspotOwners` と `members` を照合し、`self` は本人の作品、`all` は作者を特定できる編集者の作品を許可する。`group` は本人の作品に加え、作成時の班と作者・操作者の現所属が同じ有効な班の作品を許可する。管理者作成・移行前・一括取込・作者不明・ID重複は管理者のみ。作者は移動・更新で変えない。`info` の14列に名簿や所有者情報を足さない。
 
 - `updateMember` と `updateGroup` の停止・再開は設定変更とは別に送る。`disabled` と所属・範囲や班名を同時に送ると、サーバーは書き込む前に `ROSTER_CHANGED` で拒否する。
+- 転校・退会時は原則として個人を停止する。保持期限などにより[名簿から削除](../README.md#転校時の停止と名簿からの削除)した場合、`members` に対応する行がない作品は管理者だけが変更できる。`hotspotOwners` の作者IDを付け替えない。同じメールの再登録でも `commitMemberImport` は新しい `memberId` を発行する。
 
 ## 拒否時の処理
 
 | コード | 意味と対応 |
 |---|---|
-| `IDENTITY_UNAVAILABLE` | 訪問者を識別できない、設置記録・実行者・名簿などを照合できない。本人と設置状態を確認する。 |
+| `IDENTITY_UNAVAILABLE` | 訪問者本人を識別できない。Google アカウントと設置状態を確認する。 |
 | `ACCOUNT_CHANGED` | 表示時と本人が異なる。正しいアカウントで開き直す。 |
-| `EDIT_FORBIDDEN` | 未登録、停止、範囲外、不正な要求など。個人・班と対象を確認する。 |
+| `EDIT_FORBIDDEN` | 未登録、停止、不正な要求など。個人と所属班の状態を確認する。 |
 | `OWNER_ONLY` | 設置者本人に限る操作。管理者と親の共有状態を確認する。 |
+| `ACCESS_CHECK_FAILED` | 同じ本人と識別できたが、親の共有状態などを一時的に確認できない。書き込みを拒否し、開いているフォームの入力を保つ。確認処理の復旧を待つ。 |
+| `HOTSPOT_UNAVAILABLE` | 編集者は有効だが、対象のスポットが削除済み、または編集範囲外。書き込みを拒否し、下書きを保つ。対象の存在と範囲を確認する。 |
 | `CLASSROOM_UNAVAILABLE` | 設定・承認不足、取得不完全など。登録を進めず[設定](classroom-setup.md)を確認するか「メールで追加」を使う。 |
 | `ROSTER_CHANGED` | 名簿・候補が変化、または整合性を確認できない。名簿を再読込し、対象・所属・メールを再確認する。 |
 | `MIGRATION_REQUIRED` | 初期設定で既存データを検出。親とバックアップを照合し、移行前の点検に戻る。 |
 
-編集要求で上の先頭4種を受けると `runEditRequest` が `endEditAccess` を呼び、未保存の入力を破棄して閲覧専用に戻す。自動再送しない。通信断は[保存結果を照合](hotspot-edit-session-recovery.md)し、登録結果が不明なら名簿を再読込する。
+本人の変更・識別不能や停止などで編集権限を失った場合は `endEditAccess` で未保存の入力を破棄し、閲覧専用に戻す。`ACCESS_CHECK_FAILED` と `HOTSPOT_UNAVAILABLE` では編集を終了しない。保存の送信中に別の要求で権限喪失が判明しても、先に送った保存の成否は確定しない。通信断と同様に[保存結果を照合](hotspot-edit-session-recovery.md)し、登録結果が不明なら名簿を再読込する。自動再送しない。
 
 ## 変更時の確認
 
@@ -74,6 +77,7 @@ npx playwright test tests/browser/edit-access.spec.js tests/browser/members.spec
 ```
 
 - 訪問者が空のときは実行者が設置者でも閲覧専用。同じ本人は翌日やキャッシュ削除後も再発行不要。停止・本人変更後の古いタブでの保存は書込・再送とも0件。
+- 同じ本人で共有状態の確認が一時的に失敗した場合と、対象が削除済み・範囲外の場合は、書込・再送とも0件で入力が残ることを確認する。保存の応答待ちに別の要求で権限を失う場合は、下書きを破棄し、送信済みの保存を失敗と断定しないことも確認する。
 - 担当クラスの複数ページ取得、候補変更、途中失敗、再取込を試す。取得不完全なら登録0件、既存の停止・班・範囲は不変。転班、作者不明、共有添付、移行中断も照合する。
 - ブラウザではペン → その他の操作 → メンバー管理で選択・取消・確定・停止・再開を試す。公開、プレビュー、管理権限のない画面から `listMembers` や `listClassroomCourses` を呼ばないことも確認する。
 
@@ -86,7 +90,7 @@ npx playwright test tests/browser/edit-access.spec.js tests/browser/members.spec
 | 原本と表示箇所 | 翻訳する固定文言・変数 |
 |---|---|
 | `index.html` の `#bulk-input-trigger`、`#members-open`、`#members-panel` | その他の操作、メンバー管理、見出し、閉じるボタンの `aria-label`、`title` |
-| `index.html` の `#view-only-notice`、`#edit-access-warning` と `src/client/edit.js` の `endEditAccess`、`getHotspotEditFailureMessage`、`toggleMode` | 閲覧専用、再ログイン案内、保存失敗・下書き破棄、トースト、編集・プレビューのラベル |
+| `index.html` の `#view-only-notice`、`#edit-access-warning` と `src/client/edit.js` の `endEditAccess`、`getHotspotEditFailureMessage`、`toggleMode` | 閲覧専用、再ログイン案内、確認の一時失敗、対象の確認、下書きの保持・破棄、保存結果の確認、トースト、編集・プレビューのラベル |
 | `src/client/members.js` の `openMembersPanel` 内の `overview`、`groupName`、`settings` | `#members-content` の一覧、編集者数、班名入力のヒント・読み上げ、停止・再開、所属・範囲の選択肢、完了通知 |
 | 同 `courses`、`students`、`paste` | Classroom のクラス・セクション選択、空一覧、氏名欠落、メール表示・非表示、全選択、選択人数、貼付方法と入力の読み上げ |
 | 同 `step`、`confirmImport`、`request` | `#members-actions` の取消・確定、登録人数、除外理由と件数、手動取込の注意、読込中・保存中、連携不可、再読込・結果不明の案内 |
