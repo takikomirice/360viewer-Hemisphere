@@ -1583,6 +1583,16 @@
       #hs-type-back-btn { padding: 0 8px; }
     }
 
+    /* 横向きのソフトキーボードはレイアウト幅・高さを変えずに表示域だけを縮める。 */
+    #hotspot-popup.is-compact {
+      --panel-top: 0px;
+      --panel-foot: 0px;
+      max-height: var(--hotspot-visual-height);
+    }
+    #hotspot-popup.is-compact .popup-header { padding-block: 10px; }
+    #hotspot-popup.is-compact #hotspot-popup-footer { padding-block: 3px; }
+    #hotspot-popup.is-compact .form-textarea { height: 44px; }
+
     /* 保存中スピナー */
     .spinner {
       width: 14px; height: 14px;

@@ -405,9 +405,148 @@ async function addPanelSpots(page) {
   return page.locator('.hs-marker:not(.hs-marker-draft)');
 }
 
+test('マーカーのShift+F10はビューアのズームキーを押したままにしない', async ({ page }) => {
+  await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
+  await activateEditing(page);
+  const marker = (await addPanelSpots(page)).nth(1);
+  await page.evaluate(() => {
+    // Pannellum は Shift を拡大キーとして扱う。メニューへフォーカスが移ると keyup は届かない。
+    window.viewerKeys = [];
+    document.getElementById('panorama').addEventListener('keydown', e => viewerKeys.push(e.key));
+  });
+  await marker.press('Shift+F10');
+  await expect(page.locator('#hs-ctx-edit-btn')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(marker).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  expect(await page.evaluate(() => viewerKeys)).toEqual(['ArrowRight']);
+});
+
+for (const [width, height] of [[844, 390], [667, 375]]) {
+  test(`横向きでキーボードを開いても入力・保存・取消を操作できる ${width}`, async ({ page }) => {
+    await openHarness(page, { width, height }, { mode: 'edit', sceneType: '360' });
+    await openNewHotspotFormDirect(page);
+    const label = page.locator('#input-label');
+    await label.fill('礼拝堂');
+    for (const available of [150, 160, 180, 210]) {
+      await page.evaluate(h => {
+        Object.defineProperty(visualViewport, 'height', { configurable: true, value: h });
+        visualViewport.dispatchEvent(new Event('resize'));
+      }, available);
+      await page.waitForFunction(h => document.getElementById('ui-overlay').style
+        .getPropertyValue('--hotspot-visual-height') === h + 'px', available);
+      const { popup, content, save, cancel } = await readPopupGeometry(page);
+      const input = await label.boundingBox();
+      expect(popup.top).toBeGreaterThanOrEqual(0);
+      expect(popup.bottom).toBeLessThanOrEqual(available);
+      expect(input.y).toBeGreaterThanOrEqual(content.top);
+      expect(input.y + input.height).toBeLessThanOrEqual(content.bottom);
+      for (const button of [save, cancel]) {
+        expect(button.top).toBeGreaterThanOrEqual(content.bottom);
+        expect(button.bottom).toBeLessThanOrEqual(popup.bottom);
+      }
+      await page.locator('#hs-back-btn').click({ trial: true });
+      await page.locator('#btn-save').click({ trial: true });
+      await expect(label).toHaveValue('礼拝堂');
+    }
+    await page.locator('#btn-save').click();
+    await expect(page.locator('#hotspot-popup')).toBeHidden();
+  });
+}
+
+test('調整取消と新規・既存フォームの閉鎖で起点にフォーカスを戻す', async ({ page }) => {
+  await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
+  await activateEditing(page);
+  const add = page.locator('#edit-banner');
+  await add.press('Enter');
+  await page.locator('.hs-type-btn').first().press('Enter');
+  const adjust = page.locator('#hs-change-position-btn');
+  await adjust.press('Enter');
+  await expect(page.locator('#hs-adjust-bar button')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(adjust).toBeFocused();
+  await page.locator('#hs-back-btn').press('Enter');
+  await expect(add).toBeFocused();
+  const marker = (await addPanelSpots(page)).nth(1);
+  await marker.press('Enter');
+  await expect(page.locator('#input-label')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(marker).toBeFocused();
+  await marker.press('ContextMenu');
+  await page.locator('#hs-ctx-edit-btn').press('Enter');
+  await page.locator('#hs-back-btn').click();
+  await expect(marker).toBeFocused();
+  await marker.press('Enter');
+  await expect(page.locator('#input-label')).toBeFocused();
+  // Pannellum は視野外に回ったマーカーを非表示にする。
+  await marker.evaluate(el => { el.style.visibility = 'hidden'; });
+  await page.keyboard.press('Escape');
+  await expect(add).toBeFocused();
+});
+
+test('解説を閉じて見回しても吹き出しが残らない', async ({ page }) => {
+  await openHarness(page, viewports[1], { mode: 'internal', sceneType: '360' });
+  const marker = (await addPanelSpots(page)).nth(1);
+  await marker.click();
+  await page.locator('.info-popup-close').click();
+  await expect(marker).toBeFocused();
+  await expect(page.locator('.jump-hover-tooltip')).toHaveCount(0);
+  await marker.press('ArrowRight');
+  await expect(page.locator('.jump-hover-tooltip')).toHaveCount(0);
+  await marker.hover();
+  await expect(page.locator('.jump-hover-tooltip')).toHaveText('庭');
+});
+
+test('解説上の共有をEscで先に閉じ、次のEscで解説を閉じる', async ({ page }) => {
+  await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
+  const marker = (await addPanelSpots(page)).nth(1);
+  await marker.click();
+  await page.locator('#embed-btn').click();
+  await expect(page.locator('#embed-modal')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#embed-modal')).toBeHidden();
+  await expect(page.locator('#embed-btn')).toBeFocused();
+  await expect(page.locator('#active-info-popup')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#active-info-popup')).toHaveCount(0);
+  await expect(marker).toBeFocused();
+});
+
+test('単一画像の既存ジャンプは移動先候補がなくても元のIDで更新できる', async ({ page }) => {
+  await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360', storageMode: 'single' });
+  await activateEditing(page);
+  await page.evaluate(() => addSpotToViewer({
+    fileId: currentFileId, label: '庭', jumpSceneId: 'garden', pitch: 0, yaw: 0
+  }, 'jump'));
+  const marker = page.getByRole('button', { name: '庭を開く' });
+  await marker.click();
+  await page.locator('#btn-save').click();
+  await expect(page.locator('#hotspot-popup')).toBeHidden();
+  const calls = await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'updateHotspot'));
+  expect(calls).toHaveLength(1);
+  expect(calls[0].args[0]).toMatchObject({ jumpSceneId: 'garden', label: '庭' });
+  await expect(marker).toBeFocused();
+});
+
 test.describe('パネル操作', () => {
   test.use({ hasTouch: true });
   for (const sceneType of ['360', '2D']) {
+    test(`移動中に別のマーカーを押しても移動を暗黙に取り消さない ${sceneType}`, async ({ page }) => {
+      await openHarness(page, viewports[1], { mode: 'edit', sceneType });
+      await activateEditing(page);
+      const markers = await addPanelSpots(page);
+      await markers.nth(1).click({ button: 'right' });
+      await page.locator('#hs-ctx-move-btn').click();
+      await markers.first().click();
+      await markers.first().press('Shift+F10');
+      await expect(page.locator('#hotspot-popup')).toBeHidden();
+      await expect(page.locator('#hotspot-context-menu')).toBeHidden();
+      expect(await page.evaluate(() => hotspotMoveState.target?.id)).toBe('panel-1');
+      await page.keyboard.press('Escape');
+      expect(await page.evaluate(() => hotspotMoveState.active)).toBe(false);
+      expect(await page.evaluate(() => __HARNESS_CALLS__.some(c => c.method === 'updateHotspot'))).toBe(false);
+    });
+
     test(`既存の編集はタップで開き、種類と添付を保持する ${sceneType}`, async ({ page }) => {
       await openHarness(page, { width: 844, height: 390 }, { mode: 'edit', sceneType });
       await activateEditing(page);
@@ -436,6 +575,11 @@ test.describe('パネル操作', () => {
       await touch.send('Input.dispatchTouchEvent', {
         type: 'touchStart', touchPoints: [{ x: rect.x + 11, y: rect.y + 11 }]
       });
+      for (const dx of [1, 2, 4]) {
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchMove', touchPoints: [{ x: rect.x + 11 + dx, y: rect.y + 11 }]
+        });
+      }
       await expect(page.locator('#hotspot-context-menu')).toBeVisible();
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await expect(page.locator('#hotspot-popup')).toBeHidden();
@@ -1257,56 +1401,52 @@ test('single-image edit mode exposes only the accessible topbar Hotspot-folder c
   await expect(topbarPhotoDrive).toBeDisabled();
 });
 
-test('single-image Hotspot-folder control shares busy state, opens one blank tab, and sends one tokenized API call', async ({ page }) => {
+async function checkHotspotFolderRequest(page, button) {
   const driveUrl = 'https://drive.google.com/drive/folders/fixture-hotspot-root-folder';
-  await page.context().route('https://drive.google.com/**', (route) => route.fulfill({
+  await page.context().route('https://drive.google.com/**', route => route.fulfill({
     status: 200,
     contentType: 'text/html',
     body: '<!doctype html><title>Drive fixture</title>'
   }));
+  await button.evaluate((el, url) => {
+    const originalOpen = window.open;
+    window.callsAtOpen = [];
+    window.open = function (...args) {
+      callsAtOpen.push(__HARNESS_CALLS__.filter(c => c.method === 'getHotspotFolderUrlForEdit').length);
+      return originalOpen.apply(window, args);
+    };
+    __HARNESS_BEHAVIOR__.getHotspotFolderUrlForEdit = { response: { success: true, url } };
+    // onclick と同じイベント内で応答前の状態と二重実行の防止を確認する。
+    el.addEventListener('click', () => {
+      window.busyButtons = Array.from(document.querySelectorAll('.hotspot-folder-button'),
+        b => ({ disabled: b.disabled, busy: b.getAttribute('aria-busy') }));
+      openHotspotFolderInDrive();
+    }, { once: true });
+  }, driveUrl);
+  const popupPromise = page.waitForEvent('popup');
+  await button.click();
+  const popup = await popupPromise;
+  const state = await page.evaluate(() => ({
+    calls: __HARNESS_CALLS__.filter(c => c.method === 'getHotspotFolderUrlForEdit'),
+    callsAtOpen, busyButtons
+  }));
+  expect(state.busyButtons).toEqual([
+    { disabled: true, busy: 'true' },
+    { disabled: true, busy: 'true' }
+  ]);
+  expect(state.calls).toHaveLength(1);
+  expect(state.calls[0].args).toEqual([{ __editToken: 'playwright-edit-token' }]);
+  expect(state.callsAtOpen).toEqual([0]);
+  await popup.waitForURL(driveUrl);
+  await expect(button).toBeEnabled();
+  await expect(button).toHaveAttribute('aria-busy', 'false');
+}
+
+test('single-image Hotspot-folder control shares busy state, opens one blank tab, and sends one tokenized API call', async ({ page }) => {
   await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360', storageMode: 'single' });
   await activateEditing(page);
-  await page.evaluate((url) => {
-    window.__HOTSPOT_FOLDER_OPEN_EVENTS__ = [];
-    var originalOpen = window.open;
-    window.open = function () {
-      window.__HOTSPOT_FOLDER_OPEN_EVENTS__.push({
-        apiCallsAtOpen: window.__HARNESS_CALLS__.filter(function (call) {
-          return call.method === 'getHotspotFolderUrlForEdit';
-        }).length
-      });
-      return originalOpen.apply(window, arguments);
-    };
-    window.__HARNESS_BEHAVIOR__.getHotspotFolderUrlForEdit = {
-      delay: 120,
-      response: { success: true, url: url }
-    };
-  }, driveUrl);
-
-  const topbarPhotoDrive = page.locator('#open-hotspot-folder-topbar-btn');
-  const sidebarPhotoDrive = page.locator('#open-hotspot-folder-btn');
-  const popupPromise = page.waitForEvent('popup');
-  await topbarPhotoDrive.click();
-  const popup = await popupPromise;
-
-  await expect(topbarPhotoDrive).toBeDisabled();
-  await expect(topbarPhotoDrive).toHaveAttribute('aria-busy', 'true');
-  await expect(sidebarPhotoDrive).toBeDisabled();
-  await expect(sidebarPhotoDrive).toHaveAttribute('aria-busy', 'true');
-  await page.evaluate(() => openHotspotFolderInDrive());
-
-  const requestState = await page.evaluate(() => ({
-    calls: window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotFolderUrlForEdit'),
-    openEvents: window.__HOTSPOT_FOLDER_OPEN_EVENTS__.slice()
-  }));
-  expect(requestState.calls).toHaveLength(1);
-  expect(requestState.calls[0].args).toEqual([{ __editToken: 'playwright-edit-token' }]);
-  expect(requestState.openEvents).toEqual([{ apiCallsAtOpen: 0 }]);
-
-  await popup.waitForURL(driveUrl);
-  await expect(topbarPhotoDrive).toBeEnabled();
-  await expect(topbarPhotoDrive).toHaveAttribute('aria-busy', 'false');
-  await expect(sidebarPhotoDrive).toHaveAttribute('aria-busy', 'false');
+  await checkHotspotFolderRequest(page, page.locator('#open-hotspot-folder-topbar-btn'));
+  await expect(page.locator('#open-hotspot-folder-btn')).toHaveAttribute('aria-busy', 'false');
 });
 
 test('single-image Hotspot-folder API failure closes the blank tab and restores the shared control state', async ({ page }) => {
@@ -1385,50 +1525,10 @@ test('folder navigation keeps scene Drive on the current folder and Hotspot Driv
 });
 
 test('Hotspot folder control opens a blank tab synchronously, calls the token API once, and navigates the tab', async ({ page }) => {
-  const driveUrl = 'https://drive.google.com/drive/folders/fixture-hotspot-root-folder';
-  await page.context().route('https://drive.google.com/**', (route) => route.fulfill({
-    status: 200,
-    contentType: 'text/html',
-    body: '<!doctype html><title>Drive fixture</title>'
-  }));
   await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
   await activateEditing(page);
   await page.locator('#scene-list-toggle').click();
-  await page.evaluate((url) => {
-    window.__HOTSPOT_FOLDER_OPEN_EVENTS__ = [];
-    var originalOpen = window.open;
-    window.open = function () {
-      window.__HOTSPOT_FOLDER_OPEN_EVENTS__.push({
-        apiCallsAtOpen: window.__HARNESS_CALLS__.filter(function (call) {
-          return call.method === 'getHotspotFolderUrlForEdit';
-        }).length
-      });
-      return originalOpen.apply(window, arguments);
-    };
-    window.__HARNESS_BEHAVIOR__.getHotspotFolderUrlForEdit = {
-      delay: 120,
-      response: { success: true, url: url }
-    };
-  }, driveUrl);
-
-  const popupPromise = page.waitForEvent('popup');
-  await page.locator('#open-hotspot-folder-btn').click();
-  const popup = await popupPromise;
-  await expect(page.locator('#open-hotspot-folder-btn')).toBeDisabled();
-  await expect(page.locator('#open-hotspot-folder-btn')).toHaveAttribute('aria-busy', 'true');
-  await page.evaluate(() => openHotspotFolderInDrive());
-
-  const requestState = await page.evaluate(() => ({
-    calls: window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotFolderUrlForEdit'),
-    openEvents: window.__HOTSPOT_FOLDER_OPEN_EVENTS__.slice()
-  }));
-  expect(requestState.calls).toHaveLength(1);
-  expect(requestState.calls[0].args).toEqual([{ __editToken: 'playwright-edit-token' }]);
-  expect(requestState.openEvents).toEqual([{ apiCallsAtOpen: 0 }]);
-
-  await popup.waitForURL(driveUrl);
-  await expect(page.locator('#open-hotspot-folder-btn')).toBeEnabled();
-  await expect(page.locator('#open-hotspot-folder-btn')).toHaveAttribute('aria-busy', 'false');
+  await checkHotspotFolderRequest(page, page.locator('#open-hotspot-folder-btn'));
 });
 
 test('Hotspot folder API failure closes its blank tab, restores the control, and shows an error toast', async ({ page }) => {
