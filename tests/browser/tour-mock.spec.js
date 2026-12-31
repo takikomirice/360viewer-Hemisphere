@@ -181,6 +181,15 @@ test('位置調整と回転で入力を保ち、クイズの答えを確認し�
   await button(page, '答えを見る').click();
   await expect(page.getByRole('dialog')).toContainText('チャペル');
   await page.keyboard.press('Escape');
+  const quiz = button(page, 'ここはどこ？');
+  await expect(quiz).toBeFocused();
+  await expect(page.locator('#tip')).toBeHidden();
+  await quiz.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(quiz).toBeFocused();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.locator('#tip')).toBeHidden();
   await button(page, 'ステンドグラス').press('Enter');
   await expect(page.getByRole('complementary')).toBeVisible();
   await button(page, '回廊へ').click();
@@ -383,6 +392,7 @@ test.describe('小型マーカー', () => {
     await tapEdge('この部屋は？');
     await expect(page.getByRole('dialog')).toBeVisible();
     await button(page, '閉じる').tap();
+    await expect(page.locator('#tip')).toBeHidden();
     await tapEdge('回廊へ');
     await expect(page.locator('#place')).toHaveText('回廊');
   });

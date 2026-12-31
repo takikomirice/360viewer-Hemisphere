@@ -399,6 +399,7 @@ function showDetail(button, item) {
 $('close').onclick = () => closeDetail(true);
 $('zoom').querySelector('button').onclick = () => $('zoom').close();
 $('end').onclick = () => $('quiz').close();
+$('quiz').onclose = hideTip;
 function showQuiz(item) {
   const question = $('quiz').querySelector('p');
   question.className = '';

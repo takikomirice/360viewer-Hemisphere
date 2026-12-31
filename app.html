@@ -6928,8 +6928,10 @@ function bindHotspotInteractions(container, args) {
   bindHotspotAudioPrefetch(container, args);
   container.dataset.hotspotId = args.id;
   if (args.jumpSceneId) container.classList.add('hs-marker-jump');
-  function showName() {
+  function showName(evt) {
     if (isEditMode || isPanning) return;
+    // Escape でクイズが消えると、静止したポインターにも mouseenter が届く。
+    if (evt.relatedTarget instanceof Element && evt.relatedTarget.closest('#quiz-modal-overlay')) return;
     if (args.jumpSceneId) showJumpTooltip(container, args.jumpSceneId, args.label);
     else if (args.label) showLabelTooltip(container, args.label);
   }
@@ -6941,8 +6943,10 @@ function bindHotspotInteractions(container, args) {
   container.setAttribute('role', 'button');
   var name = args.label || (args.jumpSceneId && getJumpSceneDisplayName(args.jumpSceneId));
   container.setAttribute('aria-label', String(name || 'ホットスポット') + 'を開く');
+  var hold, touchStart, ignoreHoldClick;
   function showActions(evt) {
     if (!canEdit || !isEditMode) return;
+    ignoreHoldClick = !!touchStart || evt.pointerType === 'touch';
     evt.preventDefault();
     evt.stopPropagation();
     openHotspotContextMenu(evt, args, container);
@@ -6956,12 +6960,17 @@ function bindHotspotInteractions(container, args) {
     container.click();
   });
   // 長押しで contextmenu を送らないタッチ端末にも対応する。
-  var hold, touchStart;
   function cancelHold() {
     clearTimeout(hold);
     touchStart = null;
   }
+  // 長押しを離した直後の合成クリックだけを止め、次のタップやキー操作は通す。
+  container.addEventListener('click', function (evt) {
+    if (ignoreHoldClick && evt.detail) evt.stopImmediatePropagation();
+    ignoreHoldClick = false;
+  }, true);
   container.addEventListener('pointerdown', function (evt) {
+    ignoreHoldClick = false;
     if (evt.pointerType !== 'touch' || !isEditMode || !evt.isPrimary) return;
     touchStart = evt;
     hold = setTimeout(function () {
@@ -6983,7 +6992,8 @@ function onMarkerClick(evt, args) {
   hideJumpTooltip();
   if (isEditMode) {
     if (evt && evt.stopPropagation) evt.stopPropagation();
-    if (!isMovingHotspot && hotspotContextTarget !== args) onHotspotEditClick(evt, args);
+    if (hotspotContextTarget === args) closeHotspotContextMenu();
+    else if (!isMovingHotspot) onHotspotEditClick(evt, args);
     return;
   }
   closeQuizModal({ restoreFocus: false });
@@ -8668,7 +8678,10 @@ function closeQuizModal(options) {
   overlay.classList.add('hidden');
   var returnFocus = activeQuizReturnFocus;
   activeQuizReturnFocus = null;
-  if ((!options || options.restoreFocus !== false) && returnFocus && returnFocus.isConnected) returnFocus.focus();
+  if ((!options || options.restoreFocus !== false) && returnFocus && returnFocus.isConnected) {
+    returnFocus.focus({ preventScroll: true });
+    hideJumpTooltip();
+  }
 }
 
 // =============================================

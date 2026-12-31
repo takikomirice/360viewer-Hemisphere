@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const sharp = require('sharp');
 const { test, expect } = require('@playwright/test');
 const { startHarnessServer } = require('./harness-server');
 const { createWavBuffer } = require('../helpers/create-wav-fixture');
@@ -1113,7 +1114,154 @@ test('キーボードで中央に移動先を追加し、単一画像では解�
   }
 });
 
+for (const touch of [false, true]) {
+  test.describe(touch ? 'タッチ' : 'マウス', () => {
+    test.use({ hasTouch: touch });
+    const sceneType = touch ? '2D' : '360';
+    const select = (locator, options) => touch ? locator.tap(options) : locator.click(options);
+
+    test('クイズを閉じると元のマーカーに戻り、名前は残らない', async ({ page }) => {
+      await openHarness(page, viewports[1], { mode: touch ? 'edit' : 'public', sceneType });
+      if (touch) {
+        await activateEditing(page);
+        await page.locator('#mode-toggle').tap();
+      }
+      const marker = (await addPanelSpots(page)).nth(2);
+      const overlay = page.locator('#quiz-modal-overlay');
+      for (const via of ['閉じる', '背景', 'Escape']) {
+        await select(marker);
+        await expect(overlay).toBeVisible();
+        if (via === 'Escape') await page.keyboard.press('Escape');
+        else if (via === '背景') await select(overlay, { position: { x: 10, y: 10 } });
+        else await select(page.locator('#quiz-modal-close'));
+        await expect(overlay).toBeHidden();
+        await expect(marker).toBeFocused();
+        // Escape でマウス直下のマーカーに戻ると、フォーカス後にも mouseenter が届く。
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await expect.soft(page.locator('.jump-hover-tooltip'), via).toHaveCount(0);
+      }
+      if (!touch) {
+        await page.mouse.move(10, 420);
+        await marker.hover();
+        await expect(page.locator('.jump-hover-tooltip')).toHaveText('問題');
+        await page.mouse.move(10, 420);
+      }
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Shift+Tab');
+      await expect(page.locator('.jump-hover-tooltip')).toHaveText('問題');
+    });
+
+    test('操作メニューは同じマーカーを押し直すと閉じる', async ({ page }) => {
+      await openHarness(page, viewports[1], { mode: 'edit', sceneType });
+      await activateEditing(page);
+      const marker = (await addPanelSpots(page)).nth(1);
+      const menu = page.locator('#hotspot-context-menu');
+      if (touch) {
+        const point = await marker.boundingBox();
+        const session = await page.context().newCDPSession(page);
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchStart', touchPoints: [{ x: point.x + 16, y: point.y + 16 }]
+        });
+        await expect(menu).toBeVisible();
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } else {
+        await marker.click({ button: 'right', position: { x: 16, y: 16 } });
+      }
+      await expect(menu).toBeVisible();
+      await select(marker, { position: { x: 4, y: 4 } });
+      await expect(menu).toBeHidden();
+      await expect(page.locator('#hotspot-popup')).toBeHidden();
+      await expect(marker).not.toHaveClass(/hs-marker-selected/);
+      await select(marker);
+      await expect(page.locator('#input-label')).toHaveValue('庭');
+    });
+  });
+}
+
+for (const mode of ['edit', 'public', 'internal']) {
+  test(`短い画面で一覧の通知が上部操作や移動取消を隠さない ${mode}`, async ({ page }) => {
+    await openHarness(page, viewports[1], { mode, sceneType: '360' });
+    if (mode === 'edit') {
+      await activateEditing(page);
+      await (await addPanelSpots(page)).nth(2).press('Shift+F10');
+      await page.locator('#hs-ctx-move-btn').click();
+    }
+    await page.locator('#scene-list-toggle').click();
+    for (const [width, height] of [[844, 390], [667, 375], [568, 320], [320, 320]]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => showToast('シーン一覧を更新しました。', 'success'));
+      await expect(page.locator('#toast')).toHaveClass(/show/);
+      const toast = await page.locator('#toast').evaluate(el => el.getBoundingClientRect().toJSON());
+      for (const selector of ['#tour-header', '#viewer-tools', '#cancel-hotspot-move', '#edit-banner', '#scene-sidebar']) {
+        const other = await page.locator(selector).evaluate(el => el.getBoundingClientRect().toJSON());
+        expect.soft(overlapArea(toast, other), width + ' ' + selector).toBe(0);
+      }
+    }
+  });
+}
+
+async function disableBackdropFilter(page) {
+  await page.evaluate(() => {
+    for (const sheet of document.styleSheets) {
+      if (sheet.href) continue;
+      for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+        const rule = sheet.cssRules[i];
+        if (rule instanceof CSSSupportsRule && rule.conditionText.includes('backdrop-filter')) sheet.deleteRule(i);
+      }
+    }
+  });
+}
+
 for (const theme of ['light', 'dark']) {
+  test(`共通ガラスと写真名は白黒の背景でも読め、ぼかし非対応時は不透明になる ${theme}`, async ({ page }) => {
+    await openHarness(page, viewports[0], { mode: 'edit', sceneType: '360' });
+    await page.evaluate(value => applyTheme(value, true), theme);
+    await activateEditing(page);
+    await page.locator('#scene-list-toggle').click();
+    await page.locator('.scene-item:not(.active)').hover();
+    for (const fallback of [false, true]) {
+      if (fallback) await disableBackdropFilter(page);
+      await expect(page.locator('.scene-item.active, .scene-item:hover')).toHaveCount(2);
+      // グラデーションとカードの強調色まで重ねた背景を白黒それぞれで描画する。
+      const samples = await page.evaluate(() => {
+        const strip = document.body.appendChild(document.createElement('div'));
+        strip.id = 'glass-samples';
+        strip.style.cssText = 'position:fixed;top:0;left:0;width:120px;z-index:3000;pointer-events:none';
+        return [...document.querySelectorAll('.tour-glass, .scene-item.active, .scene-item:hover')].map(el => {
+          const glass = el.closest('.tour-glass');
+          const css = getComputedStyle(glass);
+          for (const color of ['black', 'white']) {
+            const row = strip.appendChild(document.createElement('div'));
+            row.style.background = color;
+            const layer = row.appendChild(document.createElement('div'));
+            layer.style.background = css.background;
+            const card = layer.appendChild(document.createElement('div'));
+            card.style.height = '8px';
+            if (el !== glass) card.style.background = getComputedStyle(el).background;
+          }
+          return { name: el.matches('.scene-item:hover') ? 'scene-item:hover' : el.id || el.className, filter: css.backdropFilter,
+            text: getComputedStyle(el.querySelector('.scene-item-name, .topbar-title') || el).color };
+        });
+      });
+      const strip = page.locator('#glass-samples');
+      const pixels = await sharp(await strip.screenshot()).removeAlpha().raw().toBuffer();
+      await strip.evaluate(el => el.remove());
+      const stride = pixels.length / samples.length;
+      for (const [i, sample] of samples.entries()) {
+        const row = pixels.subarray(i * stride, (i + 1) * stride);
+        const label = sample.name + (fallback ? ' fallback' : ' glass');
+        expect.soft(sample.filter.includes('blur'), label).toBe(!fallback);
+        expect.soft(row.subarray(0, stride / 2).equals(row.subarray(stride / 2)), label).toBe(fallback);
+        let min = Infinity;
+        for (let j = 0; j < row.length; j += 3) {
+          min = Math.min(min, contrastRatio(sample.text, 'rgb(' + row.subarray(j, j + 3).join(',') + ')'));
+        }
+        expect.soft(min, label).toBeGreaterThanOrEqual(4.5);
+        test.info().annotations.push({ type: label, description: min.toFixed(2) });
+      }
+    }
+  });
+
   test(`パネルと上端の吹き出しのガラス、代替背景とコントラスト ${theme}`, async ({ page }) => {
     await openHarness(page, { width: 1360, height: 810 }, { mode: 'edit', sceneType: '360' });
     await page.evaluate(value => applyTheme(value, true), theme);
@@ -1169,15 +1317,7 @@ for (const theme of ['light', 'dark']) {
     await checkGlass('#hotspot-popup');
     expect((await page.locator('#hotspot-popup').boundingBox()).height).toBeLessThan(90);
     await page.keyboard.press('Escape');
-    await page.evaluate(() => {
-      for (const sheet of document.styleSheets) {
-        if (sheet.href) continue;
-        for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
-          const rule = sheet.cssRules[i];
-          if (rule instanceof CSSSupportsRule && rule.conditionText.includes('backdrop-filter')) sheet.deleteRule(i);
-        }
-      }
-    });
+    await disableBackdropFilter(page);
     await checkGlass('#hotspot-popup', true);
     const button = await page.locator('#hs-back-btn').evaluate(el => {
       const s = getComputedStyle(el);
