@@ -87,6 +87,13 @@ function getTourSpreadsheet_() {
   }
 }
 
+/** シート内の既存処理を保ち、コンテナが使えない Web アプリでは記録済みの親を開く。 */
+function getAppSpreadsheet_() {
+  let active;
+  try { active = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { active = null; }
+  return active || getTourSpreadsheet_();
+}
+
 /** 設置・再開時にはメニュー実行者と現在の所有者を毎回照合する。 */
 function verifyInstaller_() {
   try {
@@ -165,7 +172,8 @@ function resolveActor_() {
     if (binding.mode !== 'members') return forbidden;
     assertPrivateParent_(ss, binding.owner);
     const { members, groups } = readMemberRoster_(ss);
-    if (!Array.isArray(members) || !Array.isArray(groups)) return unavailable;
+    if (!Array.isArray(members) || !Array.isArray(groups) ||
+        members.some(row => normalizeMemberEmail_(row.email) === binding.owner)) return unavailable;
     const matches = members.filter(row => normalizeMemberEmail_(row.email) === visitor);
     if (matches.length > 1) return unavailable;
     const actorKey = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(visitor, binding.actorSecret));
@@ -186,6 +194,42 @@ function resolveActor_() {
   } catch (e) {
     return unavailable;
   }
+}
+
+/** 編集入口専用。識別値は利用者の切替検出にだけ使う。 */
+function getEditAccess_() {
+  const actor = resolveActor_();
+  const canManage = actor.role === 'owner';
+  const canEdit = canManage || actor.role === 'editor';
+  return { canEdit, canManage, actorKey: canEdit ? actor.actorKey : '' };
+}
+
+const EDIT_ACTIONS_ = [
+  'loadHotspots', 'saveHotspot', 'updateHotspot', 'deleteHotspot', 'getAudioVendorBundle'
+];
+const OWNER_ACTIONS_ = [
+  'members.manage', 'classroom.read', 'getSceneSettings', 'updateSceneSettings',
+  'setHomeScene', 'reorderScenes', 'prepareSceneThumbnail', 'getImageFileProperties',
+  'getHotspotFolderUrlForEdit', 'getHotspotPhotoFolderUrlForEdit', 'getHotspotAudioFolderUrlForEdit',
+  'uploadImageToDrive', 'deleteImageFile', 'updateStudentSheetDropdowns',
+  'bulkImportStudentSheet', 'importDataFromStudentSheet'
+];
+
+/** 更新時はロック内で呼び、既存スポットはこの本人と保存中の所有記録を追加で照合する。 */
+function requireAction_(action, target) {
+  const ownerOnly = OWNER_ACTIONS_.includes(action);
+  if ((!ownerOnly && !EDIT_ACTIONS_.includes(action)) ||
+      !target || typeof target.__actor !== 'string' || !target.__actor ||
+      target.__editToken !== undefined || target.editKey !== undefined) {
+    throw new Error('EDIT_FORBIDDEN');
+  }
+  const actor = resolveActor_();
+  if (actor.actorKey && target.__actor !== actor.actorKey) throw new Error('ACCOUNT_CHANGED');
+  if (!actor.actorKey || (actor.role !== 'owner' && actor.role !== 'editor')) {
+    throw new Error(actor.code || 'EDIT_FORBIDDEN');
+  }
+  if (ownerOnly && actor.role !== 'owner') throw new Error('OWNER_ONLY');
+  return actor;
 }
 
 /**

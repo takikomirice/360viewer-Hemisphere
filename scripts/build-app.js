@@ -31,6 +31,8 @@ function buildApp({ rootDir = path.resolve(__dirname, '..'), check = false } = {
   const source = name => read(path.join(rootDir, 'src', name));
   const code = assemble(source('server/main.js'), {
     'access.js': source('server/access.js'),
+    'members.js': source('server/members.js'),
+    'classroom.js': source('server/classroom.js'),
     'setup.js': source('server/setup.js'),
     'hotspots.js': source('server/hotspots.js')
   });

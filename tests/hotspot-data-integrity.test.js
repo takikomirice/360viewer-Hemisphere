@@ -96,6 +96,7 @@ function baseContext(overrides = {}) {
 function installMarkerHelpers(context) {
   vm.createContext(context);
   const helperNames = [
+    'getAppSpreadsheet_',
     'normalizeMarkerShape_',
     'normalizeMarkerColor_',
     'normalizeMarkerIcon_',

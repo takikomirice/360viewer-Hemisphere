@@ -313,7 +313,7 @@ function loadHotspots(request) {
   }
 
   try {
-    const ss    = SpreadsheetApp.getActiveSpreadsheet();
+    const ss    = getAppSpreadsheet_();
     const sheet = ss.getSheetByName(INFO_SHEET_NAME);
     if (!sheet) return { hotspots: [], northOffset: northOffset };
     if (!hasReadableInfoSheetSchema_(sheet)) {
@@ -401,7 +401,7 @@ function saveHotspot(data) {
       ? normalizeHotspotAudioUpload_(data.audioUpload)
       : null;
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getAppSpreadsheet_();
     let sheet = ss.getSheetByName(INFO_SHEET_NAME);
     const label = String(data.label || '').trim();
     const jumpSceneId = String(data.jumpSceneId || '').trim();
@@ -516,7 +516,7 @@ function deleteHotspot(payload) {
     }
     const storageContext = getHotspotStorageContext_(storageFileId);
 
-    const ss    = SpreadsheetApp.getActiveSpreadsheet();
+    const ss    = getAppSpreadsheet_();
     const sheet = ss.getSheetByName(INFO_SHEET_NAME);
     if (!sheet) return { success: false, error: 'シートが見つかりません。' };
 
@@ -591,7 +591,7 @@ function updateHotspot(data, hotspotId) {
       return { success: false, error: '座標データが不正です。' };
     }
 
-    const ss    = SpreadsheetApp.getActiveSpreadsheet();
+    const ss    = getAppSpreadsheet_();
     const sheet = ss.getSheetByName(INFO_SHEET_NAME);
     if (!sheet) return { success: false, error: 'シートが見つかりません。' };
 

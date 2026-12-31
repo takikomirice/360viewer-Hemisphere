@@ -236,6 +236,13 @@ function getTourSpreadsheet_() {
   }
 }
 
+/** シート内の既存処理を保ち、コンテナが使えない Web アプリでは記録済みの親を開く。 */
+function getAppSpreadsheet_() {
+  let active;
+  try { active = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { active = null; }
+  return active || getTourSpreadsheet_();
+}
+
 /** 設置・再開時にはメニュー実行者と現在の所有者を毎回照合する。 */
 function verifyInstaller_() {
   try {
@@ -314,7 +321,8 @@ function resolveActor_() {
     if (binding.mode !== 'members') return forbidden;
     assertPrivateParent_(ss, binding.owner);
     const { members, groups } = readMemberRoster_(ss);
-    if (!Array.isArray(members) || !Array.isArray(groups)) return unavailable;
+    if (!Array.isArray(members) || !Array.isArray(groups) ||
+        members.some(row => normalizeMemberEmail_(row.email) === binding.owner)) return unavailable;
     const matches = members.filter(row => normalizeMemberEmail_(row.email) === visitor);
     if (matches.length > 1) return unavailable;
     const actorKey = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(visitor, binding.actorSecret));
@@ -335,6 +343,42 @@ function resolveActor_() {
   } catch (e) {
     return unavailable;
   }
+}
+
+/** 編集入口専用。識別値は利用者の切替検出にだけ使う。 */
+function getEditAccess_() {
+  const actor = resolveActor_();
+  const canManage = actor.role === 'owner';
+  const canEdit = canManage || actor.role === 'editor';
+  return { canEdit, canManage, actorKey: canEdit ? actor.actorKey : '' };
+}
+
+const EDIT_ACTIONS_ = [
+  'loadHotspots', 'saveHotspot', 'updateHotspot', 'deleteHotspot', 'getAudioVendorBundle'
+];
+const OWNER_ACTIONS_ = [
+  'members.manage', 'classroom.read', 'getSceneSettings', 'updateSceneSettings',
+  'setHomeScene', 'reorderScenes', 'prepareSceneThumbnail', 'getImageFileProperties',
+  'getHotspotFolderUrlForEdit', 'getHotspotPhotoFolderUrlForEdit', 'getHotspotAudioFolderUrlForEdit',
+  'uploadImageToDrive', 'deleteImageFile', 'updateStudentSheetDropdowns',
+  'bulkImportStudentSheet', 'importDataFromStudentSheet'
+];
+
+/** 更新時はロック内で呼び、既存スポットはこの本人と保存中の所有記録を追加で照合する。 */
+function requireAction_(action, target) {
+  const ownerOnly = OWNER_ACTIONS_.includes(action);
+  if ((!ownerOnly && !EDIT_ACTIONS_.includes(action)) ||
+      !target || typeof target.__actor !== 'string' || !target.__actor ||
+      target.__editToken !== undefined || target.editKey !== undefined) {
+    throw new Error('EDIT_FORBIDDEN');
+  }
+  const actor = resolveActor_();
+  if (actor.actorKey && target.__actor !== actor.actorKey) throw new Error('ACCOUNT_CHANGED');
+  if (!actor.actorKey || (actor.role !== 'owner' && actor.role !== 'editor')) {
+    throw new Error(actor.code || 'EDIT_FORBIDDEN');
+  }
+  if (ownerOnly && actor.role !== 'owner') throw new Error('OWNER_ONLY');
+  return actor;
 }
 
 /**
@@ -415,6 +459,316 @@ function generateEditKey_() {
   if (normalized) return 'ed_' + normalized;
 
   return 'ed_' + String(new Date().getTime()) + String(Math.floor(Math.random() * 1000000000));
+}
+// 共有しない親スプレッドシートにだけ置く。行番号は書込直前の読取位置に限って使う。
+const MEMBER_ROSTER_HEADERS = {
+  groups: ['groupId', 'name', 'disabled'],
+  members: ['memberId', 'email', 'groupId', 'scope', 'disabled']
+};
+
+function checkMemberRoster_(condition) {
+  if (!condition) throw new Error('ROSTER_CHANGED');
+}
+
+// 設置・移行専用。呼出元で設置者を確認し、初期化全体を同じロックで保護する。
+function createMemberRoster_(ss) {
+  let file;
+  try {
+    file = Drive.Files.get(ss.getId(), { fields: 'ownedByMe,shared' });
+  } catch (error) {
+    throw new Error('OWNER_ONLY');
+  }
+  if (!file || file.ownedByMe !== true || file.shared !== false) throw new Error('OWNER_ONLY');
+  const names = Object.keys(MEMBER_ROSTER_HEADERS);
+  // 片方にでも登録がある場合、欠落を空のシートで補わず検査する。
+  for (const name of names) {
+    const sheet = ss.getSheetByName(name);
+    if (sheet && sheet.getLastRow() > 1) return readMemberRoster_(ss);
+  }
+  for (const name of names) {
+    const sheet = ss.getSheetByName(name) || ss.insertSheet(name);
+    if (sheet.getLastRow() === 0) {
+      const header = MEMBER_ROSTER_HEADERS[name];
+      sheet.getRange(1, 1, 1, header.length).setValues([header]);
+    }
+  }
+  return readMemberRoster_(ss);
+}
+
+function rosterEmail_(value) {
+  const email = typeof value === 'string' && normalizeMemberEmail_(value);
+  return email && email.length <= 254 && !/^[=+\-@']|[\x00-\x1f\x7f]/.test(email) ? email : '';
+}
+
+function validRosterId_(id) {
+  return typeof id === 'string' && /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,127}$/.test(id) && id !== 'owner';
+}
+
+function validRosterGroupName_(name) {
+  return typeof name === 'string' && name.length > 0 && name.length <= 100 &&
+    name.trim() === name && !/^[=+\-@']|[\x00-\x1f\x7f]/.test(name);
+}
+
+function checkRosterAccess_(groupIds, groupId, scope) {
+  checkMemberRoster_((groupId === '' || groupIds.has(groupId)) && ['self', 'group', 'all'].includes(scope));
+}
+
+function readRosterRows_(ss, name) {
+  const header = MEMBER_ROSTER_HEADERS[name];
+  const range = ss.getSheetByName(name).getDataRange();
+  const rows = range.getValues();
+  checkMemberRoster_(rows.length && rows[0].length === header.length &&
+    header.every((key, i) => key === rows[0][i]));
+  checkMemberRoster_(!range.getFormulas().some(row => row.some(Boolean)));
+  return rows.slice(1);
+}
+
+function readMemberRoster_(ss) {
+  try {
+    const groupIds = new Set();
+    const groups = readRosterRows_(ss, 'groups').map(([groupId, name, disabled]) => {
+      checkMemberRoster_(validRosterId_(groupId) && !groupIds.has(groupId) &&
+        validRosterGroupName_(name) && typeof disabled === 'boolean');
+      groupIds.add(groupId);
+      return { groupId, name, disabled };
+    });
+    const memberIds = new Set();
+    const emails = new Set();
+    const members = readRosterRows_(ss, 'members').map(([memberId, value, groupId, scope, disabled]) => {
+      const email = rosterEmail_(value);
+      checkMemberRoster_(validRosterId_(memberId) && !memberIds.has(memberId) &&
+        email && !emails.has(email) && typeof disabled === 'boolean');
+      checkRosterAccess_(groupIds, groupId, scope);
+      memberIds.add(memberId);
+      emails.add(email);
+      return { memberId, email, groupId, scope, disabled };
+    });
+    return { members, groups };
+  } catch (error) {
+    throw new Error('ROSTER_CHANGED');
+  }
+}
+
+// 表示内容の競合検出用。本人や権限の証明には使わない。
+function rosterRevision_(value) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256, JSON.stringify(value), Utilities.Charset.UTF_8));
+}
+
+function rosterSnapshot_(roster) {
+  return { members: roster.members, groups: roster.groups, revision: rosterRevision_(roster) };
+}
+
+function listMembers_(payload) {
+  requireAction_('members.manage', payload);
+  return rosterSnapshot_(readMemberRoster_(getTourSpreadsheet_()));
+}
+
+function changeMemberRoster_(payload, change) {
+  requireAction_('members.manage', payload);
+  const lock = acquireLock_();
+  try {
+    requireAction_('members.manage', payload);
+    const ss = getTourSpreadsheet_();
+    const roster = readMemberRoster_(ss);
+    const result = change(ss, roster);
+    return Object.assign(rosterSnapshot_(readMemberRoster_(ss)), result);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function writeRosterRows_(ss, name, row, column, values) {
+  try {
+    const sheet = ss.getSheetByName(name);
+    try {
+      // 数字や日付に見える班名も文字列のまま保存する。
+      if (name === 'groups') sheet.getRange(row, 2).setNumberFormat('@');
+      sheet.getRange(row, column, values.length, values[0].length).setValues(values);
+    } finally {
+      SpreadsheetApp.flush();
+    }
+  } catch (error) {
+    // 応答が途切れた場合も書き直さない。画面側でも一覧を取り直して確認する。
+    readMemberRoster_(ss);
+    throw new Error('ROSTER_CHANGED');
+  }
+}
+
+function updateMember_(payload) {
+  return changeMemberRoster_(payload, (ss, roster) => {
+    checkMemberRoster_(payload.revision === rosterRevision_(roster) &&
+      payload.role === undefined && payload.email === undefined);
+    const index = roster.members.findIndex(member => member.memberId === payload.memberId);
+    checkMemberRoster_(index >= 0);
+    const current = roster.members[index];
+    const { groupId = current.groupId, scope = current.scope, disabled = current.disabled } = payload;
+    checkRosterAccess_(new Set(roster.groups.map(g => g.groupId)), groupId, scope);
+    checkMemberRoster_(typeof disabled === 'boolean');
+    writeRosterRows_(ss, 'members', index + 2, 3, [[groupId, scope, disabled]]);
+  });
+}
+
+function updateGroup_(payload) {
+  return changeMemberRoster_(payload, (ss, roster) => {
+    checkMemberRoster_(payload.revision === rosterRevision_(roster));
+    if (payload.groupId === undefined) {
+      checkMemberRoster_(validRosterGroupName_(payload.name) && payload.disabled === undefined);
+      const groupId = Utilities.getUuid();
+      checkMemberRoster_(validRosterId_(groupId) && !roster.groups.some(g => g.groupId === groupId));
+      writeRosterRows_(ss, 'groups', roster.groups.length + 2, 1, [[groupId, payload.name, false]]);
+      return;
+    }
+    const index = roster.groups.findIndex(group => group.groupId === payload.groupId);
+    checkMemberRoster_(index >= 0);
+    const current = roster.groups[index];
+    const { name = current.name, disabled = current.disabled } = payload;
+    checkMemberRoster_(validRosterGroupName_(name) && typeof disabled === 'boolean');
+    writeRosterRows_(ss, 'groups', index + 2, 2, [[name, disabled]]);
+  });
+}
+
+function memberImportPlan_(payload, roster) {
+  const { groupId = '', scope = 'self', courseId, students } = payload;
+  checkRosterAccess_(new Set(roster.groups.map(g => g.groupId)), groupId, scope);
+  checkMemberRoster_(payload.role === undefined);
+
+  let emails = payload.emails;
+  let selection = null;
+  if (courseId !== undefined || students !== undefined) {
+    checkMemberRoster_(emails === undefined && typeof courseId === 'string' && courseId && Array.isArray(students));
+    emails = verifiedClassroomEmails_(payload);
+    selection = [courseId, students.map(student => [student.id, student.email])];
+  }
+  checkMemberRoster_(Array.isArray(emails));
+
+  // members.manage で設置者本人と確認した後だけ、本人を登録済みに含める。
+  let installer;
+  try {
+    installer = rosterEmail_(Session.getActiveUser().getEmail());
+  } catch (error) {
+    throw new Error('IDENTITY_UNAVAILABLE');
+  }
+  if (!installer) throw new Error('IDENTITY_UNAVAILABLE');
+  const registered = new Set(roster.members.map(m => m.email));
+  registered.add(installer);
+  const seen = new Set();
+  const plan = { newEmails: [], existingEmails: [], duplicates: [], invalid: [], groupId, scope };
+  for (const value of emails) {
+    checkMemberRoster_(typeof value === 'string');
+    const email = rosterEmail_(value);
+    if (!email) plan.invalid.push(value);
+    else if (seen.has(email)) plan.duplicates.push(email);
+    else {
+      seen.add(email);
+      if (registered.has(email)) plan.existingEmails.push(email);
+      else plan.newEmails.push(email);
+    }
+  }
+  plan.confirmation = rosterRevision_([roster, selection, plan]);
+  return plan;
+}
+
+function previewMemberImport_(payload) {
+  requireAction_('members.manage', payload);
+  return memberImportPlan_(payload, readMemberRoster_(getTourSpreadsheet_()));
+}
+
+function commitMemberImport_(payload) {
+  return changeMemberRoster_(payload, (ss, roster) => {
+    const plan = memberImportPlan_(payload, roster);
+    checkMemberRoster_(payload.confirmation === plan.confirmation);
+    const ids = new Set(roster.members.map(member => member.memberId));
+    const rows = plan.newEmails.map(email => {
+      const memberId = Utilities.getUuid();
+      checkMemberRoster_(validRosterId_(memberId) && !ids.has(memberId));
+      ids.add(memberId);
+      return [memberId, email, plan.groupId, plan.scope, false];
+    });
+    if (rows.length) writeRosterRows_(ss, 'members', roster.members.length + 2, 1, rows);
+    return { added: rows.length };
+  });
+}
+/**
+ * 全ページが揃ったときだけ候補を返す。APIの例外には個人情報が含まれ得る。
+ * 空の一覧では繰り返しフィールド自体が省略される。
+ */
+function readClassroomPages_(key, options, list, project) {
+  const result = [];
+  const ids = new Set();
+  const tokens = new Set();
+  try {
+    // 任意の高度なサービスは、権限確認後の読取時だけ参照する。
+    const courses = Classroom.Courses;
+    while (true) {
+      const page = list(courses, options);
+      if (!page || typeof page !== 'object' || Array.isArray(page) || page.error) throw new Error();
+      const items = page[key] === undefined ? [] : page[key];
+      if (!Array.isArray(items)) throw new Error();
+      for (const item of items) {
+        const candidate = project(item);
+        const id = candidate.id;
+        if (typeof id !== 'string' || !id.trim() || ids.has(id)) throw new Error();
+        ids.add(id);
+        result.push(candidate);
+      }
+      const token = page.nextPageToken;
+      if (token === undefined || token === '') return result;
+      if (typeof token !== 'string' || tokens.has(token)) throw new Error();
+      tokens.add(token);
+      options.pageToken = token;
+    }
+  } catch (error) {
+    throw new Error('CLASSROOM_UNAVAILABLE');
+  }
+}
+
+function listClassroomCourses_(payload) {
+  requireAction_('classroom.read', payload);
+  const courses = readClassroomPages_('courses', {
+    teacherId: 'me',
+    courseStates: ['ACTIVE'],
+    fields: 'nextPageToken,courses(id,name,section)'
+  }, (api, options) => api.list(options), course => ({
+    id: course.id,
+    name: course.name || '',
+    section: course.section || ''
+  }));
+  return { courses };
+}
+
+function listClassroomStudents_(payload) {
+  const { courses } = listClassroomCourses_(payload);
+  const courseId = payload && payload.courseId;
+  if (!courses.some(course => course.id === courseId)) throw new Error('ROSTER_CHANGED');
+
+  const students = readClassroomPages_('students', {
+    fields: 'nextPageToken,students(userId,profile(name(fullName),emailAddress))'
+  }, (api, options) => api.Students.list(courseId, options), student => {
+    const profile = student.profile;
+    const email = normalizeMemberEmail_(profile.emailAddress);
+    if (!email) throw new Error();
+    return { id: student.userId, name: profile.name?.fullName || '', email };
+  });
+  return { students };
+}
+
+/** 登録プレビューと確定の両方で担当・所属・メールを取り直す。 */
+function verifiedClassroomEmails_(payload) {
+  const { students } = listClassroomStudents_(payload);
+  const selected = payload.students;
+  if (!Array.isArray(selected) || !selected.length) throw new Error('ROSTER_CHANGED');
+  const remaining = new Map(students.map(student => [student.id, student.email]));
+  const emails = [];
+  for (const item of selected) {
+    const email = item && remaining.get(item.id);
+    if (!email || typeof item.email !== 'string' || normalizeMemberEmail_(item.email) !== email) {
+      throw new Error('ROSTER_CHANGED');
+    }
+    remaining.delete(item.id);
+    emails.push(email);
+  }
+  return emails;
 }
 
 /**
@@ -539,7 +893,7 @@ function repairConfigSheet_(sheet) {
  * @returns {GoogleAppsScript.Spreadsheet.Sheet}
  */
 function getOrCreateConfigSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getAppSpreadsheet_();
   let sheet = ss.getSheetByName(CONFIG_SHEET_NAME);
   if (!sheet) {
     sheet = ss.insertSheet(CONFIG_SHEET_NAME);
@@ -1103,7 +1457,7 @@ function repairScenesSheet_(sheet) {
  * @returns {GoogleAppsScript.Spreadsheet.Sheet}
  */
 function getOrCreateScenesSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getAppSpreadsheet_();
   let sheet = ss.getSheetByName(SCENES_SHEET_NAME);
   if (!sheet) sheet = ss.insertSheet(SCENES_SHEET_NAME);
   repairScenesSheet_(sheet);
@@ -1237,7 +1591,7 @@ function isLogicalSceneDataRow_(values, formulas) {
  * @returns {{rows:Array<Object>,values:Array<Array<*>>,formulas:Array<Array<string>>,byFileId:Object,duplicateFileIds:Array<string>}}
  */
 function readSceneRows_(sheet) {
-  const targetSheet = sheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+  const targetSheet = sheet || getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
   if (!targetSheet || targetSheet.getLastRow() <= 1) {
     return {
       rows: [],
@@ -1635,7 +1989,7 @@ function getEditableSceneContext_(fileId, options) {
   const rootFolderId = extractDriveFolderId_(config[IMAGE_DRIVE_URL_CONFIG_KEY] || '') || '';
   if (!rootFolderId) throw new Error('IMAGE_DRIVE_URLに有効なルートフォルダが設定されていません。');
 
-  const scenesSheet = opts.scenesSheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+  const scenesSheet = opts.scenesSheet || getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
   if (!scenesSheet) throw new Error('scenesシートに対象画像が登録されていません。');
   const snapshot = opts.snapshot || readSceneRows_(scenesSheet);
   if (opts.profile) opts.profile.mark('sceneRowsMs');
@@ -1734,7 +2088,7 @@ function getSceneSettings(payload) {
 function hasStoredHotspotsForScene_(fileId, infoSheet) {
   const targetId = String(fileId || '').trim();
   if (!targetId) return false;
-  const sheet = infoSheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INFO_SHEET_NAME);
+  const sheet = infoSheet || getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
   if (!sheet || sheet.getLastRow() <= 1) return false;
   const imageIds = sheet.getRange(2, 2, sheet.getLastRow() - 1, 1).getValues();
   return imageIds.some(function(row) {
@@ -1812,13 +2166,13 @@ function updateSceneSettings(payload) {
   try {
     // 全入力の検証が完了してからLockを取得し、競合に備えて対象を再検証する。
     lock = acquireLock_();
-    const scenesSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+    const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
     const snapshot = readSceneRows_(scenesSheet);
     context = getEditableSceneContext_(req.fileId, { scenesSheet: scenesSheet, snapshot: snapshot });
     const lockedCurrentType = normalizeSceneType_(context.scene.type) || SCENE_TYPE_360;
     if (requestedType !== lockedCurrentType && hasStoredHotspotsForScene_(
       context.fileId,
-      SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INFO_SHEET_NAME)
+      getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME)
     )) {
       throw new Error('保存済みのホットスポットがあるため、シーン種別を360と2Dの間で変更できません。');
     }
@@ -1954,7 +2308,7 @@ function setHomeSceneInternal_(fileId, options) {
   let changedFileIds = [];
   try {
     lock = opts.lockAlreadyHeld ? null : acquireLock_();
-    const scenesSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+    const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
     const snapshot = readSceneRows_(scenesSheet);
     if ((snapshot.duplicateFileIds || []).length > 0) {
       throw new Error(
@@ -2077,7 +2431,7 @@ function reorderScenes(payload) {
       }
     });
 
-    const scenesSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+    const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
     if (!scenesSheet) throw new Error('scenesシートが見つかりません。シーン一覧を再読み込みしてください。');
     const snapshot = readSceneRows_(scenesSheet);
     if ((snapshot.duplicateFileIds || []).length > 0) {
@@ -2642,7 +2996,7 @@ function getCachedNorthOffset_(fileId) {
   const targetId = String(fileId || '').trim();
   if (!targetId) return { cached: false, value: null };
 
-  const scenesSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+  const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
   if (scenesSheet) {
     const snapshot = readSceneRows_(scenesSheet);
     const scene = snapshot.byFileId[targetId];
@@ -2722,7 +3076,7 @@ function updateExistingSceneNorthOffset_(fileId, northOffset, source) {
   let parentFolderId = '';
   let writeResult = null;
   try {
-    const scenesSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+    const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
     if (!scenesSheet) return { saved: false };
 
     const snapshot = readSceneRows_(scenesSheet);
@@ -2759,7 +3113,7 @@ function getNorthOffsetAccessContext_(fileId) {
   const configuredUrl = config[IMAGE_DRIVE_URL_CONFIG_KEY] || '';
   const rootFolderId = extractDriveFolderId_(configuredUrl) || '';
   const configuredFileId = extractDriveFileId_(configuredUrl) || '';
-  const scenesSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+  const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
   const snapshot = scenesSheet ? readSceneRows_(scenesSheet) : { byFileId: {}, duplicateFileIds: [] };
   const scene = snapshot.byFileId[targetId] || null;
 
@@ -3476,7 +3830,7 @@ function include(filename) {
  * @returns {{ [key: string]: string }}
  */
 function getAppConfig_() {
-  const ss    = SpreadsheetApp.getActiveSpreadsheet();
+  const ss    = getAppSpreadsheet_();
   const sheet = ss.getSheetByName(CONFIG_SHEET_NAME);
   if (!sheet) return {};
 
@@ -4045,7 +4399,7 @@ function getHotspotPhotoDataUri(request) {
     const hotspotContext = getHotspotStorageContext_(fileId);
 
     // 写真Driveへ触れる前に、scene・hotspot・photoの三値が現在のinfo行と一致することを確認する。
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INFO_SHEET_NAME);
+    const sheet = getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
     if (!sheet || sheet.getLastRow() <= 1 || !hasReadableInfoSheetSchema_(sheet)) {
       return { success: false, error: '写真は公開中のホットスポットに関連付けられていません。' };
     }
@@ -4203,7 +4557,7 @@ function getFolderParentObjects_(folder) {
 }
 
 function getHotspotFolderContainerContext_() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const spreadsheet = getAppSpreadsheet_();
   if (!spreadsheet || !spreadsheet.getId()) {
     throw new Error('本体スプレッドシートを特定できません。');
   }
@@ -4436,7 +4790,7 @@ function validateRecoverableHotspotChildContents_(folder, kind, containerContext
   if (childFolders.hasNext()) {
     throw createHotspotFolderMigrationError_('未追跡の添付候補にサブフォルダがあるため自動採用できません。', true);
   }
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const spreadsheet = getAppSpreadsheet_();
   const scenesSheet = spreadsheet ? spreadsheet.getSheetByName(SCENES_SHEET_NAME) : null;
   const registeredScenes = scenesSheet ? readSceneRows_(scenesSheet).byFileId : {};
   const files = folder.getFiles();
@@ -5356,7 +5710,7 @@ function getHotspotAudioData(request) {
       return { success: false, error: '音声の関連付け情報が不足しています。' };
     }
     const hotspotContext = getHotspotStorageContext_(fileId);
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INFO_SHEET_NAME);
+    const sheet = getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
     if (!sheet || sheet.getLastRow() <= 1 || !hasReadableInfoSheetSchema_(sheet)) {
       return { success: false, error: '音声は公開中のホットスポットに関連付けられていません。' };
     }
@@ -5470,7 +5824,7 @@ function getImageFileProperties(payload) {
 
 /** 明示削除時にだけ、対象画像のinfo行を一括除去する。 */
 function deleteInfoRowsForImage_(fileId, sheet) {
-  const targetSheet = sheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INFO_SHEET_NAME);
+  const targetSheet = sheet || getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
   if (!targetSheet) return 0;
   ensureInfoSheetSchema_(targetSheet);
   const lastRow = targetSheet.getLastRow();
@@ -5490,7 +5844,7 @@ function deleteInfoRowsForImage_(fileId, sheet) {
 
 /** シーン削除前に、そのinfo行が参照する写真IDを重複なく収集する。 */
 function collectHotspotPhotoIdsForImage_(fileId, sheet) {
-  const targetSheet = sheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INFO_SHEET_NAME);
+  const targetSheet = sheet || getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
   if (!targetSheet) return [];
   if (!hasReadableInfoSheetSchema_(targetSheet)) {
     throw new Error('infoシートに未知または想定外のヘッダーがあるため、添付写真を確認できません。');
@@ -5512,7 +5866,7 @@ function collectHotspotPhotoIdsForImage_(fileId, sheet) {
 
 /** シーン削除前に、そのinfo行が参照する音声IDを重複なく収集する。 */
 function collectHotspotAudioIdsForImage_(fileId, sheet) {
-  const targetSheet = sheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INFO_SHEET_NAME);
+  const targetSheet = sheet || getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
   if (!targetSheet) return [];
   if (!hasReadableInfoSheetSchema_(targetSheet)) {
     throw new Error('infoシートに未知または想定外のヘッダーがあるため、添付音声を確認できません。');
@@ -5534,7 +5888,7 @@ function collectHotspotAudioIdsForImage_(fileId, sheet) {
 
 /** 明示削除時にだけ、対象ファイルIDのscenes行をすべて除去する。 */
 function deleteSceneRowsForFileId_(fileId, sheet) {
-  const targetSheet = sheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+  const targetSheet = sheet || getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
   if (!targetSheet) return 0;
   const snapshot = readSceneRows_(targetSheet);
   const rowNumbers = snapshot.rows.filter(function(row) {
@@ -5569,7 +5923,7 @@ function deleteImageFile(payload) {
     targetId = targetContext.fileId;
     const file = targetContext.file;
     const parentFolderIds = targetContext.parentFolderIds.slice();
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getAppSpreadsheet_();
     const infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
     // Driveを変更する前にinfoスキーマと整理候補を確定し、未知N列を音声IDとして誤読しない。
     const attachmentCleanupCandidates = collectHotspotPhotoIdsForImage_(targetId, infoSheet);
@@ -5986,7 +6340,7 @@ function loadHotspots(request) {
   }
 
   try {
-    const ss    = SpreadsheetApp.getActiveSpreadsheet();
+    const ss    = getAppSpreadsheet_();
     const sheet = ss.getSheetByName(INFO_SHEET_NAME);
     if (!sheet) return { hotspots: [], northOffset: northOffset };
     if (!hasReadableInfoSheetSchema_(sheet)) {
@@ -6074,7 +6428,7 @@ function saveHotspot(data) {
       ? normalizeHotspotAudioUpload_(data.audioUpload)
       : null;
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getAppSpreadsheet_();
     let sheet = ss.getSheetByName(INFO_SHEET_NAME);
     const label = String(data.label || '').trim();
     const jumpSceneId = String(data.jumpSceneId || '').trim();
@@ -6189,7 +6543,7 @@ function deleteHotspot(payload) {
     }
     const storageContext = getHotspotStorageContext_(storageFileId);
 
-    const ss    = SpreadsheetApp.getActiveSpreadsheet();
+    const ss    = getAppSpreadsheet_();
     const sheet = ss.getSheetByName(INFO_SHEET_NAME);
     if (!sheet) return { success: false, error: 'シートが見つかりません。' };
 
@@ -6264,7 +6618,7 @@ function updateHotspot(data, hotspotId) {
       return { success: false, error: '座標データが不正です。' };
     }
 
-    const ss    = SpreadsheetApp.getActiveSpreadsheet();
+    const ss    = getAppSpreadsheet_();
     const sheet = ss.getSheetByName(INFO_SHEET_NAME);
     if (!sheet) return { success: false, error: 'シートが見つかりません。' };
 
@@ -7102,7 +7456,7 @@ function createStudentSheet_() {
   }
   const ss = SpreadsheetApp.create('一括入力用スプシ');
   // コンテナスプシと同じ親フォルダに移動
-  const containerFile = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId());
+  const containerFile = DriveApp.getFileById(getAppSpreadsheet_().getId());
   const parentFolder = containerFile.getParents().next();
   DriveApp.getFileById(ss.getId()).moveTo(parentFolder);
   const sheet = ss.getActiveSheet();
@@ -7329,7 +7683,7 @@ function importDataFromStudentSheet_() {
     const data = studentSheet.getRange(2, 1, lastRow - 1, 8).getValues();
 
     // 4. info シートを準備
-    const ss        = SpreadsheetApp.getActiveSpreadsheet();
+    const ss        = getAppSpreadsheet_();
     let   infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
     if (!infoSheet) {
       infoSheet = ss.insertSheet(INFO_SHEET_NAME);

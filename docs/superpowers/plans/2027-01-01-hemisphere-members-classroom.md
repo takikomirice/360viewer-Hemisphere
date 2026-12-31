@@ -101,19 +101,19 @@
 
 - [x] `tests/member-roster.test.js` で自己昇格不可、個人停止と班停止の重なり、再開、重複登録、転班、同時更新を試験する。`node --test tests/member-roster.test.js` を使う。
 - [x] 新規 `src/server/members.js` に非公開の `members` シート（`memberId, email, groupId, scope, disabled`）と `groups` シート（`groupId, name, disabled`）の読書きを集約する。行番号と表示名を識別子に使わない。閲覧者や生徒に元シートの閲覧権限を渡さない。共有状況を設置時に確認する。
-- [ ] `listMembers`、`previewMemberImport`、`commitMemberImport`、`updateMember`、`updateGroup` は管理者本人だけに許可。メール貼付とClassroomの両方で新規・既存・重複・無効を区別する。登録対象は編集者だけ。既存行は取込で上書きせず、班・範囲変更と停止は別操作とする。
+- [x] `listMembers`、`previewMemberImport`、`commitMemberImport`、`updateMember`、`updateGroup` は管理者本人だけに許可。メール貼付とClassroomの両方で新規・既存・重複・無効を区別する。登録対象は編集者だけ。既存行は取込で上書きせず、班・範囲変更と停止は別操作とする。
 - [x] `acquireLock_()` の取得後に再度権限と変更対象を照合する。取込は確認済みの新規行をまとめて書き、途中で応答が途切れたら再読込で結果を照合する。班を再開しても個人停止は残す。名簿や班が読めない間は編集を許可しない。シートに保存する値は種類と長さを検証し、数式として扱われないようにする。
 
 ### C　Classroomから担当クラスを読む
 
 - [x] `tests/classroom-import.test.js` に2ページ以上のクラスと生徒、担当外、空名簿、メール欠落、権限不足、途中失敗、同じページの反復、確認後の担当変更を用意。`node --test tests/classroom-import.test.js` で失敗時に登録0件を確認する。
-- [ ] 新規 `src/server/classroom.js` の `listClassroomCourses` と `listClassroomStudents` は設置者本人と実行者の一致を確認してからAPIを呼ぶ。`Classroom.Courses.list({teacherId:'me', courseStates:['ACTIVE']})` で担当を限定し、選択先が担当内か再確認して `Classroom.Courses.Students.list` を使う。両方とも `nextPageToken` がなくなるまで同じ条件で取得する。
+- [x] 新規 `src/server/classroom.js` の `listClassroomCourses` と `listClassroomStudents` は設置者本人と実行者の一致を確認してからAPIを呼ぶ。`Classroom.Courses.list({teacherId:'me', courseStates:['ACTIVE']})` で担当を限定し、選択先が担当内か再確認して `Classroom.Courses.Students.list` を使う。両方とも `nextPageToken` がなくなるまで同じ条件で取得する。
 - [ ] 氏名は候補確認中だけ使用し、メールは個別に表示できるようにする。確定時に担当と選択した生徒の所属・メールを再照合する。候補が変化した場合は再確認を求める。名簿全体、氏名、クラスIDをログ・ブラウザ永続領域・共有キャッシュに残さない。Classroom側への書込や招待メール送信は行わない。
 - [ ] `docs/classroom-setup.md` に任意の高度なサービス Classroom v1 と `classroom.courses.readonly`、`classroom.rosters.readonly`、`classroom.profile.emails` の設定手順を記す。`appsscript.json` の既存Drive設定を維持し、連携しない環境でClassroomの承認を要求しないことを検証する。連携未設定ならメール貼付を案内する。
 
 ### I　共通の権限判定を統合する
 
-- [ ] 主担当が `scripts/build-app.js` の組み立て順と `src/server/access.js` の `requireAction_(action, target)` を確定する。`resolveActor_()` から `{role, memberId, groupId, scope}` を内部用に得る。許可する操作を明示列挙し、不明な操作は拒否する。新しい原本の試験は統合前も個別に読み込めるようにする。
+- [x] 主担当が `scripts/build-app.js` の組み立て順と `src/server/access.js` の `requireAction_(action, target)` を確定する。`resolveActor_()` から `{role, memberId, groupId, scope}` を内部用に得る。許可する操作を明示列挙し、不明な操作は拒否する。新しい原本の試験は統合前も個別に読み込めるようにする。
 - [ ] 編集入口では `canEdit` と `canManage`、本人の切替検知に必要な不透明な識別値だけを返す。識別値自体には権限を持たせない。保存時は最新の本人・対象・範囲を照合し、表示時と別人なら書込を止める。クライアントに渡す可否は表示用に限定する。
 - [ ] `IDENTITY_UNAVAILABLE`、`ACCOUNT_CHANGED`、`EDIT_FORBIDDEN`、`OWNER_ONLY`、`CLASSROOM_UNAVAILABLE`、`ROSTER_CHANGED` のエラーコードを統一する。旧文面で再認証しない。`npm run build:app` と `npm run check` を実行する。本人確認・名簿操作の関数はこの時点では非公開に保ち、全入口と保存側を統合してから公開する。
 
@@ -186,3 +186,4 @@
 - C　Orca `hem-class-c`、GPT-6.3 Astra high、`e686b87` → `577b15a`。単独25件と Node 495件が成功。主担当も単独25件を再確認。実際の本人・実行者判定との結合は I、名簿登録と画面の確認は B・F 統合後。標準マニフェストには Classroom の指定なし。GAS の承認画面は未確認。
 - A　Orca `hem-class-a`、GPT-6.3 Astra xhigh、`e686b87` → `8ca0a9d`。本人・親・設置者の照合14件、生成後484件成功。主担当も単独14件とCを含む509件を確認。許可済みの隔離先と複数テストアカウントが確認できず実環境は保留。
 - B　Orca `hem-class-b`、GPT-6.3 Astra xhigh、`e686b87` → `fee6b6c`。名簿・班・停止と再開・取込19件、Node 489件成功。主担当も単独19件を確認。実際の管理者判定とCの接続は I で確認。
+- I　主担当が `2011bad` にA・B・Cの組立と共通判定を実装。生成物で結合10件と全538件成功。氏名や名簿の返却を増やさず、編集入口用の表示情報・切替識別値、6種の拒否、ロック中の変更と書込0件を検証。公開関数は従来の39件のまま。Iの入口・保存と旧再認証廃止の判定は D・E の実経路との結合時に再確認する。

@@ -148,6 +148,8 @@ function acquireLock_() {
 }
 
 // @include access.js
+// @include members.js
+// @include classroom.js
 
 /**
  * config シートに初期ヘッダーと基本行を作る。
@@ -271,7 +273,7 @@ function repairConfigSheet_(sheet) {
  * @returns {GoogleAppsScript.Spreadsheet.Sheet}
  */
 function getOrCreateConfigSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getAppSpreadsheet_();
   let sheet = ss.getSheetByName(CONFIG_SHEET_NAME);
   if (!sheet) {
     sheet = ss.insertSheet(CONFIG_SHEET_NAME);
@@ -835,7 +837,7 @@ function repairScenesSheet_(sheet) {
  * @returns {GoogleAppsScript.Spreadsheet.Sheet}
  */
 function getOrCreateScenesSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getAppSpreadsheet_();
   let sheet = ss.getSheetByName(SCENES_SHEET_NAME);
   if (!sheet) sheet = ss.insertSheet(SCENES_SHEET_NAME);
   repairScenesSheet_(sheet);
@@ -969,7 +971,7 @@ function isLogicalSceneDataRow_(values, formulas) {
  * @returns {{rows:Array<Object>,values:Array<Array<*>>,formulas:Array<Array<string>>,byFileId:Object,duplicateFileIds:Array<string>}}
  */
 function readSceneRows_(sheet) {
-  const targetSheet = sheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+  const targetSheet = sheet || getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
   if (!targetSheet || targetSheet.getLastRow() <= 1) {
     return {
       rows: [],
@@ -1367,7 +1369,7 @@ function getEditableSceneContext_(fileId, options) {
   const rootFolderId = extractDriveFolderId_(config[IMAGE_DRIVE_URL_CONFIG_KEY] || '') || '';
   if (!rootFolderId) throw new Error('IMAGE_DRIVE_URLに有効なルートフォルダが設定されていません。');
 
-  const scenesSheet = opts.scenesSheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+  const scenesSheet = opts.scenesSheet || getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
   if (!scenesSheet) throw new Error('scenesシートに対象画像が登録されていません。');
   const snapshot = opts.snapshot || readSceneRows_(scenesSheet);
   if (opts.profile) opts.profile.mark('sceneRowsMs');
@@ -1466,7 +1468,7 @@ function getSceneSettings(payload) {
 function hasStoredHotspotsForScene_(fileId, infoSheet) {
   const targetId = String(fileId || '').trim();
   if (!targetId) return false;
-  const sheet = infoSheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INFO_SHEET_NAME);
+  const sheet = infoSheet || getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
   if (!sheet || sheet.getLastRow() <= 1) return false;
   const imageIds = sheet.getRange(2, 2, sheet.getLastRow() - 1, 1).getValues();
   return imageIds.some(function(row) {
@@ -1544,13 +1546,13 @@ function updateSceneSettings(payload) {
   try {
     // 全入力の検証が完了してからLockを取得し、競合に備えて対象を再検証する。
     lock = acquireLock_();
-    const scenesSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+    const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
     const snapshot = readSceneRows_(scenesSheet);
     context = getEditableSceneContext_(req.fileId, { scenesSheet: scenesSheet, snapshot: snapshot });
     const lockedCurrentType = normalizeSceneType_(context.scene.type) || SCENE_TYPE_360;
     if (requestedType !== lockedCurrentType && hasStoredHotspotsForScene_(
       context.fileId,
-      SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INFO_SHEET_NAME)
+      getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME)
     )) {
       throw new Error('保存済みのホットスポットがあるため、シーン種別を360と2Dの間で変更できません。');
     }
@@ -1686,7 +1688,7 @@ function setHomeSceneInternal_(fileId, options) {
   let changedFileIds = [];
   try {
     lock = opts.lockAlreadyHeld ? null : acquireLock_();
-    const scenesSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+    const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
     const snapshot = readSceneRows_(scenesSheet);
     if ((snapshot.duplicateFileIds || []).length > 0) {
       throw new Error(
@@ -1809,7 +1811,7 @@ function reorderScenes(payload) {
       }
     });
 
-    const scenesSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+    const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
     if (!scenesSheet) throw new Error('scenesシートが見つかりません。シーン一覧を再読み込みしてください。');
     const snapshot = readSceneRows_(scenesSheet);
     if ((snapshot.duplicateFileIds || []).length > 0) {
@@ -2374,7 +2376,7 @@ function getCachedNorthOffset_(fileId) {
   const targetId = String(fileId || '').trim();
   if (!targetId) return { cached: false, value: null };
 
-  const scenesSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+  const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
   if (scenesSheet) {
     const snapshot = readSceneRows_(scenesSheet);
     const scene = snapshot.byFileId[targetId];
@@ -2454,7 +2456,7 @@ function updateExistingSceneNorthOffset_(fileId, northOffset, source) {
   let parentFolderId = '';
   let writeResult = null;
   try {
-    const scenesSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+    const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
     if (!scenesSheet) return { saved: false };
 
     const snapshot = readSceneRows_(scenesSheet);
@@ -2491,7 +2493,7 @@ function getNorthOffsetAccessContext_(fileId) {
   const configuredUrl = config[IMAGE_DRIVE_URL_CONFIG_KEY] || '';
   const rootFolderId = extractDriveFolderId_(configuredUrl) || '';
   const configuredFileId = extractDriveFileId_(configuredUrl) || '';
-  const scenesSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+  const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
   const snapshot = scenesSheet ? readSceneRows_(scenesSheet) : { byFileId: {}, duplicateFileIds: [] };
   const scene = snapshot.byFileId[targetId] || null;
 
@@ -2723,7 +2725,7 @@ function include(filename) {
  * @returns {{ [key: string]: string }}
  */
 function getAppConfig_() {
-  const ss    = SpreadsheetApp.getActiveSpreadsheet();
+  const ss    = getAppSpreadsheet_();
   const sheet = ss.getSheetByName(CONFIG_SHEET_NAME);
   if (!sheet) return {};
 
@@ -3292,7 +3294,7 @@ function getHotspotPhotoDataUri(request) {
     const hotspotContext = getHotspotStorageContext_(fileId);
 
     // 写真Driveへ触れる前に、scene・hotspot・photoの三値が現在のinfo行と一致することを確認する。
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INFO_SHEET_NAME);
+    const sheet = getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
     if (!sheet || sheet.getLastRow() <= 1 || !hasReadableInfoSheetSchema_(sheet)) {
       return { success: false, error: '写真は公開中のホットスポットに関連付けられていません。' };
     }
@@ -3450,7 +3452,7 @@ function getFolderParentObjects_(folder) {
 }
 
 function getHotspotFolderContainerContext_() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const spreadsheet = getAppSpreadsheet_();
   if (!spreadsheet || !spreadsheet.getId()) {
     throw new Error('本体スプレッドシートを特定できません。');
   }
@@ -3683,7 +3685,7 @@ function validateRecoverableHotspotChildContents_(folder, kind, containerContext
   if (childFolders.hasNext()) {
     throw createHotspotFolderMigrationError_('未追跡の添付候補にサブフォルダがあるため自動採用できません。', true);
   }
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const spreadsheet = getAppSpreadsheet_();
   const scenesSheet = spreadsheet ? spreadsheet.getSheetByName(SCENES_SHEET_NAME) : null;
   const registeredScenes = scenesSheet ? readSceneRows_(scenesSheet).byFileId : {};
   const files = folder.getFiles();
@@ -4603,7 +4605,7 @@ function getHotspotAudioData(request) {
       return { success: false, error: '音声の関連付け情報が不足しています。' };
     }
     const hotspotContext = getHotspotStorageContext_(fileId);
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INFO_SHEET_NAME);
+    const sheet = getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
     if (!sheet || sheet.getLastRow() <= 1 || !hasReadableInfoSheetSchema_(sheet)) {
       return { success: false, error: '音声は公開中のホットスポットに関連付けられていません。' };
     }
@@ -4717,7 +4719,7 @@ function getImageFileProperties(payload) {
 
 /** 明示削除時にだけ、対象画像のinfo行を一括除去する。 */
 function deleteInfoRowsForImage_(fileId, sheet) {
-  const targetSheet = sheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INFO_SHEET_NAME);
+  const targetSheet = sheet || getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
   if (!targetSheet) return 0;
   ensureInfoSheetSchema_(targetSheet);
   const lastRow = targetSheet.getLastRow();
@@ -4737,7 +4739,7 @@ function deleteInfoRowsForImage_(fileId, sheet) {
 
 /** シーン削除前に、そのinfo行が参照する写真IDを重複なく収集する。 */
 function collectHotspotPhotoIdsForImage_(fileId, sheet) {
-  const targetSheet = sheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INFO_SHEET_NAME);
+  const targetSheet = sheet || getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
   if (!targetSheet) return [];
   if (!hasReadableInfoSheetSchema_(targetSheet)) {
     throw new Error('infoシートに未知または想定外のヘッダーがあるため、添付写真を確認できません。');
@@ -4759,7 +4761,7 @@ function collectHotspotPhotoIdsForImage_(fileId, sheet) {
 
 /** シーン削除前に、そのinfo行が参照する音声IDを重複なく収集する。 */
 function collectHotspotAudioIdsForImage_(fileId, sheet) {
-  const targetSheet = sheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INFO_SHEET_NAME);
+  const targetSheet = sheet || getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
   if (!targetSheet) return [];
   if (!hasReadableInfoSheetSchema_(targetSheet)) {
     throw new Error('infoシートに未知または想定外のヘッダーがあるため、添付音声を確認できません。');
@@ -4781,7 +4783,7 @@ function collectHotspotAudioIdsForImage_(fileId, sheet) {
 
 /** 明示削除時にだけ、対象ファイルIDのscenes行をすべて除去する。 */
 function deleteSceneRowsForFileId_(fileId, sheet) {
-  const targetSheet = sheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SCENES_SHEET_NAME);
+  const targetSheet = sheet || getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
   if (!targetSheet) return 0;
   const snapshot = readSceneRows_(targetSheet);
   const rowNumbers = snapshot.rows.filter(function(row) {
@@ -4816,7 +4818,7 @@ function deleteImageFile(payload) {
     targetId = targetContext.fileId;
     const file = targetContext.file;
     const parentFolderIds = targetContext.parentFolderIds.slice();
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getAppSpreadsheet_();
     const infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
     // Driveを変更する前にinfoスキーマと整理候補を確定し、未知N列を音声IDとして誤読しない。
     const attachmentCleanupCandidates = collectHotspotPhotoIdsForImage_(targetId, infoSheet);
@@ -5630,7 +5632,7 @@ function createStudentSheet_() {
   }
   const ss = SpreadsheetApp.create('一括入力用スプシ');
   // コンテナスプシと同じ親フォルダに移動
-  const containerFile = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId());
+  const containerFile = DriveApp.getFileById(getAppSpreadsheet_().getId());
   const parentFolder = containerFile.getParents().next();
   DriveApp.getFileById(ss.getId()).moveTo(parentFolder);
   const sheet = ss.getActiveSheet();
@@ -5857,7 +5859,7 @@ function importDataFromStudentSheet_() {
     const data = studentSheet.getRange(2, 1, lastRow - 1, 8).getValues();
 
     // 4. info シートを準備
-    const ss        = SpreadsheetApp.getActiveSpreadsheet();
+    const ss        = getAppSpreadsheet_();
     let   infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
     if (!infoSheet) {
       infoSheet = ss.insertSheet(INFO_SHEET_NAME);

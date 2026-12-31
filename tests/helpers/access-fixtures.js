@@ -31,6 +31,8 @@ function createRoster({ members = [], groups = [] } = {}) {
             Array.from({ length: width }, (_, x) => rows[row - 1 + y]?.[column - 1 + x] ?? ''));
         },
         getValue() { return this.getValues()[0][0]; },
+        getFormulas() { return Array.from({ length: height }, () => Array(width).fill('')); },
+        setNumberFormat() { return this; },
         setValues(values) {
           if (values.length !== height || values.some(line => line.length !== width)) {
             throw new Error('Values do not match sheet range');
