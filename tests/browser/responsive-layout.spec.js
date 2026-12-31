@@ -4027,3 +4027,33 @@ test('シーン設定とプロパティのアイコンで保存・取消・閉�
   await close.click();
   await expect(page.locator('#scene-properties-dialog')).toBeHidden();
 });
+
+for (const [width, height] of [[844, 390], [568, 320]]) {
+  test(`横向きの写真のプロパティは一覧だけをスクロールでき上下どちらでも閉じられる ${width}×${height}`, async ({ page }) => {
+    await openHarness(page, { width, height }, { mode: 'edit', sceneType: '360' });
+    const open = () => page.evaluate(() => renderSceneProperties({
+      name: '原本.jpg', url: 'https://drive.google.com/file/d/original/view'
+    }));
+    const dialog = page.locator('#scene-properties-dialog');
+    const list = dialog.locator('#scene-properties-content');
+    const top = dialog.locator('.popup-close-btn');
+    const bottom = dialog.getByRole('button', { name: '閉じる' });
+    await open();
+    await expectPopupIcon(bottom, '閉じる');
+    await expect(top).toBeInViewport({ ratio: 1 });
+    await expect(bottom).toBeInViewport({ ratio: 1 });
+    await expect(list.getByText('原本.jpg')).toBeInViewport({ ratio: 1 });
+    await list.hover();
+    await page.mouse.wheel(0, 900);
+    // 最終行のリンクにはスクロール端で1px未満の丸めが入る。
+    await expect(list.getByRole('link')).toBeInViewport({ ratio: 0.99 });
+    await expect(list.getByText('原本.jpg')).not.toBeInViewport();
+    await expect(top).toBeInViewport({ ratio: 1 });
+    await expect(bottom).toBeInViewport({ ratio: 1 });
+    await bottom.click();
+    await expect(dialog).toBeHidden();
+    await open();
+    await top.click();
+    await expect(dialog).toBeHidden();
+  });
+}
