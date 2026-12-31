@@ -1035,6 +1035,7 @@ var sceneSettingsOriginal = null; // 設定保存前の正規化済みシーン
 var sceneSettingsReturnFocusId = null; // モーダル終了後にフォーカスを戻すシーンID
 var isSavingSceneSettings = false; // 設定保存の二重送信防止
 var pendingSceneWrites = 0; // 写真の追加・削除、ホーム設定、一括入力の応答待ち
+var pendingImportSceneId = '';
 var sceneSettingsRequestGeneration = 0; // 古い設定取得応答を破棄する世代番号
 var scenePropertiesRequestGeneration = 0;
 var sceneLoadGeneration = 0; // 同一IDの再読込も含め古い表示応答を破棄する世代番号
@@ -2423,6 +2424,9 @@ function syncSceneNavigation() {
   if (busy && nav.contains(document.activeElement)) sceneNavigationReturnFocus = document.activeElement;
   document.getElementById('scene-prev').disabled = disabled;
   document.getElementById('scene-next').disabled = disabled;
+  document.getElementById('scene-refresh-btn').disabled = busy;
+  document.getElementById('sidebar-back-btn').disabled = busy;
+  document.getElementById('upload-btn').disabled = busy;
   document.getElementById('scene-list-toggle').disabled = busy && !document.body.classList.contains('scene-list-open');
   if (!busy && sceneNavigationReturnFocus) {
     if (document.activeElement === document.body) sceneNavigationReturnFocus.focus({ preventScroll: true });
@@ -2571,7 +2575,7 @@ function isSceneReordering() {
 
 function isSceneListBusy() {
   return (isSwitching && !sceneDisplayReady) || !!pendingSceneListRequest || isSceneReordering() ||
-    isSavingSceneSettings || hotspotMoveState.saving;
+    pendingSceneWrites > 0 || isSavingSceneSettings || hotspotMoveState.saving;
 }
 
 function shouldSuppressSceneItemInteraction() {
@@ -2622,8 +2626,12 @@ function arrangeSceneItemsInDom(orderedFileIds) {
 function setSceneReorderSaving(isSaving) {
   sceneReorderState.saving = !!isSaving;
   syncSceneNavigation();
+  syncSceneReorderHandles();
+}
+
+function syncSceneReorderHandles() {
+  var disabled = sceneReorderState.saving || pendingSceneWrites > 0 || isHotspotFormSessionActive() || !canEdit || !isEditMode;
   document.querySelectorAll('.scene-drag-handle').forEach(function (handle) {
-    var disabled = sceneReorderState.saving || !canEdit || !isEditMode;
     handle.draggable = !disabled;
     handle.setAttribute('aria-disabled', disabled ? 'true' : 'false');
   });
@@ -3005,7 +3013,7 @@ function buildSceneSidebar(images) {
 
   if (photoIndex) list.appendChild(createSceneDropZone(photoIndex));
   syncActiveSceneItem(currentFileId);
-  setSceneReorderSaving(sceneReorderState.saving);
+  syncSceneReorderHandles();
   if (restoreFocus) focusSceneList();
 
   startSceneThumbnailQueue();
@@ -3101,7 +3109,6 @@ function syncActiveSceneItem(activeId) {
 function setSceneRefreshButtonState(isLoading) {
   var button = document.getElementById('scene-refresh-btn');
   if (!button) return;
-  button.disabled = !!isLoading;
   button.classList.toggle('loading', !!isLoading);
   syncSceneNavigation();
 }
@@ -3217,6 +3224,7 @@ function finishHotspotMutationRequest(request) {
   if (!request || !request.id) return;
   delete pendingHotspotMutationRequests[request.id];
   syncModeToggle();
+  if (pendingImportSceneId) queueMicrotask(reloadImportedScene);
 }
 
 function hasPendingHotspotMutationForTarget(targetId) {
@@ -3356,7 +3364,8 @@ function endHotspotFormSession(silent) {
   hotspotFormSessionState.editing = false;
   document.body.classList.remove('hotspot-form-active');
   syncDriveFolderButtons();
-  syncSceneNavigation();
+  syncSceneActionButtons();
+  if (pendingImportSceneId && !silent) queueMicrotask(reloadImportedScene);
   if (restoreFocus) {
     // 更新でマーカーのDOMが作り直されても同じスポットへ戻す。
     var marker = editingHotspot && document.querySelector('.hs-marker[data-hotspot-id="' + CSS.escape(editingHotspot.id) + '"]');
@@ -4271,7 +4280,7 @@ function formatDateTime(value) {
 function goHome() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('go-home')) return false;
   if (!homeImageId) return;
-  if (isRefreshingSceneList || isSceneReordering() || !canStartHotspotMutation()) return false;
+  if (pendingSceneWrites || isSavingSceneSettings || isRefreshingSceneList || isSceneReordering() || !canStartHotspotMutation()) return false;
   var rootImages = folderStack.length ? folderStack[0].items : allImages;
   var homeImg = getRootSceneImageById(rootImages, homeImageId);
   if (!homeImg) return;
@@ -5097,6 +5106,8 @@ function showSceneLoading() {
 }
 
 function showSceneEmptyState(message) {
+  isSwitching = false;
+  document.getElementById('scene-transition-overlay').classList.remove('active');
   sceneControlsAvailable = false;
   sceneGyroAvailable = false;
   setSceneDisplayReady(false);
@@ -5166,10 +5177,11 @@ function syncSceneActionButton_(id, visible, enabled) {
 /** シーン読込状態と編集状態から、画像上の操作ボタンを一括同期する。 */
 function syncSceneActionButtons() {
   syncSceneNavigation();
-  var canUseScene = !!sceneDisplayReady;
+  syncSceneReorderHandles();
+  var canUseScene = !!sceneDisplayReady && !isHotspotFormSessionActive();
   if (canUseScene) sceneGyroAvailable = isGyroSupported();
   syncSceneActionButton_('fullscreen-btn', sceneControlsAvailable && !isEditMode, canUseScene && !isEditMode);
-  syncSceneActionButton_('btn-home', sceneControlsAvailable && !!homeImageId, canUseScene);
+  syncSceneActionButton_('btn-home', sceneControlsAvailable && !!homeImageId, canUseScene && !pendingSceneWrites);
   syncSceneActionButton_('quality-toggle-btn', sceneControlsAvailable, canUseScene);
   syncSceneActionButton_('gyro-toggle-btn', sceneControlsAvailable && !is2DMode && !isEditMode && sceneGyroAvailable, canUseScene);
   updateGyroBtn();
@@ -7876,7 +7888,7 @@ function hideJumpTooltip() {
 function isModeSwitchBusy() {
   return isSceneListBusy() || hotspotMoveState.active || !!sceneSettingsTargetId ||
     document.getElementById('upload-modal').style.display === 'flex' ||
-    pendingSceneWrites > 0 || Object.keys(pendingHotspotMutationRequests).length > 0;
+    Object.keys(pendingHotspotMutationRequests).length > 0;
 }
 
 function syncModeToggle() {
@@ -7886,10 +7898,10 @@ function syncModeToggle() {
 
 function beginSceneWrite() {
   pendingSceneWrites++;
-  syncModeToggle();
+  syncSceneActionButtons();
   return function () {
     pendingSceneWrites--;
-    syncModeToggle();
+    syncSceneActionButtons();
   };
 }
 
@@ -7986,7 +7998,6 @@ function toggleMode(options) {
     editModeDragStart = null;
     editModeWasDragging = false;
   }
-  setSceneReorderSaving(sceneReorderState.saving);
   syncDriveFolderButtons();
   syncSceneActionButtons();
   if (isEditMode) clearHotspotCache();
@@ -9906,6 +9917,7 @@ function onUploadConfirm() {
     return;
   }
   var files = Array.prototype.slice.call(fileInput.files);
+  var targetFolderId = getCurrentFolderId() || '';
   var selectedType = document.querySelector('input[name="upload-type"]:checked');
   var is2D = selectedType && selectedType.value === '2d';
   var homeCheckbox = document.getElementById('upload-set-home');
@@ -9984,7 +9996,7 @@ function onUploadConfirm() {
           mimeType:        file.type || 'image/jpeg',
           is2D:            !!is2D,
           setAsHome:       !!setAsHome,
-          targetFolderId:  getCurrentFolderId() || ''
+          targetFolderId:  targetFolderId
         }));
     }, function (message) {
       errors.push(file.name + ': ' + (message || 'ファイルの読み込みに失敗'));
@@ -10126,16 +10138,13 @@ function copyEmbedCode() {
 //  一括入力用スプシ連携ボタンイベント
 // =============================================
 
-/**
- * 現在表示中のシーンを再読み込みする（ホットスポット更新反映用）。
- */
-function reloadCurrentScene() {
-  if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('reload-current-scene')) return false;
-  if (!currentFileId || !allImages) return;
-  var currentImg = null;
-  for (var i = 0; i < allImages.length; i++) {
-    if (allImages[i].id === currentFileId) { currentImg = allImages[i]; break; }
-  }
+// フォームを閉じ、同じ写真への保存結果を反映してから一括取込分を読み直す。
+function reloadImportedScene() {
+  if (!pendingImportSceneId || isHotspotFormSessionActive() || hasPendingHotspotMutationForScene(pendingImportSceneId)) return;
+  var fileId = pendingImportSceneId;
+  pendingImportSceneId = '';
+  if (fileId !== currentFileId) return;
+  var currentImg = getSceneImageById(fileId) || (folderStack.length && getRootSceneImageById(folderStack[0].items, fileId));
   if (currentImg) loadScene(currentImg);
 }
 
@@ -10199,7 +10208,8 @@ function onBulkInputDropdownClick(evt) {
           showToast(msg, result.skipped > 0 ? 'error' : 'success');
           if (result.count > 0) {
             clearHotspotCache(currentFileId || '');
-            reloadCurrentScene();
+            pendingImportSceneId = currentFileId;
+            reloadImportedScene();
           }
         } else {
           showToast('取り込みに失敗しました: ' + ((result && result.error) || '不明なエラー'), 'error');

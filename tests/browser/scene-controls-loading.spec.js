@@ -111,6 +111,35 @@ test('supported gyro stays visible but disabled while the panorama viewer is bei
   await expect(page.locator('#quality-toggle-btn')).toBeEnabled();
 });
 
+test('最後の写真の削除中に画質を変更しても空の一覧から追加とプレビューを使える', async ({ page }) => {
+  await page.goto('/?mode=edit&sceneType=360&delivery=direct');
+  await expect(page.locator('#loading')).toBeHidden();
+  await page.locator('#mode-toggle').click();
+  await page.evaluate(() => {
+    allImages = allImages.filter(i => i.id === currentFileId);
+    buildSceneSidebar(allImages);
+    __HARNESS_BEHAVIOR__.deleteImageFile = { delay: 300 };
+    __HARNESS_BEHAVIOR__.pannellum = { delay: 600 };
+  });
+  await page.locator('#scene-list-toggle').click();
+  await page.locator('.scene-menu-button').click();
+  await page.locator('#scene-context-menu [data-action="delete"]').click();
+  expect(await page.evaluate(() => {
+    document.querySelector('.delete-confirmation-submit').click();
+    document.getElementById('quality-toggle-btn').click();
+    return isSwitching;
+  })).toBe(true);
+  await expect(page.locator('#loading')).toContainText('シーンがありません');
+  expect(await page.evaluate(() => [currentFileId, isSwitching, sceneDisplayReady, isSceneListBusy()]))
+    .toEqual([null, false, false, false]);
+  await expect(page.locator('#scene-transition-overlay')).not.toHaveClass(/active/);
+  await page.locator('#upload-btn').click();
+  await expect(page.locator('#upload-modal')).toBeVisible();
+  await page.locator('.btn-upload-cancel').click();
+  await page.locator('#mode-toggle').click();
+  await expect(page.locator('#mode-toggle')).toHaveAccessibleName('編集に戻る');
+});
+
 test('empty scene clears previous scene controls while leaving the theme usable', async ({ page }) => {
   await page.goto('/?mode=public&sceneType=360');
   await expect(page.locator('#loading')).toBeHidden();
