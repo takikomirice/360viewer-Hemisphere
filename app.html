@@ -1267,6 +1267,7 @@ var THEME_STORAGE_KEY = String(window.__APP_THEME_STORAGE_KEY__ || 'hemisphereTh
 var hotspotPopupLayoutFrame = null;
 var hotspotPopupViewportTrackingInitialized = false;
 var hotspotFieldScrolledAway = false;
+var hotspotPopupWindowSize = '';
 
 function normalizeTheme(value) {
   value = String(value || '').trim().toLowerCase();
@@ -3240,7 +3241,7 @@ function canStartHotspotMutation(target) {
     showToast('ホットスポットの移動を保存中です。完了までお待ちください。', 'error');
     return false;
   }
-  if (target && target.jumpSceneId && !(allImages && allImages.length)) {
+  if (target && target.jumpSceneId && !rootFolderId) {
     showToast('単一画像では移動先を設定できません。', 'error');
     return false;
   }
@@ -6726,11 +6727,19 @@ function positionHotspotPopup() {
   style.setProperty('--hotspot-visual-right', Math.max(0, window.innerWidth - left - width) + 'px');
   style.setProperty('--hotspot-visual-bottom', Math.max(0, window.innerHeight - top - height) + 'px');
   style.setProperty('--hotspot-visual-height', height + 'px');
+  hotspotPopupWindowSize = window.innerWidth + 'x' + window.innerHeight;
   var popup = document.getElementById('hotspot-popup');
   popup.classList.toggle('is-compact', height <= 300);
   if (content.contains(field)) {
     if (field.offsetHeight > content.clientHeight) popup.classList.add('is-compact');
-    if (!hotspotFieldScrolledAway) field.scrollIntoView({ block: 'nearest' });
+    if (!hotspotFieldScrolledAway) {
+      field.scrollIntoView({ block: 'nearest' });
+    } else {
+      // 表示域が広がり欄全体が再び見えたら、次の縮小時は追従する。
+      var bounds = content.getBoundingClientRect();
+      var rect = field.getBoundingClientRect();
+      hotspotFieldScrolledAway = rect.top < bounds.top || rect.bottom > bounds.bottom;
+    }
   }
 }
 
@@ -6751,10 +6760,10 @@ function initializeHotspotPopupViewportTracking() {
     hotspotFieldScrolledAway = false;
     positionHotspotPopup();
   });
-  // 回転時は resize より先に配置が変わるため、欄を隠したかはスクロール時に記録する。
+  // 画面サイズ変更直後のブラウザによるスクロール補正は記録しない。
   content.addEventListener('scroll', function () {
     var field = document.activeElement;
-    if (!content.contains(field)) return;
+    if (!content.contains(field) || hotspotPopupWindowSize !== window.innerWidth + 'x' + window.innerHeight) return;
     var bounds = content.getBoundingClientRect();
     var rect = field.getBoundingClientRect();
     hotspotFieldScrolledAway = rect.bottom <= bounds.top || rect.top >= bounds.bottom;
@@ -8159,7 +8168,7 @@ function openPopup(clientX, clientY, editArgs) {
 
   // 写真アップロードは全モード、既存シーン／ジャンプ候補はフォルダモードで構築する。
   buildPhotoSelect(editArgs ? (editArgs.photoId || '') : '');
-  if (inFolderMode) {
+  if (rootFolderId) {
     buildJumpSceneSelect(editArgs ? (editArgs.jumpSceneId || '') : '');
   }
 
@@ -8255,7 +8264,6 @@ function onSaveClick() {
   var markerShape = normalizeMarkerShape(document.getElementById('marker-shape').value);
   var markerColor = normalizeMarkerColor(document.getElementById('marker-color').value);
   var markerIcon = normalizeMarkerIcon(document.getElementById('marker-icon').value);
-  var inFolderMode = !!(allImages && allImages.length > 0);
   // モードに応じて競合するフィールドをクリア（情報モードはjump、ジャンプモードはphoto/desc/linkを無効化）
   var photoSelectValue = currentPopupMode === 'info'
     ? (document.getElementById('input-photo-id').value || '')
@@ -8276,7 +8284,7 @@ function onSaveClick() {
     };
   }
   var jumpSceneInput = document.getElementById('input-jump-scene');
-  var jumpSceneId = inFolderMode && currentPopupMode === 'jump' ? jumpSceneInput.value : '';
+  var jumpSceneId = rootFolderId && currentPopupMode === 'jump' ? jumpSceneInput.value : '';
   if (currentPopupMode === 'jump') {
     desc = '';
     linkUrlInput = '';
@@ -9574,8 +9582,7 @@ function buildJumpSceneSelect(currentJumpSceneId) {
   noneOpt.textContent = '（なし）';
   sel.appendChild(noneOpt);
 
-  if (!allImages) return;
-  allImages.forEach(function (img) {
+  (allImages || []).forEach(function (img) {
     if (img.type === 'folder') return; // フォルダは除外
     if (img.id === currentFileId) return; // 自分自身は除外
     var opt = document.createElement('option');
@@ -9584,6 +9591,8 @@ function buildJumpSceneSelect(currentJumpSceneId) {
     if (img.id === currentJumpSceneId) opt.selected = true;
     sel.appendChild(opt);
   });
+  // 別のフォルダを開いても、表示中のマーカーの移動先は変更しない。
+  if (currentJumpSceneId && !sel.value) sel.add(new Option('現在の移動先', currentJumpSceneId, false, true));
 }
 
 // =============================================

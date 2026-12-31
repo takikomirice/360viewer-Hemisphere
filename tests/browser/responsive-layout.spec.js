@@ -751,6 +751,37 @@ test.describe('パネル操作', () => {
     });
   }
 
+  for (const [width, height, small, input, layout] of [
+    [320, 568, 310, '#input-desc', false],
+    [390, 844, 460, '#input-link-url', true]
+  ]) {
+    test(`手動で隠した欄が再び見えたら同じ欄の再タップ後も表示する ${width}`, async ({ page }) => {
+      await openHarness(page, { width, height }, { mode: 'edit', sceneType: '360' });
+      await openNewHotspotFormDirect(page);
+      await page.locator('#hs-form details').evaluateAll(items => items.forEach(el => { el.open = true; }));
+      const field = page.locator(input);
+      const resize = async height => {
+        if (layout) await page.setViewportSize({ width, height });
+        else await page.evaluate(h => {
+          Object.defineProperty(visualViewport, 'height', { configurable: true, value: h });
+          visualViewport.dispatchEvent(new Event('resize'));
+        }, height);
+        await expect(page.locator('#ui-overlay')).toHaveCSS('--hotspot-visual-height', height + 'px');
+      };
+      await field.tap();
+      await resize(small);
+      await expect(field).toBeInViewport({ ratio: 0.99 });
+      await page.locator('#hotspot-popup-content').evaluate((el, bottom) => { el.scrollTop = bottom ? el.scrollHeight : 0; }, layout);
+      await expect(field).not.toBeInViewport();
+      await resize(height);
+      await expect(field).toBeInViewport({ ratio: 0.99 });
+      await expect(field).toBeFocused();
+      await field.tap();
+      await resize(small);
+      await expect(field).toBeInViewport({ ratio: 0.99 });
+    });
+  }
+
   for (const [width, height, nextWidth, nextHeight, input] of [
     [320, 568, 568, 320, '#input-desc'],
     [390, 844, 390, 420, '#input-link-url']
@@ -816,6 +847,34 @@ test.describe('パネル操作', () => {
       expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'updateHotspot'))).toHaveLength(0);
       await page.locator('#mode-toggle').tap();
       await expect(page.locator('#mode-toggle')).toHaveAccessibleName('編集に戻る');
+    });
+
+    test(`空のサブフォルダでも編集と位置変更で表示中の移動先を保持する ${sceneType}`, async ({ page }) => {
+      await openHarness(page, viewports[0], { mode: 'edit', sceneType });
+      await activateEditing(page);
+      const jumpSceneId = await page.evaluate(() => {
+        const target = allImages.find(i => i.type !== 'folder' && i.id !== currentFileId);
+        const center = is2DMode ? 50 : 0;
+        addSpotToViewer({ fileId: currentFileId, label: '庭', jumpSceneId: target.id, pitch: center, yaw: center }, 'jump');
+        __HARNESS_BEHAVIOR__.navigateToFolder = { response: { images: [] } };
+        return target.id;
+      });
+      await page.locator('#scene-list-toggle').click();
+      await page.locator('.scene-folder-item').click();
+      await page.waitForFunction(() => allImages.length === 0 && folderStack.length === 1);
+      const marker = page.locator('.hs-marker-jump');
+      await marker.click({ button: 'right' });
+      await page.locator('#hs-ctx-edit-btn').click();
+      await expect(page.locator('#input-jump-scene')).toHaveValue(jumpSceneId);
+      await page.locator('#btn-save').click();
+      await expect(page.locator('#hotspot-popup')).toBeHidden();
+      await marker.click({ button: 'right' });
+      await page.locator('#hs-ctx-move-btn').click();
+      await expect(page.locator('.hs-marker-move-preview')).toBeVisible();
+      await page.mouse.click(840, 510);
+      await expect(page.locator('.hs-marker-move-preview')).toHaveCount(0);
+      const updates = await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'updateHotspot').map(c => c.args[0]));
+      expect(updates).toMatchObject([{ jumpSceneId }, { jumpSceneId }]);
     });
 
     test(`移動中に別のマーカーを押しても移動を暗黙に取り消さない ${sceneType}`, async ({ page }) => {
