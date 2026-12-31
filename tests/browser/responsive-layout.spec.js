@@ -570,6 +570,36 @@ for (const [width, height] of [[844, 390], [667, 375], [390, 844], [600, 800]]) 
   });
 }
 
+for (const [width, height, available, input] of [[390, 844, 460, '#input-label'], [600, 800, 301, '#input-desc']]) {
+  test(`入力欄から位置変更まで手動でスクロールしたら表示域が変わっても巻き戻さない ${width}`, async ({ page }) => {
+    await openHarness(page, { width, height }, { mode: 'edit', sceneType: '360' });
+    await openNewHotspotFormDirect(page);
+    const field = page.locator(input);
+    const content = page.locator('#hotspot-popup-content');
+    const adjust = page.locator('#hs-change-position-btn');
+    const viewport = (height, type = 'resize') => page.evaluate(({ height, type }) => {
+      Object.defineProperty(visualViewport, 'height', { configurable: true, value: height });
+      Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, value: type === 'scroll' ? 12 : 0 });
+      visualViewport.dispatchEvent(new Event(type));
+      return new Promise(resolve => requestAnimationFrame(resolve));
+    }, { height, type });
+    await field.focus();
+    await viewport(available);
+    await expect(field).toBeInViewport({ ratio: 1 });
+    for (const [next, type] of [[available, 'scroll'], [available - 44, 'resize'], [height, 'resize']]) {
+      const before = await content.evaluate(el => {
+        el.scrollTop = el.scrollHeight;
+        return el.scrollTop;
+      });
+      await expect(adjust).toBeInViewport({ ratio: 1 });
+      await viewport(next, type);
+      await expect(field).toBeFocused();
+      if (next < height) expect.soft(await content.evaluate(el => el.scrollTop), type).toBe(before);
+      if (next >= available) await expect(adjust).toBeInViewport({ ratio: 1 });
+    }
+  });
+}
+
 test('調整取消と新規・既存フォームの閉鎖で起点にフォーカスを戻す', async ({ page }) => {
   await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
   await activateEditing(page);
@@ -609,11 +639,12 @@ test('解説を閉じて見回しても吹き出しが残らない', async ({ pa
   await expect(page.locator('.jump-hover-tooltip')).toHaveCount(0);
   await marker.press('ArrowRight');
   await expect(page.locator('.jump-hover-tooltip')).toHaveCount(0);
-  for (const key of ['d', 'w', 'a', 's', '-', '=', '+']) {
+  for (const key of ['d', 'w', 'a', 's', '-', '=', '+', ';']) {
     await page.mouse.move(10, 420);
     await marker.hover();
     await expect(page.locator('.jump-hover-tooltip')).toHaveText('庭');
-    await marker.press(key);
+    if (key === ';') await marker.dispatchEvent('keydown', { key, code: 'Semicolon', keyCode: 187 });
+    else await marker.press(key);
     await expect(page.locator('.jump-hover-tooltip')).toHaveCount(0);
   }
   await page.mouse.move(10, 420);
