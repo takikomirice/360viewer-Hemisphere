@@ -3564,7 +3564,7 @@ function onGlobalKeyDown(evt) {
     closePopup();
     return;
   }
-  cancelHotspotMove('移動をキャンセルしました。', { type: 'error' });
+  cancelHotspotMove('移動をキャンセルしました。', { type: 'error', restoreFocus: true });
 }
 
 // =============================================
@@ -6420,8 +6420,10 @@ function cancelHotspotMove(message, options) {
     if (!opts.silent) showToast('移動を保存中です。完了までお待ちください。', 'error');
     return false;
   }
+  var returnFocus = opts.restoreFocus && hotspotMoveState.sourceElement;
   hotspotMoveState.generation += 1;
   cleanupHotspotMovePreview();
+  if (returnFocus && returnFocus.isConnected) returnFocus.focus({ preventScroll: true });
   if (message && !opts.silent) showToast(message, opts.type || 'error');
   return true;
 }

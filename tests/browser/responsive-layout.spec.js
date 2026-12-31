@@ -638,7 +638,43 @@ test('単一画像の既存ジャンプは移動先候補がなくても元のID
 
 test.describe('パネル操作', () => {
   test.use({ hasTouch: true });
+  test('横向きで一覧を開いても移動の取消ボタンが隠れない', async ({ page }) => {
+    await openHarness(page, { width: 568, height: 320 }, { mode: 'edit', sceneType: '360' });
+    await activateEditing(page);
+    const marker = (await addPanelSpots(page)).nth(2);
+    await marker.press('Shift+F10');
+    await page.locator('#hs-ctx-move-btn').tap();
+    await page.locator('#scene-list-toggle').tap();
+    await expect(page.locator('#scene-sidebar')).toBeVisible();
+    const cancel = page.locator('#cancel-hotspot-move');
+    const rect = await cancel.evaluate(el => el.getBoundingClientRect().toJSON());
+    for (const selector of ['#scene-sidebar', '#edit-banner', '#viewer-tools', '#tour-header']) {
+      const other = await page.locator(selector).evaluate(el => el.getBoundingClientRect().toJSON());
+      expect(overlapArea(rect, other), selector).toBe(0);
+    }
+    expect(rect.top).toBe((await page.locator('#edit-banner').boundingBox()).y);
+    await cancel.tap();
+    await expect(marker).toBeFocused();
+    await expect(page.locator('#scene-sidebar')).toBeVisible();
+  });
+
   for (const sceneType of ['360', '2D']) {
+    test(`キーボードで移動を取り消すと元のマーカーにフォーカスが戻る ${sceneType}`, async ({ page }) => {
+      await openHarness(page, viewports[1], { mode: 'edit', sceneType });
+      await activateEditing(page);
+      const marker = (await addPanelSpots(page)).nth(1);
+      for (const key of ['Enter', 'Escape']) {
+        await marker.press('Shift+F10');
+        await page.keyboard.press('Tab');
+        await expect(page.locator('#hs-ctx-move-btn')).toBeFocused();
+        await page.keyboard.press('Enter');
+        await focusWithKeyboard(page, '#cancel-hotspot-move');
+        await page.keyboard.press(key);
+        await expect(page.locator('#cancel-hotspot-move')).toBeHidden();
+        await expect(marker).toBeFocused();
+      }
+    });
+
     test(`長押しで始めた移動をタップで取り消してプレビューに戻れる ${sceneType}`, async ({ page }) => {
       await openHarness(page, viewports[2], { mode: 'edit', sceneType });
       await activateEditing(page);
@@ -659,6 +695,7 @@ test.describe('パネル操作', () => {
       await expect(cancel).toHaveCSS('backdrop-filter', /blur/);
       await cancel.tap();
       await expect(cancel).toBeHidden();
+      await expect(marker).toBeFocused();
       await expect(page.locator('.hs-move-preview-positioner, .hs-marker-moving-source')).toHaveCount(0);
       const after = await marker.boundingBox();
       expect(after.x).toBeCloseTo(before.x);

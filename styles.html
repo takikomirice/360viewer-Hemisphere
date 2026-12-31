@@ -762,6 +762,11 @@
       pointer-events: auto;
     }
     #cancel-hotspot-move { top: calc(var(--tour-top) + 104px); }
+    @media (min-width: 480px) and (max-height: 380px) {
+      .scene-list-open #edit-banner:has(+ #cancel-hotspot-move.visible),
+      .scene-list-open #cancel-hotspot-move { top: calc(var(--tour-top) + 46px); }
+      .scene-list-open #cancel-hotspot-move { left: calc(var(--tour-left) + 90px); }
+    }
     #edit-banner.visible, #cancel-hotspot-move.visible { display: flex; }
     #edit-banner svg { width: 18px; height: 18px; }
 
