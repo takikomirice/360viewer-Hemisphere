@@ -1186,6 +1186,14 @@ for (const touch of [false, true]) {
   });
 }
 
+async function mockGyroSupport(page) {
+  await page.evaluate(() => {
+    window.DeviceOrientationEvent = function () {};
+    viewer.isOrientationSupported = () => true;
+    syncSceneActionButtons();
+  });
+}
+
 for (const mode of ['public', 'internal', 'initial', 'edit', 'preview', 'single']) {
   test(`右上の操作は一つのガラス面に重ならず収まる ${mode}`, async ({ page }) => {
     const readOnly = mode === 'public' || mode === 'internal';
@@ -1194,11 +1202,7 @@ for (const mode of ['public', 'internal', 'initial', 'edit', 'preview', 'single'
     });
     if (!readOnly && mode !== 'initial') await activateEditing(page);
     if (mode === 'preview') await page.locator('#mode-toggle').click();
-    await page.evaluate(() => {
-      window.DeviceOrientationEvent = function () {};
-      viewer.isOrientationSupported = () => true;
-      syncSceneActionButtons();
-    });
+    await mockGyroSupport(page);
     await expect(page.locator('#tour-header .tour-glass:not(.topbar-left)')).toHaveCount(1);
     const toolbar = page.locator('.topbar-right');
     const editing = mode === 'edit' || mode === 'single';
@@ -1240,6 +1244,40 @@ for (const mode of ['public', 'internal', 'initial', 'edit', 'preview', 'single'
         for (const other of buttons.slice(0, i)) expect(overlapArea(b, other), id + ' ' + other.id).toBe(0);
       }
     }
+  });
+}
+
+for (const mode of ['initial', 'preview']) {
+  test(`ジャイロ対応の全画面で操作を1段に保ち、一覧の通知が全画面解除を覆わない ${mode}`, async ({ page }) => {
+    await openHarness(page, { width: 320, height: 300 }, { mode: 'edit', sceneType: '360' });
+    if (mode === 'preview') {
+      await activateEditing(page);
+      await page.locator('#mode-toggle').click();
+    }
+    await mockGyroSupport(page);
+    await page.evaluate(() => enterCssFullscreen_());
+    const exit = page.getByRole('button', { name: '全画面を終了' });
+    await expect(exit).toBeEnabled();
+    await expect(page.locator('#gyro-toggle-btn')).toBeVisible();
+    await expect(page.locator('#topbar')).toBeHidden();
+    await page.locator('#scene-list-toggle').click();
+    await page.evaluate(() => showToast('シーン一覧を更新できませんでした。もう一度お試しください。', 'error'));
+    await expect(page.locator('#toast')).toHaveClass(/show/);
+    for (const [width, height] of [[320, 300], [328, 320], [329, 420], [360, 640], [374, 280], [375, 300]]) {
+      await page.setViewportSize({ width, height });
+      const [bar, toast, list] = await page.evaluate(() => ['.topbar-right', '#toast', '#scene-sidebar']
+        .map(selector => document.querySelector(selector).getBoundingClientRect().toJSON()));
+      const size = width + '×' + height;
+      if (height <= 420) expect(toast.height, size).toBe(42);
+      expect.soft(bar.height, size).toBe(46);
+      expect.soft(overlapArea(toast, bar), size + ' toolbar').toBe(0);
+      expect.soft(overlapArea(toast, list), size + ' list').toBe(0);
+    }
+    await expect(page.locator('.topbar-left svg')).toBeVisible();
+    await expect(page.locator('#mode-badge')).toBeHidden();
+    await exit.click();
+    await expect(page.locator('#mode-toggle')).toBeVisible();
+    await expect(page.locator('#mode-badge')).toBeVisible({ visible: mode === 'initial' });
   });
 }
 

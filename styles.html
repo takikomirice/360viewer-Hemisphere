@@ -276,6 +276,7 @@
     #mode-badge .dot { width: 6px; height: 6px; border-radius: 50%; }
     body[data-app-mode="public"] #mode-badge,
     body[data-app-mode="internal"] #mode-badge,
+    body.is-fullscreen #mode-badge,
     body:is(.public-view, .preview-mode) :is(#mode-badge, .scene-menu-button),
     #mode-toggle[hidden] { display: none; }
 
@@ -2378,7 +2379,7 @@
       .topbar-right { --tool-size: 40px; }
     }
     @media (max-width: 500px) {
-      body:not(.public-view, .preview-mode) .topbar-left svg { display: none; }
+      body:not(.public-view, .preview-mode, .is-fullscreen) .topbar-left svg { display: none; }
     }
     @media (max-width: 440px) {
       #tour-header { gap: 4px; }
@@ -2391,7 +2392,8 @@
       body:not(.preview-mode, .topbar-hidden-view, .is-fullscreen) #tour-actions:has(#gyro-toggle-btn.visible) { max-width: 164px; }
     }
     @media (max-width: 374px) {
-      .edit-mode-active #tour-actions, .preview-mode #tour-actions:has(#gyro-toggle-btn.visible) { max-width: 164px; }
+      .edit-mode-active #tour-actions,
+      .preview-mode:not(.is-fullscreen) #tour-actions:has(#gyro-toggle-btn.visible) { max-width: 164px; }
       .scene-list-open #cancel-hotspot-move {
         max-width: 82px;
         padding: 4px 8px;
