@@ -638,12 +638,16 @@ test('pointermove stores only the latest position and schedules one requestAnima
   };
   vm.createContext(context);
   vm.runInContext([
+    getFunctionSource(app, 'shouldIgnorePanoramaPointer'),
     getFunctionSource(app, 'scheduleHotspotMovePreviewRender'),
     getFunctionSource(app, 'updateHotspotMovePreview')
   ].join('\n'), context);
 
   context.updateHotspotMovePreview({ clientX: 10, clientY: 20 });
   context.updateHotspotMovePreview({ clientX: 30, clientY: 40 });
+  context.updateHotspotMovePreview({
+    clientX: 50, clientY: 60, target: { closest: selector => selector.includes('#scene-nav') }
+  });
   assert.equal(callbacks.length, 1);
   assert.deepEqual({ ...state.pointerPosition }, { clientX: 30, clientY: 40 });
 

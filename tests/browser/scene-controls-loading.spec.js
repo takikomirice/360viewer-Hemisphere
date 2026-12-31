@@ -122,3 +122,40 @@ test('empty scene clears previous scene controls while leaving the theme usable'
   await page.locator('#floating-theme-toggle').click();
   await expect(page.getByText('写真がありません', { exact: true })).toBeVisible();
 });
+
+test.describe('URLコールバック前の初期表示', () => {
+  test.use({ javaScriptEnabled: false });
+  for (const mode of ['public', 'internal']) {
+    test(`${mode} では閲覧バッジを隠しテーマ切替だけを表示`, async ({ page }) => {
+      await page.goto('/?mode=' + mode);
+      await expect(page.locator('#mode-badge')).toBeHidden();
+      await expect(page.locator('#floating-theme-toggle')).toBeVisible();
+      await expect(page.locator('#toolbar-theme-toggle')).toBeHidden();
+    });
+  }
+});
+
+for (const query of ['', 'mode=edit&editKey=invalid']) {
+  test(`閲覧専用PCの読込中と失敗時に空の操作枠を出さない ${query || 'default'}`, async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(window, '__EDIT_TOKEN__', { value: '' }));
+    await page.goto('/?delivery=direct&viewerOutcome=failed&viewerDelay=500&' + query);
+    await expect(page.locator('body')).toHaveClass(/public-view/);
+    await expect(page.locator('#toolbar-theme-toggle')).toBeVisible();
+    expect(await page.locator('#viewer-tools').isVisible()).toBe(false);
+    await expect(page.getByRole('button', { name: '互換表示で再試行' })).toBeVisible();
+    await expect(page.locator('#viewer-tools')).toBeHidden();
+    await page.evaluate(() => showSceneEmptyState('空のフォルダ'));
+    await expect(page.locator('#viewer-tools')).toBeHidden();
+  });
+}
+
+test('上部の共有とモード切替はホバーで背景が変わる', async ({ page }) => {
+  await page.goto('/?mode=edit');
+  await expect(page.locator('#loading')).toBeHidden();
+  await page.evaluate(() => document.body.style.setProperty('--theme-surface-hover', 'rgb(52, 73, 94)'));
+  for (const selector of ['#embed-btn', '#mode-toggle']) {
+    const button = page.locator(selector);
+    await button.hover();
+    await expect(button).toHaveCSS('background-color', 'rgb(52, 73, 94)');
+  }
+});

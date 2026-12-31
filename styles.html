@@ -205,7 +205,6 @@
     }
     .topbar-title { font: 700 15px/1 "Segoe UI", sans-serif; letter-spacing: -.45px; }
     .topbar-left svg { width: 21px; height: 21px; color: var(--tour-blue); }
-    body:not(.public-view) #viewer-tools:not(:has(button.visible)) { display: none; }
 
     .theme-toggle {
       align-items: center;
@@ -229,14 +228,12 @@
     html[data-theme="dark"] .theme-icon-sun { display: block; }
 
     #toolbar-theme-toggle { display: flex; }
-    #floating-theme-toggle { display: none; }
-    body[data-app-mode="public"] #toolbar-theme-toggle,
-    body[data-app-mode="internal"] #toolbar-theme-toggle {
-      display: none !important;
+    body[data-app-mode="public"], body[data-app-mode="internal"],
+    body.topbar-hidden-view, body.is-fullscreen {
+      --floating-theme-display: flex;
     }
-    body[data-app-mode="public"] #floating-theme-toggle,
-    body[data-app-mode="internal"] #floating-theme-toggle {
-      display: flex;
+    #viewer-tools:not(:has(button.visible)), #viewer-tools #floating-theme-toggle {
+      display: var(--floating-theme-display, none);
     }
 
     /* ---- 状態バッジ（「閲覧中」/「編集中」） ---- */
@@ -253,6 +250,8 @@
     }
     #mode-badge.edit-active { color: #873300; background: #ffead1; }
     #mode-badge .dot { width: 6px; height: 6px; border-radius: 50%; }
+    body[data-app-mode="public"] #mode-badge,
+    body[data-app-mode="internal"] #mode-badge,
     body.public-view #mode-badge { display: none; }
     /* ---- モード切り替えボタン ---- */
     #mode-toggle {
@@ -2001,9 +2000,6 @@
     }
 
     #viewer-tools button[hidden], #viewer-tools button:not(.visible, .theme-toggle) { display: none; }
-    #viewer-tools #floating-theme-toggle { display: none; }
-    body.topbar-hidden-view #viewer-tools #floating-theme-toggle,
-    body.is-fullscreen #viewer-tools #floating-theme-toggle { display: flex; }
     #quality-toggle-btn { gap: 5px; padding: 0 10px; white-space: nowrap; }
     .qt-dot { width: 7px; height: 7px; border-radius: 50%; background: #098667; }
     .mode-high .qt-dot { background: #176adc; }
@@ -2390,7 +2386,7 @@
     }
     #tour-header #open-hotspot-folder-topbar-btn { background-color: var(--theme-button-background); }
 
-    #tour-header .topbar-right > button:hover, #tour-header #bulk-input-trigger:hover { background: var(--theme-surface-hover); }
+    #tour-header :is(.topbar-right > button, #bulk-input-trigger):hover { background: var(--theme-surface-hover); }
     #tour-header #bulk-input-dropdown { left: auto; right: 0; }
     #tour-header #bulk-input-group { position: static; }
     #tour-header .topbar-right { position: relative; }
@@ -2608,9 +2604,7 @@
       color: var(--theme-text);
     }
 
-    .share-compact-option:has(input:checked),
-    .scene-item.active,
-    body.mobile-public-view .scene-item.active {
+    .share-compact-option:has(input:checked) {
       background: var(--theme-accent-soft);
       color: var(--theme-text);
     }

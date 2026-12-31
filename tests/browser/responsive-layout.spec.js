@@ -1600,7 +1600,10 @@ for (const viewport of viewports) {
       const popupRect = await page.locator('#hotspot-popup').boundingBox();
       expect(targetRect).not.toBeNull();
       expect(popupRect).not.toBeNull();
-      const availableTop = Math.max(targetRect.y + 6, Math.min(targetRect.y + targetRect.height - 12, popupRect.y - 18));
+      // On a short landscape display the header covers the strip above the form.
+      const availableTop = popupRect.x > targetRect.x + targetRect.width * 0.2 + 36
+        ? targetRect.y + targetRect.height / 2
+        : Math.max(targetRect.y + 6, Math.min(targetRect.y + targetRect.height - 12, popupRect.y - 18));
       const moveStart = {
         x: Math.max(targetRect.x + 12, Math.min(targetRect.x + targetRect.width - 52, targetRect.x + targetRect.width * 0.2)),
         y: availableTop
@@ -1613,6 +1616,7 @@ for (const viewport of viewports) {
       await page.locator('#hs-change-position-btn').click();
       await expect(page.locator('#hotspot-popup')).toHaveClass(/is-repositioning/);
       await page.mouse.move(moveStart.x, moveStart.y);
+      await page.evaluate(() => new Promise(requestAnimationFrame));
       const followedState = await readDraftState(page);
       expect(followedState.repositioning).toBe(true);
       expect(followedState.coordinates).not.toEqual(initialState.coordinates);
@@ -1648,7 +1652,7 @@ for (const viewport of viewports) {
       const beforeEscape = (await readDraftState(page)).coordinates;
       await page.locator('#hs-change-position-btn').click();
       await page.mouse.move(dragEnd.x, dragEnd.y);
-      expect((await readDraftState(page)).coordinates).not.toEqual(beforeEscape);
+      await expect.poll(async () => (await readDraftState(page)).coordinates).not.toEqual(beforeEscape);
       await page.keyboard.press('Escape');
       const restored = await readDraftState(page);
       expect(restored.repositioning).toBe(false);
@@ -2429,5 +2433,46 @@ for (const viewport of viewports) {
         }
       }
     }
+  });
+}
+
+for (const sceneType of ['2D', '360']) {
+  test(`移動中は写真上の操作ボタンで保存しない ${sceneType}`, async ({ page }) => {
+    await openHarness(page, { width: 1280, height: 720 }, { mode: 'edit', sceneType });
+    await activateEditing(page);
+    await page.evaluate(() => {
+      const spot = { id: 'move', fileId: currentFileId, label: '移動', pitch: is2DMode ? 50 : 0, yaw: is2DMode ? 50 : 0 };
+      if (is2DMode) render2DHotspots([spot]);
+      else viewer.addHotSpot(createPannellumViewerConfig('', [spot]).hotSpots[0]);
+    });
+    await page.locator('.hs-marker').click({ button: 'right' });
+    await page.locator('#hs-ctx-move-btn').click();
+    const moves = () => page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'updateHotspot'));
+    await page.locator('#scene-list-toggle').click();
+    expect(await moves()).toHaveLength(0);
+    await page.locator('#toolbar-theme-toggle').click();
+    await page.locator('#edit-banner').click();
+    expect(await moves()).toHaveLength(0);
+    expect(await page.evaluate(() => hotspotMoveState.active)).toBe(true);
+    await page.mouse.click(300, 280);
+    expect(await moves()).toHaveLength(1);
+  });
+
+  test(`位置変更中はテーマとフォームの操作で下書き座標を変えない ${sceneType}`, async ({ page }) => {
+    await openHarness(page, { width: 1280, height: 720 }, { mode: 'edit', sceneType });
+    await openNewHotspotForm(page, sceneType);
+    await page.locator('#input-label').fill('元の座標');
+    await page.locator('#hs-change-position-btn').click();
+    const before = await readDraftState(page);
+    await page.locator('#toolbar-theme-toggle').hover();
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    expect((await readDraftState(page)).coordinates).toEqual(before.coordinates);
+    await page.locator('#toolbar-theme-toggle').click();
+    await page.locator('#hs-change-position-btn').click();
+    expect(await readDraftState(page)).toEqual(before);
+    await page.locator('#btn-save').click();
+    await expect(page.locator('#hotspot-popup')).toBeHidden();
+    const saved = await page.evaluate(() => __HARNESS_CALLS__.find(c => c.method === 'saveHotspot').args[0]);
+    expect(saved).toMatchObject(before.coordinates);
   });
 }

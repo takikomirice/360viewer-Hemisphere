@@ -101,14 +101,17 @@ for (const outcome of ['success', 'failure']) test(`ホーム後に遅れて届�
   await openFolders(page);
   await page.evaluate(outcome => {
     __HARNESS_BEHAVIOR__.navigateToFolder = { queue: [
-      { delay: 150, outcome, response: { images: [{ id: 'old', type: 'folder', name: '旧一覧' }] } },
+      { delay: 800, outcome, response: { images: [{ id: 'old', type: 'folder', name: '旧一覧' }] } },
       { response: { images: [{ id: 'new', type: 'folder', name: '新一覧' }] } }
     ] };
     document.querySelector('.scene-folder-item').click();
     goHome();
-    document.querySelector('.scene-folder-item').click();
   }, outcome);
+  await page.waitForFunction(() => !isSwitching);
+  await page.locator('.scene-folder-item').click();
   await waitForFolderCalls(page, 2);
+  const [oldCall, newCall] = await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'navigateToFolder'));
+  expect(newCall.completedAt).toBeLessThan(oldCall.completedAt);
   expect(await page.evaluate(() => [allImages[0].id, folderStack.length])).toEqual(['new', 1]);
   await expect(page.locator('.scene-folder-item')).toHaveText('新一覧');
   expect(await page.locator('#toast').evaluate(el => el.classList.contains('error'))).toBe(false);
@@ -268,4 +271,41 @@ for (const mode of ['public', 'edit']) test(`folder navigation ${mode} uses cach
   await page.evaluate(() => { goBackFolder(); openSubfolder(allImages.find(item => item.type === 'folder')); });
   await waitForFolderCalls(page, 3);
   expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'navigateToFolder')[2].args[1])).toBe(mode === 'edit');
+});
+
+test('一覧取得中に閉じたら完了まで一覧ボタンを無効にする', async ({ page }) => {
+  await openFolders(page);
+  const toggle = page.locator('#scene-list-toggle');
+  const disabled = await page.evaluate(() => {
+    __HARNESS_BEHAVIOR__.navigateToFolder = { delay: 200 };
+    document.querySelector('.scene-folder-item').click();
+    const toggle = document.querySelector('#scene-list-toggle');
+    toggle.click();
+    return toggle.disabled;
+  });
+  expect(disabled).toBe(true);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).toBeFocused();
+});
+
+test('一覧を開いたまま画質を変更しても読込中は戻る・更新・フォルダ移動を受け付けない', async ({ page }) => {
+  await openFolders(page);
+  await page.evaluate(() => { __HARNESS_BEHAVIOR__.navigateToFolder = { response: { images: allImages } }; });
+  await page.locator('.scene-folder-item').click();
+  await waitForFolderCalls(page, 1);
+  const result = await page.evaluate(() => {
+    clearHotspotCache();
+    __HARNESS_BEHAVIOR__.loadHotspots = { delay: 200 };
+    document.querySelector('#quality-toggle-btn').click();
+    const start = __HARNESS_CALLS__.length;
+    document.querySelector('#sidebar-back-btn').click();
+    document.querySelector('.scene-folder-item').click();
+    document.querySelector('#scene-refresh-btn').click();
+    return [isSwitching, folderStack.length, __HARNESS_CALLS__.slice(start).map(c => c.method)];
+  });
+  expect(result).toEqual([true, 1, []]);
+  await page.waitForFunction(() => !isSwitching);
+  await page.locator('#sidebar-back-btn').click();
+  expect(await page.evaluate(() => folderStack.length)).toBe(0);
 });

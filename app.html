@@ -2354,7 +2354,7 @@ function setSceneListOpen(open) {
   var panel = document.getElementById('scene-sidebar');
   var toggle = document.getElementById('scene-list-toggle');
   if (panel.hidden === !open) return;
-  if (open && (!guardHotspotFormOperation('scene-list') || !allImages || isSwitching || isSceneListBusy())) return;
+  if (open && (!guardHotspotFormOperation('scene-list') || !allImages || isSceneListBusy())) return;
 
   closeSceneContextMenu();
   panel.hidden = !open;
@@ -2366,6 +2366,7 @@ function setSceneListOpen(open) {
   } else {
     toggle.focus({ preventScroll: true });
   }
+  syncSceneNavigation();
 }
 
 function focusSceneList() {
@@ -2375,7 +2376,7 @@ function focusSceneList() {
 }
 
 function selectScene(img) {
-  if (!img || !guardHotspotFormOperation('select-scene') || isSwitching || isSceneListBusy()) return;
+  if (!img || !guardHotspotFormOperation('select-scene') || isSceneListBusy()) return;
   previousSceneId = null;
   setSceneListOpen(false);
   loadScene(img);
@@ -2394,7 +2395,7 @@ function syncSceneNavigation() {
   nav.hidden = false;
   var ids = getOrderedSceneImageIds(allImages);
   var index = ids.indexOf(currentFileId);
-  var busy = isSceneListBusy() || (isSwitching && !sceneDisplayReady) || isHotspotFormSessionActive();
+  var busy = isSceneListBusy() || isHotspotFormSessionActive();
   var disabled = busy || !sceneDisplayReady || index < 0 || ids.length < 2;
   // Disabling a focused button blurs it. Do not steal focus if the user moved on.
   if (busy && nav.contains(document.activeElement)) sceneNavigationReturnFocus = document.activeElement;
@@ -2547,11 +2548,12 @@ function isSceneReordering() {
 }
 
 function isSceneListBusy() {
-  return !!pendingSceneListRequest || isSceneReordering() || isSavingSceneSettings || hotspotMoveState.saving;
+  return (isSwitching && !sceneDisplayReady) || !!pendingSceneListRequest || isSceneReordering() ||
+    isSavingSceneSettings || hotspotMoveState.saving;
 }
 
 function shouldSuppressSceneItemInteraction() {
-  return isSwitching || isSceneListBusy() || Date.now() < sceneReorderState.suppressInteractionUntil;
+  return isSceneListBusy() || Date.now() < sceneReorderState.suppressInteractionUntil;
 }
 
 function createSceneDropZone(dropIndex) {
@@ -2618,7 +2620,7 @@ function finishSceneReorderDrag() {
 
 function beginSceneReorderDrag(evt, img, item) {
   evt.stopPropagation();
-  if (!canEdit || !isEditMode || isSwitching || isSceneListBusy()) {
+  if (!canEdit || !isEditMode || isSceneListBusy()) {
     evt.preventDefault();
     return false;
   }
@@ -3407,7 +3409,7 @@ function onSceneContextMenuClick(evt) {
   var img = getSceneImageById(targetId);
   if (!img) return;
 
-  if (isSwitching || isSceneListBusy()) return;
+  if (isSceneListBusy()) return;
   if (action === 'upload' && isEditMode) {
     openUploadModal();
   } else if ((action === 'move-back' || action === 'move-forward') && isEditMode) {
@@ -5903,6 +5905,7 @@ function getHotspotDraftCoordinatesFromPointer(evt) {
     handleUnexpectedHotspotSceneChange();
     return null;
   }
+  if (shouldIgnorePanoramaPointer(evt)) return null;
   if (hotspotDraftState.mode2D) {
     return get2DHotspotCoordinates(
       evt.clientX,
@@ -5912,7 +5915,6 @@ function getHotspotDraftCoordinatesFromPointer(evt) {
   }
   var panorama = document.getElementById('panorama');
   if (!panorama || !isPointInsideRect(evt.clientX, evt.clientY, panorama.getBoundingClientRect())) return null;
-  if (shouldIgnorePanoramaPointer(evt)) return null;
   try {
     var converted = viewer.mouseEventToCoords(evt);
     var coordinates = { pitch: Number(converted[0]), yaw: Number(converted[1]) };
@@ -5979,7 +5981,7 @@ function onHotspotDraftPointerDown(evt) {
 function onHotspotDraftPointerMove(evt) {
   if (!hotspotDraftState.active || !hotspotDraftState.repositioning) return;
   if (!isFinite(evt.clientX) || !isFinite(evt.clientY)) return;
-  hotspotDraftState.pointerPosition = { clientX: evt.clientX, clientY: evt.clientY };
+  hotspotDraftState.pointerPosition = { clientX: evt.clientX, clientY: evt.clientY, target: evt.target };
   scheduleHotspotDraftRender();
 }
 
@@ -6164,6 +6166,7 @@ function isPointInsideRect(clientX, clientY, rect) {
 
 function isHotspotMovePointAllowed(evt) {
   if (!evt || !isFinite(evt.clientX) || !isFinite(evt.clientY)) return false;
+  if (shouldIgnorePanoramaPointer(evt)) return false;
   if (hotspotMoveState.mode2D) {
     return !!get2DHotspotCoordinates(
       evt.clientX,
@@ -6172,8 +6175,7 @@ function isHotspotMovePointAllowed(evt) {
     );
   }
   var panorama = document.getElementById('panorama');
-  if (!panorama || !isPointInsideRect(evt.clientX, evt.clientY, panorama.getBoundingClientRect())) return false;
-  return !shouldIgnorePanoramaPointer(evt);
+  return !!panorama && isPointInsideRect(evt.clientX, evt.clientY, panorama.getBoundingClientRect());
 }
 
 function renderHotspotMovePreview() {
@@ -6208,6 +6210,7 @@ function renderHotspotMovePreview() {
 function updateHotspotMovePreview(evt) {
   if (!hotspotMoveState.active || hotspotMoveState.saving || !evt) return;
   if (!isFinite(evt.clientX) || !isFinite(evt.clientY)) return;
+  if (shouldIgnorePanoramaPointer(evt)) return;
   hotspotMoveState.pointerPosition = { clientX: evt.clientX, clientY: evt.clientY };
   scheduleHotspotMovePreviewRender();
 }
@@ -7744,7 +7747,6 @@ function toggleMode(options) {
     cancelHotspotMove('編集モードを終了したため移動をキャンセルしました。', { silent: true });
   }
 
-  var topbar     = document.getElementById('topbar');
   var badge      = document.getElementById('mode-badge');
   var modeLabel  = document.getElementById('mode-label');
   var toggleLbl  = document.getElementById('toggle-label');
@@ -7764,7 +7766,6 @@ function toggleMode(options) {
     closePhotoLightbox({ restoreFocus: false });
     if (bulkInputGroup) bulkInputGroup.style.display = 'flex';
     if (uploadBtn) uploadBtn.style.display = 'block';
-    topbar.classList.add('edit-active');
     badge.classList.add('edit-active');
     modeLabel.textContent = '編集中';
     badge.setAttribute('aria-label', '編集中');
@@ -7799,7 +7800,6 @@ function toggleMode(options) {
     if (openFolderBtn) openFolderBtn.style.display = 'none';
     if (openHotspotFolderBtn) openHotspotFolderBtn.style.display = 'none';
     if (openHotspotFolderTopbarBtn) openHotspotFolderTopbarBtn.style.display = 'none';
-    topbar.classList.remove('edit-active');
     badge.classList.remove('edit-active');
     modeLabel.textContent = '閲覧中';
     badge.setAttribute('aria-label', '閲覧中');
@@ -9652,7 +9652,7 @@ function openHotspotFolderInDrive() {
 
 function openUploadModal() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('upload-image')) return false;
-  if (!canEdit || !isEditMode || !allImages || isSwitching || isSceneListBusy()) return;
+  if (!canEdit || !isEditMode || !allImages || isSceneListBusy()) return;
   cancelHotspotMove('アップロード画面を開いたため移動をキャンセルしました。', { silent: true });
   document.getElementById('upload-modal').style.display = 'flex';
   document.getElementById('upload-status').textContent = '';
