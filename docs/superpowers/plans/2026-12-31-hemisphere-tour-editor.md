@@ -98,8 +98,8 @@
 | 3 | Astra xhigh `0d01fc8`→`ab59446`→`05cb66c`→`6bf887e`。対象357件成功、撮影用10件除外。修正後107件、Node 460件、vendor 成功 | Gemini 4 Neon xhigh の5点を修正。公開カードは幅390で94×86.1、1360で122.4×105px。編集時は操作域確保のため高さ最低88px。再監査合格、`2523baa` 統合後のブラウザ375件成功、撮影専用10件除外 |
 | 4 | Astra xhigh `a22e0ed`→`ea1b2df`→`1d500a0`。ブラウザ31件、Node 34件成功。再訪時の直リンク失敗5件すべてGASへ切替 | Gemini 4 Neon xhigh 再監査合格。`38ea002` 統合後もブラウザ31件、指定Node 28件成功 |
 | 5 | Astra xhigh `a22e0ed`→`8aa1b6b`→`fa8b3a2`→`b567df0`。ブラウザ327件、撮影用10件除外。再試験30件、Node 461件、vendor成功。全モードで下部案内を撤去 | Claude Code Opus 5.6 xhigh の指摘8点と待機競合2件を解消し再監査合格。`38470dc` 統合 |
-| 6 | 未着手 | 未確認 |
-| 7 | 未着手 | 未確認 |
+| 6 | Astra high `fa3ff5e`、4286で開始 | 起点照合済み |
+| 7 | Astra xhigh `fa3ff5e`、4287で開始 | 起点照合済み |
 | 8 | 未着手 | 未確認 |
 
 実行時の指定により英語化・日本語翻訳は別計画で扱う。開始時の Node 試験は460件成功。Orca の Claude 一覧は初回取得できなかったが、工程3の提出後に `claude-opus-5-6` と `xhigh` の対応を確認した。
@@ -219,20 +219,20 @@
 
 **対象**　`app.html`、`index.html`、`styles.html`、`tests/marker-style-move.test.js`、`tests/browser/responsive-layout.spec.js`。新規は `hotspotDraftState.coordinates`、既存のフォームは `pendingPitch` と `pendingYaw` を保存元にする。
 
-- [ ] **試験を追加**　`位置調整中だけマーカーをドラッグできる`。360°・2Dで変更→戻す→やり直す→取消を行い、`expect(restored).toEqual(original)`、`expect(writeCalls).toHaveLength(0)`。保存時のみ1回書き込む。背景ドラッグ、Esc、指の離脱、2D画像の余白で誤保存しない。
-- [ ] **失敗を確認**　`npx playwright test responsive-layout -g "位置調整中"`。現行の移動処理ではドラッグ終了時に位置が変わらない。
-- [ ] **実装**　「位置を調整」中に限りマーカーからのドラッグを捕捉し、背景は見回しに使う。従来のクリックによる位置指定も残す。360°は `viewer.mouseEventToCoords`、2Dは画像内の百分率。ドラッグ完了ごとに座標ペアだけを記録し、変更後のやり直し履歴、保存・取消後の全履歴を消す。編集フォーム内から即時保存の `commitHotspotMove` を呼ばない。
-- [ ] **確認**　同ブラウザ試験と `node --test tests/marker-style-move.test.js` で成功。既存のメニューからの移動も含め、保存失敗時に元マーカーと添付を保持する。
+- [x] **試験を追加**　`位置調整中だけマーカーをドラッグできる`。360°・2Dで変更→戻す→やり直す→取消を行い、`expect(restored).toEqual(original)`、`expect(writeCalls).toHaveLength(0)`。保存時のみ1回書き込む。背景ドラッグ、Esc、指の離脱、2D画像の余白で誤保存しない。
+- [x] **失敗を確認**　`npx playwright test responsive-layout -g "位置調整中"`。現行の移動処理ではドラッグ終了時に位置が変わらない。
+- [x] **実装**　「位置を調整」中に限りマーカーからのドラッグを捕捉し、背景は見回しに使う。従来のクリックによる位置指定も残す。360°は `viewer.mouseEventToCoords`、2Dは画像内の百分率。ドラッグ完了ごとに座標ペアだけを記録し、変更後のやり直し履歴、保存・取消後の全履歴を消す。編集フォーム内から即時保存の `commitHotspotMove` を呼ばない。
+- [x] **確認**　同ブラウザ試験と `node --test tests/marker-style-move.test.js` で成功。既存のメニューからの移動も含め、保存失敗時に元マーカーと添付を保持する。
 - [ ] **コミット**　`git commit -m "Adjust hotspot positions and undo unsaved moves"`
 
 ### Task 7　視点を維持するプレビュー
 
 **対象**　`app.html`、`index.html`、`styles.html`、`tests/browser/harness-server.js`、`tests/browser/viewer-v2-features.spec.js`、`tests/browser/responsive-layout.spec.js`。
 
-- [ ] **試験を追加**　`編集とプレビューの往復で再読込しない`。テスト用ビューアに画角の取得・変更と自動回転の呼出記録を加える。`expect([id, yaw, pitch, hfov, loads]).toEqual(before)`、`expect(autoRotateStarts).toBe(0)`。プレビューの編集専用メニューは隠し「編集に戻る」のみ残す。2Dと単一画像、プレビューで別の写真へ移動して戻る場合も試す。
-- [ ] **失敗を確認**　`npx playwright test viewer-v2-features -g "プレビュー"`。現状は編集終了時に `startAutoRotate(-1.5)` を呼ぶ。
-- [ ] **実装**　`toggleMode(options)` を入口にする。切替に伴う強制回転を外し、画像の再読込やビューア再生成を行わない。表示は `isEditMode`、権限は `canEdit` に従い、プレビューでも公開URLの権限やキャッシュ条件を書き換えない。保存中・移動処理中の切替は止め、全画面終了待ちと強制終了時の後始末を維持する。
-- [ ] **閲覧と編集の切替**　同じスポットがプレビューでは閲覧用の解説、編集時には編集フォームを開くことを確認する。編集に戻ると解説と強調が消え、再生中の音声が止まる。
+- [x] **試験を追加**　`編集とプレビューの往復で再読込しない`。テスト用ビューアに画角の取得・変更と自動回転の呼出記録を加える。`expect([id, yaw, pitch, hfov, loads]).toEqual(before)`、`expect(autoRotateStarts).toBe(0)`。プレビューの編集専用メニューは隠し「編集に戻る」のみ残す。2Dと単一画像、プレビューで別の写真へ移動して戻る場合も試す。
+- [x] **失敗を確認**　`npx playwright test viewer-v2-features -g "プレビュー"`。現状は編集終了時に `startAutoRotate(-1.5)` を呼ぶ。
+- [x] **実装**　`toggleMode(options)` を入口にする。切替に伴う強制回転を外し、画像の再読込やビューア再生成を行わない。表示は `isEditMode`、権限は `canEdit` に従い、プレビューでも公開URLの権限やキャッシュ条件を書き換えない。保存中・移動処理中の切替は止め、全画面終了待ちと強制終了時の後始末を維持する。
+- [x] **閲覧と編集の切替**　同じスポットがプレビューでは閲覧用の解説、編集時には編集フォームを開くことを確認する。編集に戻ると解説と強調が消え、再生中の音声が止まる。
 - [ ] **確認**　`npx playwright test viewer-v2-features responsive-layout scene-controls-loading` と `node --test tests/edit-token.test.js tests/share-url.test.js tests/qr-code.test.js tests/gyro-state.test.js` が成功。公開・内部・権限なしで編集を開けず、全画面・ジャイロ・共有に回帰がない。
 - [ ] **コミット**　`git commit -m "Preview published interactions without resetting the viewpoint"`
 
@@ -244,5 +244,6 @@
 - [ ] **判定**　閉じた一覧でのサムネイル要求100→0、節約時のジャンプ画像要求20→0、100カード初期挿入200→100、プレビュー切替の画像再取得0を実測で確認する。最初の3指標は公開閲覧の初回、未操作、キャッシュなしで比較し、プレビューは編集権限を持つ画面で比較する。所要時間が悪化した場合は前景通信と背景処理を切り分けて再計測する。シーン間のPannellum再利用は生成が遅延の主因と分かった場合の別検証にする。
 - [ ] **回帰**　`node --test "tests/*.test.js"`、`npm run vendor:check`、`npm run test:browser`、`git diff --check` を実行。失敗0件、スキップ理由と未検証範囲を明記。シミュレーターで実機確認を代用した扱いにしない。
 - [ ] **記録**　README両言語から旧サイドバー幅・操作説明を更新し、編集、移動、プレビュー、添付、実測条件と制限を記載。変更差分を自己レビューし、保存データや配信先に変更がないことを確認する。
+- [ ] **画質別の比較**　追加指定を受け、統合・回帰・前後比較後に検証担当（Astra high）が同じ写真で速度優先と画質優先を各5回計測。初回・初移動・再訪と転送量を、回線制限の有無で比較する。実用上ほぼ差がない場合は速度優先を廃止し、影響箇所の再試験・再計測を行う。
 - [ ] **最終監査**　記録担当が `git commit -m "Document tour editing and measured navigation costs"` で提出。主担当は統合版の同じSHAを2人の監査担当に渡し、表示・性能と保存・権限の両方で合格を確認する。
 - [ ] **プッシュ**　主担当が計画の実行記録を更新し、検証済みの変更を現在の作業ブランチへ通常プッシュする。SHA、検証結果、監査結果、実際の担当と未確認事項を報告する。
