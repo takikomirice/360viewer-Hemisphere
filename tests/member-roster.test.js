@@ -245,6 +245,22 @@ test('creation, rename, transfer, removal from group and scope changes use stabl
     ['m1', member[1], '', 'self', true]);
 });
 
+test('changing access or a group name cannot suspend or resume anyone in the same request', () => {
+  for (const disabled of [true, false]) {
+    const { gas, ss } = fixture({
+      members: [['m1', member[1], 'g1', 'self', !disabled]],
+      groups: [['g1', '1班', !disabled]]
+    });
+    const { revision } = gas.listMembers(request);
+    const stop = { ...request, revision, disabled };
+    for (const change of [{ groupId: '' }, { scope: 'all' }]) {
+      assert.throws(() => gas.updateMember({ ...stop, memberId: 'm1', ...change }), { message: 'ROSTER_CHANGED' });
+    }
+    assert.throws(() => gas.updateGroup({ ...stop, groupId: 'g1', name: '2班' }), { message: 'ROSTER_CHANGED' });
+    assert.deepEqual(ss.writes, []);
+  }
+});
+
 test('invalid updates cannot change roles, addresses, unknown targets, flags, names or scopes', () => {
   const { gas, ss, state } = fixture();
   const { revision } = gas.listMembers(request);
@@ -252,7 +268,7 @@ test('invalid updates cannot change roles, addresses, unknown targets, flags, na
     { memberId: 'owner' }, { memberId: 'missing' }, { groupId: 'missing' }, { scope: 'owner' },
     { role: 'owner' }, { email: owner }, { disabled: 1 }, { groupId: null }, { scope: ['all'] }
   ]) {
-    assert.throws(() => gas.updateMember({ ...request, revision, memberId: 'm1', disabled: true, ...change }),
+    assert.throws(() => gas.updateMember({ ...request, revision, memberId: 'm1', ...change }),
       { message: 'ROSTER_CHANGED' });
   }
   for (const change of [

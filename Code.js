@@ -520,6 +520,8 @@ function updateMember(payload) {
   return changeMemberRoster_(payload, (ss, roster) => {
     checkMemberRoster_(payload.revision === rosterRevision_(roster) &&
       payload.role === undefined && payload.email === undefined);
+    checkMemberRoster_(payload.disabled === undefined ||
+      (payload.scope === undefined && payload.groupId === undefined));
     const index = roster.members.findIndex(member => member.memberId === payload.memberId);
     checkMemberRoster_(index >= 0);
     const current = roster.members[index];
@@ -540,6 +542,7 @@ function updateGroup(payload) {
       writeRosterRows_(ss, 'groups', roster.groups.length + 2, 1, [[groupId, payload.name, false]]);
       return;
     }
+    checkMemberRoster_(payload.disabled === undefined || payload.name === undefined);
     const index = roster.groups.findIndex(group => group.groupId === payload.groupId);
     checkMemberRoster_(index >= 0);
     const current = roster.groups[index];
