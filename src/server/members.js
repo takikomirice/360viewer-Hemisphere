@@ -97,7 +97,7 @@ function rosterSnapshot_(roster) {
   return { members: roster.members, groups: roster.groups, revision: rosterRevision_(roster) };
 }
 
-function listMembers_(payload) {
+function listMembers(payload) {
   requireAction_('members.manage', payload);
   return rosterSnapshot_(readMemberRoster_(getTourSpreadsheet_()));
 }
@@ -133,7 +133,7 @@ function writeRosterRows_(ss, name, row, column, values) {
   }
 }
 
-function updateMember_(payload) {
+function updateMember(payload) {
   return changeMemberRoster_(payload, (ss, roster) => {
     checkMemberRoster_(payload.revision === rosterRevision_(roster) &&
       payload.role === undefined && payload.email === undefined);
@@ -147,7 +147,7 @@ function updateMember_(payload) {
   });
 }
 
-function updateGroup_(payload) {
+function updateGroup(payload) {
   return changeMemberRoster_(payload, (ss, roster) => {
     checkMemberRoster_(payload.revision === rosterRevision_(roster));
     if (payload.groupId === undefined) {
@@ -207,12 +207,12 @@ function memberImportPlan_(payload, roster) {
   return plan;
 }
 
-function previewMemberImport_(payload) {
+function previewMemberImport(payload) {
   requireAction_('members.manage', payload);
   return memberImportPlan_(payload, readMemberRoster_(getTourSpreadsheet_()));
 }
 
-function commitMemberImport_(payload) {
+function commitMemberImport(payload) {
   return changeMemberRoster_(payload, (ss, roster) => {
     const plan = memberImportPlan_(payload, roster);
     checkMemberRoster_(payload.confirmation === plan.confirmation);

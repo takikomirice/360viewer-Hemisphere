@@ -167,7 +167,6 @@ test.describe('URLコールバック前の初期表示', () => {
 
 for (const query of ['', 'mode=edit&editKey=invalid']) {
   test(`閲覧専用PCの読込中と失敗時に空の操作枠を出さない ${query || 'default'}`, async ({ page }) => {
-    await page.addInitScript(() => Object.defineProperty(window, '__EDIT_TOKEN__', { value: '' }));
     await page.goto('/?delivery=direct&viewerOutcome=failed&viewerDelay=500&' + query);
     await expect(page.locator('body')).toHaveClass(/public-view/);
     await expect(page.locator('#toolbar-theme-toggle')).toBeVisible();

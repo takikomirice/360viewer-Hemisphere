@@ -1199,7 +1199,8 @@ test('student sheet creation fails closed for malformed or unreadable official p
 
   assert.equal(unreadableResult.success, false);
   assert.deepEqual(unreadable.__spreadsheetCreateCalls, []);
-  assert.match(unreadableResult.error, /PropertiesService unavailable/);
+  // Without the installation record we cannot authorize the menu command.
+  assert.equal(unreadableResult.error, 'OWNER_ONLY');
 });
 
 test('student sheet creation serializes the authority check through reference persistence', () => {
@@ -5402,11 +5403,8 @@ test('hotspot photo folder journal persistence failure performs no Drive change'
 
 test('the folder API requires edit authorization and sanitizes failures without creating a replacement', () => {
   const unauthorized = createHotspotPhotoServerFixture();
-  const denied = unauthorized.context.getHotspotPhotoFolderUrlForEdit({});
-
-  assert.equal(denied.success, false);
+  assert.throws(() => unauthorized.context.getHotspotPhotoFolderUrlForEdit({}), { message: 'EDIT_FORBIDDEN' });
   assert.equal(unauthorized.containerParent.__folders.length, 0);
-  assert.doesNotMatch(JSON.stringify(denied), /EDIT_TOKEN_|HOTSPOT_PHOTO_FOLDER_ID|folderId/);
 
   const brokenOfficialId = 'missing-official-photo-folder';
   const broken = createHotspotPhotoServerFixture({
@@ -6216,10 +6214,8 @@ test('the official audio folder is lazy, authoritative, protected from scene lis
 
 test('audio folder access is authorized and fails closed for a broken official ID without creating a replacement', () => {
   const unauthorized = createHotspotAudioServerFixture({ precreateAudioFolder: false });
-  const denied = unauthorized.context.getHotspotAudioFolderUrlForEdit({});
-  assert.equal(denied.success, false);
+  assert.throws(() => unauthorized.context.getHotspotAudioFolderUrlForEdit({}), { message: 'EDIT_FORBIDDEN' });
   assert.equal(unauthorized.containerParent.__folders.length, 0);
-  assert.doesNotMatch(JSON.stringify(denied), /EDIT_TOKEN_|HOTSPOT_AUDIO_FOLDER_ID|folderId/);
 
   const brokenId = 'missing-official-audio-folder';
   const broken = createHotspotAudioServerFixture({

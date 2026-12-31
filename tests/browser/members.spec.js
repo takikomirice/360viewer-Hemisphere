@@ -1,5 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const { startHarnessServer } = require('./harness-server');
+const { createMemberApp, installer } = require('../helpers/member-app');
+const { createClassroom } = require('../helpers/access-fixtures');
 
 let server;
 test.beforeAll(async () => { server = await startHarnessServer(); });
@@ -42,6 +44,56 @@ async function paste(panel, text) {
   await panel.getByLabel('メールアドレス').fill(text);
   await button(panel, '班と範囲へ').click();
 }
+
+test('distributed GAS refuses changed candidates and blocks the old editor tab after a UI stop', async ({ page }) => {
+  const { gas, session, roster } = createMemberApp();
+  const profile = { name: { fullName: '合成生徒' }, emailAddress: 'first@example.test' };
+  gas.Classroom = createClassroom({
+    courses: { '': { courses: [{ id: 'class', name: '地理' }] } },
+    students: { class: { '': { students: [{ userId: 'pupil', profile }] } } }
+  });
+  const methods = ['listMembers', 'listClassroomCourses', 'listClassroomStudents',
+    'previewMemberImport', 'commitMemberImport', 'updateMember'];
+  for (const method of methods) {
+    expect(typeof gas[method], method).toBe('function');
+    await page.exposeFunction('rpc_' + method, payload => gas[method](payload));
+  }
+  await tour(page);
+  await page.evaluate(({ methods, marker }) => {
+    actorKey = marker;
+    for (const name of methods) window.__HARNESS_BEHAVIOR__[name] = window['rpc_' + name];
+  }, { methods, marker: gas.getEditAccess_().actorKey });
+  await page.locator('#mode-toggle').click();
+  const panel = await openPanel(page);
+  async function preview() {
+    await button(panel, 'Classroomから追加').click();
+    await button(panel, '地理').click();
+    await panel.getByLabel('合成生徒').check();
+    await button(panel, '班と範囲へ').click();
+    await button(panel, '追加内容を確認').click();
+    await expect(panel).toContainText('追加予定 1人');
+  }
+  await preview();
+  profile.emailAddress = 'second@example.test';
+  await button(panel, '1人を登録').click();
+  await expect(panel).toContainText('再確認してください');
+  expect(roster.writes).toEqual([]);
+  await button(panel, '名簿を再読込').click();
+  await preview();
+  await button(panel, '1人を登録').click();
+  await expect(panel).toContainText('second@example.test');
+  expect(roster.writes).toHaveLength(1);
+  expect(JSON.stringify(roster.writes)).not.toMatch(/合成生徒|first@example|pupil|class/);
+  session.activeEmail = profile.emailAddress;
+  const draft = { __actor: gas.getEditAccess_().actorKey };
+  expect(gas.requireAction_('saveHotspot', draft).role).toBe('editor');
+  session.activeEmail = installer;
+  await button(panel, '停止').click();
+  await expect(panel).toContainText('個人停止中');
+  session.activeEmail = profile.emailAddress;
+  expect(() => gas.saveHotspot(draft)).toThrow('EDIT_FORBIDDEN');
+  expect(roster.writes).toHaveLength(2);
+});
 
 test('owner can select 35 students and register exactly once after confirmation', async ({ page }) => {
   const panel = await manage(page);

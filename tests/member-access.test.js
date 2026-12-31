@@ -54,8 +54,8 @@ test('only enumerated actions work and account checks never rely on client role 
   const editor = { __actor: gas.getEditAccess_().actorKey, canManage: true, role: 'owner', email: installer };
   assert.equal(gas.requireAction_('saveHotspot', editor).memberId, 'm1');
   assert.throws(() => gas.requireAction_('deleteImageFile', editor), /OWNER_ONLY/);
-  for (const name of ['listMembers_', 'previewMemberImport_', 'commitMemberImport_', 'updateMember_',
-    'updateGroup_', 'listClassroomCourses_', 'listClassroomStudents_']) {
+  for (const name of ['listMembers', 'previewMemberImport', 'commitMemberImport', 'updateMember',
+    'updateGroup', 'listClassroomCourses', 'listClassroomStudents']) {
     assert.throws(() => gas[name](editor), /OWNER_ONLY/, name);
   }
   session.activeEmail = 'unregistered@example.test';
@@ -76,28 +76,28 @@ test('a member row for the installer invalidates the roster rather than creating
 test('Classroom preview and commit write only selected new editors and recheck the current roster', () => {
   const { gas, roster, session } = school();
   const owner = { __actor: gas.getEditAccess_().actorKey };
-  const plan = gas.previewMemberImport_({ ...owner, ...selection });
+  const plan = gas.previewMemberImport({ ...owner, ...selection });
   assert.deepEqual([...plan.newEmails], [student]);
   assert.deepEqual(roster.writes, []);
-  const saved = gas.commitMemberImport_({ ...owner, ...selection, confirmation: plan.confirmation });
+  const saved = gas.commitMemberImport({ ...owner, ...selection, confirmation: plan.confirmation });
   assert.equal(saved.added, 1);
   assert.equal(roster.writes.length, 1);
   assert.deepEqual(roster.writes[0].values[0].slice(1), [student, '', 'self', false]);
   assert.equal(gas.Classroom.calls.length, 4);
-  const again = gas.previewMemberImport_({ ...owner, emails: [student, installer, student, 'invalid'] });
+  const again = gas.previewMemberImport({ ...owner, emails: [student, installer, student, 'invalid'] });
   assert.deepEqual([...again.existingEmails], [student, installer]);
   assert.deepEqual([...again.duplicates], [student]);
   assert.deepEqual([...again.invalid], ['invalid']);
   session.activeEmail = student;
   const editor = { __actor: gas.getEditAccess_().actorKey };
   session.activeEmail = installer;
-  const group = gas.updateGroup_({ ...owner, revision: saved.revision, name: '班' });
-  const update = gas.updateMember_({ ...owner, revision: group.revision, memberId: saved.members[0].memberId,
+  const group = gas.updateGroup({ ...owner, revision: saved.revision, name: '班' });
+  const update = gas.updateMember({ ...owner, revision: group.revision, memberId: saved.members[0].memberId,
     groupId: group.groups[0].groupId, scope: 'group' });
   session.activeEmail = student;
   assert.equal(gas.requireAction_('updateHotspot', editor).scope, 'group');
   session.activeEmail = installer;
-  gas.updateGroup_({ ...owner, revision: update.revision, groupId: group.groups[0].groupId, disabled: true });
+  gas.updateGroup({ ...owner, revision: update.revision, groupId: group.groups[0].groupId, disabled: true });
   session.activeEmail = student;
   assert.throws(() => gas.requireAction_('saveHotspot', editor), /EDIT_FORBIDDEN/);
 });
@@ -113,9 +113,9 @@ for (const [change, code, mutate] of [
     const app = school();
     const { gas, roster, state } = app;
     const request = { ...selection, __actor: gas.getEditAccess_().actorKey };
-    const { confirmation } = gas.previewMemberImport_(request);
+    const { confirmation } = gas.previewMemberImport(request);
     state.onLock = () => mutate(app);
-    assert.throws(() => gas.commitMemberImport_({ ...request, confirmation }), { message: code });
+    assert.throws(() => gas.commitMemberImport({ ...request, confirmation }), { message: code });
     assert.deepEqual(roster.writes, []);
     assert.equal(state.locked, false);
   });

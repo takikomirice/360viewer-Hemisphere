@@ -86,7 +86,7 @@ test('reads typed rows with stable IDs and never initializes sheets while listin
     groups: [{ groupId: 'g1', name: '1班', disabled: false }]
   };
   assert.deepEqual(structuredClone(gas.readMemberRoster_(ss)), expected);
-  const { revision, ...roster } = gas.listMembers_(request);
+  const { revision, ...roster } = gas.listMembers(request);
   assert.ok(revision);
   assert.deepEqual(structuredClone(roster), expected);
   assert.deepEqual(ss.writes, []);
@@ -116,7 +116,7 @@ test('rejects duplicate, malformed, reserved, orphaned and formula-driven roster
   for (const name of ['members', 'groups']) {
     const { gas, ss, state } = fixture();
     state.formulaSheet = name;
-    assert.throws(() => gas.listMembers_(request), { message: 'ROSTER_CHANGED' });
+    assert.throws(() => gas.listMembers(request), { message: 'ROSTER_CHANGED' });
     assert.deepEqual(ss.writes, []);
   }
 });
@@ -135,7 +135,7 @@ test('missing sheets, wrong headers and failed reads refuse access without touch
       } else {
         sheet.getDataRange = () => { throw new Error('internal error with private data'); };
       }
-      assert.throws(() => gas.listMembers_(request), { message: 'ROSTER_CHANGED' });
+      assert.throws(() => gas.listMembers(request), { message: 'ROSTER_CHANGED' });
       assert.deepEqual(ss.writes, []);
     }
   }
@@ -193,7 +193,7 @@ test('setup never silently replaces a missing half of a populated roster', () =>
 });
 
 test('no management endpoint accepts a forged owner, a switched account or an editor', () => {
-  for (const api of ['listMembers_', 'previewMemberImport_', 'commitMemberImport_', 'updateMember_', 'updateGroup_']) {
+  for (const api of ['listMembers', 'previewMemberImport', 'commitMemberImport', 'updateMember', 'updateGroup']) {
     const { gas, ss, session, events } = fixture();
     for (const active of ['', 'first@example.test', owner]) {
       session.activeEmail = active;
@@ -207,12 +207,12 @@ test('no management endpoint accepts a forged owner, a switched account or an ed
 
 test('a group restart keeps individual stops, and restarting an individual leaves their group stopped', () => {
   const { gas, ss } = fixture();
-  let roster = gas.listMembers_(request);
+  let roster = gas.listMembers(request);
   function stopMember(disabled) {
-    roster = gas.updateMember_({ ...request, revision: roster.revision, memberId: 'm1', disabled });
+    roster = gas.updateMember({ ...request, revision: roster.revision, memberId: 'm1', disabled });
   }
   function stopGroup(disabled) {
-    roster = gas.updateGroup_({ ...request, revision: roster.revision, groupId: 'g1', disabled });
+    roster = gas.updateGroup({ ...request, revision: roster.revision, groupId: 'g1', disabled });
   }
   stopMember(true);
   stopGroup(true);
@@ -230,49 +230,49 @@ test('a group restart keeps individual stops, and restarting an individual leave
 
 test('creation, rename, transfer, removal from group and scope changes use stable IDs and preserve stops', () => {
   const { gas, ss } = fixture({ ...seed, members: [['m1', member[1], 'g1', 'self', true]] });
-  const initial = gas.listMembers_(request);
-  const created = gas.updateGroup_({ ...request, revision: initial.revision, name: '1班' });
+  const initial = gas.listMembers(request);
+  const created = gas.updateGroup({ ...request, revision: initial.revision, name: '1班' });
   const groupId = created.groups[1].groupId;
   assert.ok(groupId && groupId !== 'g1');
-  const renamed = gas.updateGroup_({ ...request, revision: created.revision, groupId, name: '2班' });
+  const renamed = gas.updateGroup({ ...request, revision: created.revision, groupId, name: '2班' });
   assert.deepEqual(ss.getSheetByName('groups').getDataRange().getValues().slice(1),
     [group, [groupId, '2班', false]]);
-  const moved = gas.updateMember_({ ...request, revision: renamed.revision, memberId: 'm1', groupId, scope: 'all' });
+  const moved = gas.updateMember({ ...request, revision: renamed.revision, memberId: 'm1', groupId, scope: 'all' });
   assert.deepEqual(ss.getSheetByName('members').getDataRange().getValues()[1],
     ['m1', member[1], groupId, 'all', true]);
-  gas.updateMember_({ ...request, revision: moved.revision, memberId: 'm1', groupId: '', scope: 'self' });
+  gas.updateMember({ ...request, revision: moved.revision, memberId: 'm1', groupId: '', scope: 'self' });
   assert.deepEqual(ss.getSheetByName('members').getDataRange().getValues()[1],
     ['m1', member[1], '', 'self', true]);
 });
 
 test('invalid updates cannot change roles, addresses, unknown targets, flags, names or scopes', () => {
   const { gas, ss, state } = fixture();
-  const { revision } = gas.listMembers_(request);
+  const { revision } = gas.listMembers(request);
   for (const change of [
     { memberId: 'owner' }, { memberId: 'missing' }, { groupId: 'missing' }, { scope: 'owner' },
     { role: 'owner' }, { email: owner }, { disabled: 1 }, { groupId: null }, { scope: ['all'] }
   ]) {
-    assert.throws(() => gas.updateMember_({ ...request, revision, memberId: 'm1', disabled: true, ...change }),
+    assert.throws(() => gas.updateMember({ ...request, revision, memberId: 'm1', disabled: true, ...change }),
       { message: 'ROSTER_CHANGED' });
   }
   for (const change of [
     { groupId: 'missing', disabled: true }, { groupId: 'g1', disabled: 'false' },
     { name: '' }, { name: 1 }, { name: '=1+1' }, { name: '\t+1' }, { name: 'A'.repeat(101) }
   ]) {
-    assert.throws(() => gas.updateGroup_({ ...request, revision, ...change }), { message: 'ROSTER_CHANGED' });
+    assert.throws(() => gas.updateGroup({ ...request, revision, ...change }), { message: 'ROSTER_CHANGED' });
   }
   assert.deepEqual(ss.writes, []);
   assert.equal(state.locked, false);
 });
 
 test('a stale tab cannot undo a stop or overwrite a group change made while waiting for the lock', () => {
-  for (const action of ['updateMember_', 'updateGroup_']) {
+  for (const action of ['updateMember', 'updateGroup']) {
     const { gas, ss, state } = fixture();
-    const { revision } = gas.listMembers_(request);
-    const change = action === 'updateMember_' ? { memberId: 'm1' } : { groupId: 'g1' };
+    const { revision } = gas.listMembers(request);
+    const change = action === 'updateMember' ? { memberId: 'm1' } : { groupId: 'g1' };
     assert.throws(() => gas[action]({ ...request, ...change, disabled: false }), { message: 'ROSTER_CHANGED' });
     state.onLock = () => {
-      const [name, column] = action === 'updateMember_' ? ['members', 5] : ['groups', 3];
+      const [name, column] = action === 'updateMember' ? ['members', 5] : ['groups', 3];
       ss.getSheetByName(name).getRange(2, column).setValue(true);
       ss.writes.length = 0;
     };
@@ -284,16 +284,16 @@ test('a stale tab cannot undo a stop or overwrite a group change made while wait
 
 test('authorization is checked again after locking, and flush precedes unlock', () => {
   const { gas, ss, events, state, session } = fixture();
-  const { revision } = gas.listMembers_(request);
+  const { revision } = gas.listMembers(request);
   const payload = { ...request, revision, memberId: 'm1', disabled: true };
   state.onLock = () => { session.activeEmail = member[1]; };
-  assert.throws(() => gas.updateMember_(payload), { message: 'OWNER_ONLY' });
+  assert.throws(() => gas.updateMember(payload), { message: 'OWNER_ONLY' });
   assert.equal(state.locked, false);
   assert.deepEqual(ss.writes, []);
   state.onLock = null;
   session.activeEmail = owner;
   events.length = 0;
-  gas.updateMember_(payload);
+  gas.updateMember(payload);
   assert.deepEqual(events, [['auth', false], ['auth', true], ['flush', true, 1], ['release', 1]]);
 });
 
@@ -306,7 +306,7 @@ const pasted = {
 test('pasted emails separate new, existing, duplicate and invalid rows, and cannot register the installer', () => {
   const existing = ['m1', member[1], '', 'all', true];
   const { gas, ss, events } = fixture({ ...seed, members: [existing] });
-  const { confirmation, ...preview } = gas.previewMemberImport_(pasted);
+  const { confirmation, ...preview } = gas.previewMemberImport(pasted);
   assert.ok(confirmation);
   assert.deepEqual(structuredClone(preview), {
     newEmails: ['new@example.test', 'next@example.test'],
@@ -315,7 +315,7 @@ test('pasted emails separate new, existing, duplicate and invalid rows, and cann
   });
   assert.deepEqual(ss.writes, []);
   events.length = 0;
-  const result = gas.commitMemberImport_({ ...pasted, confirmation });
+  const result = gas.commitMemberImport({ ...pasted, confirmation });
   assert.equal(result.added, 2);
   assert.equal(result.members.length, 3);
   assert.equal(new Set(result.members.map(m => m.memberId)).size, 3);
@@ -327,39 +327,39 @@ test('pasted emails separate new, existing, duplicate and invalid rows, and cann
   ]);
   assert.deepEqual(ss.getSheetByName('members').getDataRange().getValues()[1], existing);
   assert.deepEqual(events, [['auth', false], ['auth', true], ['flush', true, 1], ['release', 1]]);
-  const again = gas.previewMemberImport_(pasted);
+  const again = gas.previewMemberImport(pasted);
   assert.equal(again.newEmails.length, 0);
-  assert.equal(gas.commitMemberImport_({ ...pasted, confirmation: again.confirmation }).added, 0);
+  assert.equal(gas.commitMemberImport({ ...pasted, confirmation: again.confirmation }).added, 0);
   assert.equal(ss.writes.length, 1);
 });
 
 test('commit rejects missing or changed confirmation, addresses, group, scope and duplicate submission', () => {
   const { gas, ss, state } = fixture();
-  const { confirmation } = gas.previewMemberImport_(pasted);
+  const { confirmation } = gas.previewMemberImport(pasted);
   for (const change of [
     { confirmation: undefined }, { confirmation: 'forged' }, { groupId: '' }, { scope: 'all' },
     { emails: ['new@example.test', 'other@example.test'] }
   ]) {
-    assert.throws(() => gas.commitMemberImport_({ ...pasted, confirmation, ...change }),
+    assert.throws(() => gas.commitMemberImport({ ...pasted, confirmation, ...change }),
       { message: 'ROSTER_CHANGED' });
   }
   assert.deepEqual(ss.writes, []);
   assert.equal(state.locked, false);
-  gas.commitMemberImport_({ ...pasted, confirmation });
-  assert.throws(() => gas.commitMemberImport_({ ...pasted, confirmation }), { message: 'ROSTER_CHANGED' });
+  gas.commitMemberImport({ ...pasted, confirmation });
+  assert.throws(() => gas.commitMemberImport({ ...pasted, confirmation }), { message: 'ROSTER_CHANGED' });
   assert.equal(ss.writes.length, 1);
 });
 
 test('commit rechecks membership and destination status after locking before any write', () => {
   for (const action of ['member', 'group']) {
     const { gas, ss, state } = fixture();
-    const { confirmation } = gas.previewMemberImport_(pasted);
+    const { confirmation } = gas.previewMemberImport(pasted);
     state.onLock = () => {
       if (action === 'member') ss.getSheetByName('members').appendRow(['m2', 'new@example.test', '', 'self', true]);
       else ss.getSheetByName('groups').getRange(2, 3).setValue(true);
       ss.writes.length = 0;
     };
-    assert.throws(() => gas.commitMemberImport_({ ...pasted, confirmation }), { message: 'ROSTER_CHANGED' });
+    assert.throws(() => gas.commitMemberImport({ ...pasted, confirmation }), { message: 'ROSTER_CHANGED' });
     assert.deepEqual(ss.writes, []);
     assert.equal(state.locked, false);
   }
@@ -371,21 +371,21 @@ test('bad input never falls back to a different import path, and default scope i
     { groupId: 'missing' }, { scope: 'owner' }, { role: 'owner' }, { emails: 'one@example.test' },
     { emails: [123] }, { students: [] }, { courseId: 'c1' }, { emails: undefined }
   ]) {
-    assert.throws(() => gas.previewMemberImport_({ ...pasted, ...change }), { message: 'ROSTER_CHANGED' });
+    assert.throws(() => gas.previewMemberImport({ ...pasted, ...change }), { message: 'ROSTER_CHANGED' });
   }
   const input = { ...request, emails: ['self@example.test', 'a'.repeat(255) + '@example.test'] };
-  const preview = gas.previewMemberImport_(input);
+  const preview = gas.previewMemberImport(input);
   assert.deepEqual([...preview.invalid], [input.emails[1]]);
   assert.deepEqual(ss.writes, []);
-  gas.commitMemberImport_({ ...input, confirmation: preview.confirmation });
+  gas.commitMemberImport({ ...input, confirmation: preview.confirmation });
   assert.deepEqual(ss.writes[0].values[0].slice(1), ['self@example.test', '', 'self', false]);
 });
 
 test('failure to obtain the installer address when confirming does not disclose details or write', () => {
   const { gas, session, ss, state } = fixture();
-  const { confirmation } = gas.previewMemberImport_(pasted);
+  const { confirmation } = gas.previewMemberImport(pasted);
   session.getActiveUser = () => { throw new Error('data private to installer'); };
-  assert.throws(() => gas.commitMemberImport_({ ...pasted, confirmation }), { message: 'IDENTITY_UNAVAILABLE' });
+  assert.throws(() => gas.commitMemberImport({ ...pasted, confirmation }), { message: 'IDENTITY_UNAVAILABLE' });
   assert.equal(state.locked, false);
   assert.deepEqual(ss.writes, []);
 });
@@ -410,13 +410,13 @@ function classroomFixture() {
 
 test('Classroom verifies both stages, distinguishes exclusions and writes only new editors once', () => {
   const { gas, ss, events } = classroomFixture();
-  const preview = gas.previewMemberImport_(classroom);
+  const preview = gas.previewMemberImport(classroom);
   assert.deepEqual([...preview.newEmails], ['new@example.test']);
   assert.deepEqual([...preview.existingEmails], [member[1]]);
   assert.deepEqual([...preview.duplicates], ['new@example.test']);
   assert.deepEqual([...preview.invalid], ['invalid']);
   assert.deepEqual(ss.writes, []);
-  const result = gas.commitMemberImport_({ ...classroom, confirmation: preview.confirmation });
+  const result = gas.commitMemberImport({ ...classroom, confirmation: preview.confirmation });
   assert.deepEqual(events.filter(([name]) => name === 'verify'), [
     ['verify', false, 'c1', ['s1', 's2', 's3', 's4']],
     ['verify', true, 'c1', ['s1', 's2', 's3', 's4']]
@@ -430,18 +430,18 @@ test('Classroom verifies both stages, distinguishes exclusions and writes only n
 
 test('unavailable Classroom, changed assignments, replaced course or selection cannot be confirmed', () => {
   const { gas, ss, state } = classroomFixture();
-  const { confirmation } = gas.previewMemberImport_(classroom);
+  const { confirmation } = gas.previewMemberImport(classroom);
   for (const change of [
     { courseId: 'c2' }, { students: classroom.students.map(s => ({ ...s, id: s.id + 'x' })) },
     { emails: ['new@example.test'], students: undefined, courseId: undefined }
   ]) {
-    assert.throws(() => gas.commitMemberImport_({ ...classroom, confirmation, ...change }),
+    assert.throws(() => gas.commitMemberImport({ ...classroom, confirmation, ...change }),
       { message: 'ROSTER_CHANGED' });
   }
   for (const message of ['CLASSROOM_UNAVAILABLE', 'ROSTER_CHANGED']) {
     state.classroomError = message;
-    assert.throws(() => gas.previewMemberImport_(classroom), { message });
-    assert.throws(() => gas.commitMemberImport_({ ...classroom, confirmation }), { message });
+    assert.throws(() => gas.previewMemberImport(classroom), { message });
+    assert.throws(() => gas.commitMemberImport({ ...classroom, confirmation }), { message });
     assert.equal(state.locked, false);
   }
   assert.deepEqual(ss.writes, []);
@@ -449,12 +449,12 @@ test('unavailable Classroom, changed assignments, replaced course or selection c
 
 test('an uncertain flush rereads while locked, reports only a code and never retries a batch', () => {
   const { gas, ss, state, events } = fixture();
-  const { confirmation } = gas.previewMemberImport_(pasted);
+  const { confirmation } = gas.previewMemberImport(pasted);
   state.failFlush = true;
-  assert.throws(() => gas.commitMemberImport_({ ...pasted, confirmation }), { message: 'ROSTER_CHANGED' });
+  assert.throws(() => gas.commitMemberImport({ ...pasted, confirmation }), { message: 'ROSTER_CHANGED' });
   assert.deepEqual(events.slice(-4), [
     ['flush', true, 1], ['read', true, 'groups'], ['read', true, 'members'], ['release', 1]
   ]);
   assert.equal(ss.writes.length, 1);
-  assert.equal(gas.listMembers_(request).members.length, 3);
+  assert.equal(gas.listMembers(request).members.length, 3);
 });

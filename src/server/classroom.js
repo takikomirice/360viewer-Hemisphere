@@ -32,7 +32,7 @@ function readClassroomPages_(key, options, list, project) {
   }
 }
 
-function listClassroomCourses_(payload) {
+function listClassroomCourses(payload) {
   requireAction_('classroom.read', payload);
   const courses = readClassroomPages_('courses', {
     teacherId: 'me',
@@ -46,8 +46,8 @@ function listClassroomCourses_(payload) {
   return { courses };
 }
 
-function listClassroomStudents_(payload) {
-  const { courses } = listClassroomCourses_(payload);
+function listClassroomStudents(payload) {
+  const { courses } = listClassroomCourses(payload);
   const courseId = payload && payload.courseId;
   if (!courses.some(course => course.id === courseId)) throw new Error('ROSTER_CHANGED');
 
@@ -64,7 +64,7 @@ function listClassroomStudents_(payload) {
 
 /** 登録プレビューと確定の両方で担当・所属・メールを取り直す。 */
 function verifiedClassroomEmails_(payload) {
-  const { students } = listClassroomStudents_(payload);
+  const { students } = listClassroomStudents(payload);
   const selected = payload.students;
   if (!Array.isArray(selected) || !selected.length) throw new Error('ROSTER_CHANGED');
   const remaining = new Map(students.map(student => [student.id, student.email]));

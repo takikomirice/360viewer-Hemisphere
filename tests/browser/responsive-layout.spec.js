@@ -147,7 +147,7 @@ test('320pxの編集ツールから共有URL・埋め込み・QRに編集情報�
     await page.locator(`label:has(input[name="share-format"][value="${format}"])`).click();
     const output = await page.locator('#share-output').inputValue();
     expect(output).toContain('mode=public');
-    expect(output).not.toMatch(/editKey|editToken|mode=edit|fixture-edit-token/i);
+    expect(output).not.toMatch(/editKey|editToken|mode=edit|fixture-edit-token|__actor|playwright-owner/i);
     if (format === 'iframe') expect(output).toContain('<iframe');
   }
   await expect(page.locator('#share-qr-code svg')).toBeVisible();
@@ -2049,14 +2049,14 @@ async function checkHotspotFolderRequest(page, button) {
     { disabled: true, busy: 'true' }
   ]);
   expect(state.calls).toHaveLength(1);
-  expect(state.calls[0].args).toEqual([{ __editToken: 'playwright-edit-token' }]);
+  expect(state.calls[0].args).toEqual([{ __actor: 'playwright-owner' }]);
   expect(state.callsAtOpen).toEqual([0]);
   await popup.waitForURL(driveUrl);
   await expect(button).toBeEnabled();
   await expect(button).toHaveAttribute('aria-busy', 'false');
 }
 
-test('single-image Hotspot-folder control shares busy state, opens one blank tab, and sends one tokenized API call', async ({ page }) => {
+test('single-image Hotspot-folder control shares busy state, opens one blank tab, and sends one authenticated API call', async ({ page }) => {
   await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360', storageMode: 'single' });
   await activateEditing(page);
   await checkHotspotFolderRequest(page, page.locator('#open-hotspot-folder-topbar-btn'));
@@ -2138,7 +2138,7 @@ test('folder navigation keeps scene Drive on the current folder and Hotspot Driv
   await expect(page.locator('#open-hotspot-folder-topbar-btn')).toBeHidden();
 });
 
-test('Hotspot folder control opens a blank tab synchronously, calls the token API once, and navigates the tab', async ({ page }) => {
+test('Hotspot folder control opens a blank tab synchronously, calls the authenticated API once, and navigates the tab', async ({ page }) => {
   await openHarness(page, viewports[1], { mode: 'edit', sceneType: '360' });
   await activateEditing(page);
   await page.locator('#scene-list-toggle').click();
@@ -2768,7 +2768,7 @@ test('new marker selector exposes thirteen grouped choices and saves every new n
     const saveCalls = await page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'saveHotspot'));
     expect(saveCalls).toHaveLength(index + 1);
     expect(saveCalls[index].args[0].markerIcon).toBe(icon);
-    expect(saveCalls[index].args[0].__editToken).toBe('playwright-edit-token');
+    expect(saveCalls[index].args[0].__actor).toBe('playwright-owner');
     await expect(page.locator(`[data-pannellum-hotspot-id] .marker-icon-${icon}`)).toHaveCount(1);
   }
 
@@ -2846,7 +2846,7 @@ test('legacy video edits preserve the old value until a current icon is selected
     let updateCalls = await page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'updateHotspot'));
     expect(updateCalls).toHaveLength(1);
     expect(updateCalls[0].args[0].markerIcon).toBe(legacyIcon);
-    expect(updateCalls[0].args[0].__editToken).toBe('playwright-edit-token');
+    expect(updateCalls[0].args[0].__actor).toBe('playwright-owner');
     expect(updateCalls[0].args[1]).toBe(`legacy-${legacyIcon}`);
     expect(await page.evaluate(() => window.__LEGACY_MARKER_TARGET__.markerIcon)).toBe(legacyIcon);
     expect(await page.evaluate(() => window.localStorage.getItem('hsMarkerIcon'))).toBe('info');
@@ -3820,10 +3820,10 @@ test.describe('位置調整中', () => {
 // 最初の保存だけ、実際のハーネス応答を次の操作まで保留する。
 async function holdNextHotspotSave(page) {
   await page.evaluate(() => {
-    const send = runHotspotEditRequest;
+    const send = runEditRequest;
     const held = new Promise(resolve => { window.releaseSave = resolve; });
-    runHotspotEditRequest = (...args) => {
-      runHotspotEditRequest = send;
+    runEditRequest = (...args) => {
+      runEditRequest = send;
       return send(...args).finally(() => held);
     };
   });

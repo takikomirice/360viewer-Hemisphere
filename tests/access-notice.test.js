@@ -28,7 +28,7 @@ function getFunctionBody(source, functionName) {
   throw new Error(`Could not parse ${functionName}`);
 }
 
-test('normal URL without edit token shows a small read-only notice', () => {
+test('normal URL without edit access shows a small read-only notice', () => {
   const index = readIndex();
   const app = readApp();
   const body = getFunctionBody(app, 'updateAccessNotice');
@@ -40,19 +40,18 @@ test('normal URL without edit token shows a small read-only notice', () => {
   assert.match(body, /classList\.toggle\('visible'/);
 });
 
-test('edit mode without edit token shows edit-key warning without exposing key value', () => {
+test('edit mode without edit access shows edit-access warning without exposing key value', () => {
   const index = readIndex();
   const app = readApp();
   const body = getFunctionBody(app, 'updateAccessNotice');
 
-  assert.match(index, /id="edit-key-warning"/);
-  assert.match(index, /EDIT_KEY/);
-  assert.match(index, /configシートの EDIT_KEY/);
-  assert.match(index, /URL の editKey/);
-  assert.doesNotMatch(index, /スクリプト プロパティ EDIT_KEY/);
+  assert.match(index, /id="edit-access-warning"/);
+  assert.match(index, /Google アカウント/);
+  assert.match(index, /\?mode=edit/);
+  assert.doesNotMatch(index, /EDIT_KEY|EDIT_URL|editKey/);
   assert.doesNotMatch(index, /YOUR_EDIT_KEY|class-key|SECRET/);
   assert.match(body, /appMode\s*===\s*'edit'\s*&&\s*!canEdit/);
-  assert.match(body, /edit-key-warning/);
+  assert.match(body, /edit-access-warning/);
 });
 
 test('access notices are not shown for public, internal, or valid edit view', () => {

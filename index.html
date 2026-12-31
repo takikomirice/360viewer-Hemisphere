@@ -174,10 +174,10 @@
   </div>
   <div id="view-only-notice" class="access-notice" role="status">
     <strong>閲覧専用</strong>
-    <span>編集するにはconfigシートの EDIT_URL に保存されたURLで開いてください</span>
+    <span>編集するには登録済みの Google アカウントで /exec?mode=edit を開いてください</span>
   </div>
-  <div id="edit-key-warning" class="access-warning" role="status" aria-live="polite">
-    編集URLとして開かれていますが、編集キーが確認できません。configシートの EDIT_KEY または URL の editKey を確認してください。
+  <div id="edit-access-warning" class="access-warning" role="status" aria-live="polite">
+    閲覧専用です。登録済みの Google アカウントで /exec?mode=edit を開いてください。編集できない場合は管理者に確認してください。
   </div>
 
   <nav id="scene-nav" class="tour-glass" aria-label="写真の移動" hidden>
@@ -961,7 +961,7 @@
 </div>
 
 <script>
-window.__EDIT_TOKEN__ = <?!= JSON.stringify(editToken || '') ?>;
+window.__EDIT_ACCESS__ = <?!= JSON.stringify(editAccess) ?>;
 </script>
 
 <?!= include("app") ?>

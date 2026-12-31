@@ -170,7 +170,7 @@ function browserHarnessBootstrap(options) {
     var submitted = data && typeof data === 'object' ? data : {};
     var hotspot = {};
     Object.keys(submitted).forEach(function (key) {
-      if (key === '__editToken' || key === 'photoUpload' || key === 'audioUpload') return;
+      if (key === '__actor' || key === 'photoUpload' || key === 'audioUpload') return;
       hotspot[key] = submitted[key];
     });
     var photoId = String(submitted.photoId || '');
@@ -274,7 +274,9 @@ function browserHarnessBootstrap(options) {
       };
     }
     if (method === 'loadHotspots') {
-      return { hotspots: [], northOffset: 0 };
+      return args[0] && args[0].__actor
+        ? { hotspots: [], northOffset: 0, editableIds: [] }
+        : { hotspots: [], northOffset: 0 };
     }
     if (method === 'navigateToFolder') {
       return { images: fixtureScenes().slice(0, 2) };
@@ -366,6 +368,11 @@ function browserHarnessBootstrap(options) {
           window.setTimeout(function () {
             try {
               var behavior = configuredBehavior || window.__HARNESS_BEHAVIOR__[method] || 'success';
+              if (typeof behavior === 'function') {
+                // Playwright bindings can run the distributed GAS code with synthetic services.
+                behavior(...args).then(successHandler, failureHandler);
+                return;
+              }
               var outcome = typeof behavior === 'object' ? (behavior.outcome || 'success') : behavior;
               call.completedAt = performance.now();
               call.outcome = outcome;
@@ -707,7 +714,11 @@ function renderPage(requestUrl) {
     viewerOutcome: normalizeOutcome(url.searchParams.get('viewerOutcome'), ['loaded', 'failed', 'failed-then-loaded'], 'loaded'),
     audioVendorEndpoint
   };
-  const editToken = options.mode === 'edit' ? 'playwright-edit-token' : '';
+  const editEntry = options.mode === 'edit' && !url.searchParams.has('editKey') &&
+    !url.searchParams.has('__editToken') && url.searchParams.get('deliveryLab') !== '1';
+  const role = editEntry ? url.searchParams.get('role') || 'owner' : 'viewer';
+  const canEdit = role === 'owner' || role === 'editor';
+  const editAccess = { canEdit, canManage: role === 'owner', actorKey: canEdit ? 'playwright-' + role : '' };
 
   let html = readSource('index.html');
   html = html.replace(
@@ -720,10 +731,7 @@ function renderPage(requestUrl) {
   );
   html = html.replace('<?!= include("styles") ?>', readSource('styles.html'));
   html = html.replace(/<\?!=\s*initialMode\s*\?>/g, options.mode);
-  html = html.replace(
-    /window\.__EDIT_TOKEN__\s*=\s*<\?!=\s*JSON\.stringify\(editToken\s*\|\|\s*''\)\s*\?>;/,
-    `window.__EDIT_TOKEN__ = ${JSON.stringify(editToken)};`
-  );
+  html = html.replace('<?!= JSON.stringify(editAccess) ?>', JSON.stringify(editEntry ? editAccess : null));
 
   const bootstrap = [
     '<style>',

@@ -51,7 +51,7 @@ function setup(t) {
 
 test('only active courses taught by me are requested, with minimal fields on every page', t => {
   const { api, calls } = setup(t);
-  assert.deepEqual(structuredClone(api.listClassroomCourses_(selection)), { courses: [
+  assert.deepEqual(structuredClone(api.listClassroomCourses(selection)), { courses: [
     { id: 'c1', name: 'History', section: '' }, { id: 'c2', name: 'History', section: '2' }
   ] });
   const params = { teacherId: 'me', courseStates: ['ACTIVE'], fields: 'nextPageToken,courses(id,name,section)' };
@@ -60,7 +60,7 @@ test('only active courses taught by me are requested, with minimal fields on eve
 
 test('student listing rechecks teaching, follows every page and omits private profile fields', t => {
   const { api, calls } = setup(t);
-  assert.deepEqual(structuredClone(api.listClassroomStudents_(selection)), { students: [
+  assert.deepEqual(structuredClone(api.listClassroomStudents(selection)), { students: [
     { id: 's1', name: 'A', email: 'a@example.test' }, { id: 's2', name: '', email: 'b@example.test' }
   ] });
   assert.deepEqual(calls.map(call => call.method), ['Courses.list', 'Courses.list', 'Courses.Students.list', 'Courses.Students.list']);
@@ -79,13 +79,13 @@ test('no service or Classroom scope in a standard install, and missing service f
   const { api } = setup(t);
   delete api.Classroom;
   vm.runInContext(source, api);
-  assert.throws(() => api.listClassroomCourses_(selection), { message: 'CLASSROOM_UNAVAILABLE' });
+  assert.throws(() => api.listClassroomCourses(selection), { message: 'CLASSROOM_UNAVAILABLE' });
   assert.throws(() => api.verifiedClassroomEmails_(selection), { message: 'CLASSROOM_UNAVAILABLE' });
 });
 
 test('the owner guard runs before any API call and preserves its error code at every entry', t => {
   const { api, calls } = setup(t);
-  for (const call of [api.listClassroomCourses_, api.listClassroomStudents_, api.verifiedClassroomEmails_]) {
+  for (const call of [api.listClassroomCourses, api.listClassroomStudents, api.verifiedClassroomEmails_]) {
     assert.throws(() => call({ ...selection, role: 'owner', __actor: 'other' }), { message: 'ACCOUNT_CHANGED' });
   }
   assert.deepEqual(calls, []);
@@ -93,17 +93,17 @@ test('the owner guard runs before any API call and preserves its error code at e
 
 test('a course outside my list is rejected before requesting its students', t => {
   const { api, calls } = setup(t);
-  assert.throws(() => api.listClassroomStudents_({ ...selection, courseId: 'other' }), { message: 'ROSTER_CHANGED' });
+  assert.throws(() => api.listClassroomStudents({ ...selection, courseId: 'other' }), { message: 'ROSTER_CHANGED' });
   assert.ok(calls.every(call => call.method === 'Courses.list'));
 });
 
 test('empty Classroom lists can omit their repeated field, but no selection is inferred', t => {
   const { api, courses, pages } = setup(t);
   pages[''] = {};
-  assert.deepEqual(structuredClone(api.listClassroomStudents_(selection)), { students: [] });
+  assert.deepEqual(structuredClone(api.listClassroomStudents(selection)), { students: [] });
   assert.throws(() => api.verifiedClassroomEmails_(selection), { message: 'ROSTER_CHANGED' });
   courses[''] = {};
-  assert.deepEqual(structuredClone(api.listClassroomCourses_(selection)), { courses: [] });
+  assert.deepEqual(structuredClone(api.listClassroomCourses(selection)), { courses: [] });
 });
 
 test('verification returns only chosen emails in selection order, normalized from the current roster', t => {
@@ -121,7 +121,7 @@ test('later failures block even a course and selection already found on the firs
   assert.ok(calls.every(call => call.method === 'Courses.list'));
   courses.next = {};
   pages.next = new Error('incomplete students');
-  assert.throws(() => api.listClassroomStudents_(first), { message: 'CLASSROOM_UNAVAILABLE' });
+  assert.throws(() => api.listClassroomStudents(first), { message: 'CLASSROOM_UNAVAILABLE' });
   assert.throws(() => api.verifiedClassroomEmails_(first), { message: 'CLASSROOM_UNAVAILABLE' });
   pages.next = { error: { code: 403, message: 'private' } };
   assert.throws(() => api.verifiedClassroomEmails_(first), { message: 'CLASSROOM_UNAVAILABLE' });

@@ -6,9 +6,8 @@ const source = fs.readFileSync(require('node:path').join(__dirname, '..', 'app.h
 
 function harness() {
   const images = [], requests = [], timers = new Map(), results = [];
-  const c = { sceneThumbnailDirectEnabled: true, canEdit: false,
+  const c = { sceneThumbnailDirectEnabled: true, canEdit: false, canManage: false, actorKey: 'valid',
     setTimeout(fn) { timers.set(1, fn); return 1; }, clearTimeout(id) { timers.delete(id); },
-    withEditToken: request => ({ ...request, __editToken: 'valid' }),
     Image: function () { images.push(this); },
     google: { script: { run: { withSuccessHandler(success) { return { withFailureHandler(failure) {
       return { getSceneThumbnail(id) { requests.push({ id, success, failure, method: 'get' }); },
@@ -16,6 +15,7 @@ function harness() {
     } }; } } } }
   };
   vm.createContext(c);
+  vm.runInContext(source.match(/function runEditRequest\([^]*?\n\}/)[0], c);
   vm.runInContext(source.match(/function requestSceneThumbnail\([^]*?\n\}/)[0], c);
   return { c, images, requests, timers, results, start() { c.requestSceneThumbnail('scene-id', (...args) => results.push(args)); } };
 }
@@ -41,11 +41,11 @@ for (const failure of ['error', 'timeout']) test(`${failure} falls back once and
   assert.deepEqual(h.results, [['data:image/jpeg;base64,Zg==', 'gas']]);
 });
 
-test('editor preserves authorized derivative preparation without trying public delivery', () => {
-  const h = harness(); h.c.canEdit = true; h.start();
+test('owner preserves authorized derivative preparation without trying public delivery', () => {
+  const h = harness(); h.c.canEdit = h.c.canManage = true; h.start();
   assert.equal(h.images.length, 0);
   assert.equal(h.requests[0].method, 'prepare');
-  assert.equal(h.requests[0].request.__editToken, 'valid');
+  assert.equal(h.requests[0].request.__actor, 'valid');
   assert.equal(h.requests[0].request.fileId, 'scene-id');
 });
 

@@ -5,19 +5,11 @@ const { createWavBuffer } = require('../helpers/create-wav-fixture');
 let harnessServer;
 
 for (const editing of [false, true]) {
-  test(`renews expired editor and ${editing ? 'update' : 'save'} tokens without losing photo or audio`, async ({ page }) => {
+  test(`makes a single authenticated ${editing ? 'update' : 'save'} request without losing photo or audio`, async ({ page }) => {
     await openHarness(page);
-    if (editing) await openExistingAudioForm(page, 'renewal');
+    if (editing) await openExistingAudioForm(page, 'attachment');
     else await openInfoForm(page);
     await page.locator('#input-label').fill('添付保持の検証');
-    await page.evaluate(() => {
-      google.script.url = { getLocation(callback) { callback({ parameter: { mode: 'edit', editKey: 'fixture-key' } }); } };
-      window.__HARNESS_BEHAVIOR__.refreshEditToken = { response: { editToken: 'renewed-token' } };
-      window.__HARNESS_BEHAVIOR__.getAudioVendorBundle = { queue: [
-        { outcome: 'failure', message: 'Error: 編集権限が確認できません。通常の編集画面を開き直してください。' },
-        { outcome: 'success' }
-      ] };
-    });
     await chooseAudio(page, page.locator(editing ? '#hotspot-audio-change-btn' : '#hotspot-audio-open-editor-btn'));
     await expect(page.locator('[data-hae-editor]')).toBeVisible();
     await page.locator('[data-hae-confirm]').click();
@@ -39,21 +31,15 @@ for (const editing of [false, true]) {
       expect(await attachment()).toEqual(before);
     }
     const method = editing ? 'updateHotspot' : 'saveHotspot';
-    await page.evaluate((method) => {
-      window.__HARNESS_BEHAVIOR__[method] = { queue: [
-        { outcome: 'failure', message: '編集権限が確認できません。通常の編集画面を開き直してください。' },
-        { outcome: 'success' }
-      ] };
-    }, method);
     await page.locator('#btn-save').click();
     await expect(page.locator('#hotspot-popup')).not.toHaveClass(/visible/);
     const calls = await page.evaluate(method => window.__HARNESS_CALLS__.filter(call => call.method === method), method);
-    expect(calls).toHaveLength(2);
-    expect(calls[1].args[0]).toMatchObject({ label: '添付保持の検証', __editToken: 'renewed-token',
+    expect(calls).toHaveLength(1);
+    expect(calls[0].args[0]).toMatchObject({ label: '添付保持の検証', __actor: 'playwright-owner',
       photoUpload: { mimeType: 'image/png' }, audioUpload: { mimeType: 'audio/mpeg' } });
-    expect(calls[1].args[0].photoUpload.base64).toBe(calls[0].args[0].photoUpload.base64);
-    expect(calls[1].args[0].audioUpload.base64).toBe(calls[0].args[0].audioUpload.base64);
-    if (editing) expect(calls[1].args[1]).toBe('existing-audio-renewal');
+    expect(calls[0].args[0].photoUpload.base64).toBe(before.photo);
+    expect(calls[0].args[0].audioUpload.base64).toBe(before.audio);
+    if (editing) expect(calls[0].args[1]).toBe('existing-audio-attachment');
     expect(await page.evaluate(() => window.__HARNESS_ERRORS__)).toEqual([]);
   });
 }
@@ -191,12 +177,12 @@ test('edits real WAV audio to MP3, keeps it client-only, and sends it with hotsp
     mediabunny: typeof window.Mediabunny,
     mp3Encoder: typeof window.MediabunnyMp3Encoder,
     vendorRequests: window.__HARNESS_CALLS__.filter((call) => call.method === 'getAudioVendorBundle').length,
-    token: window.__HARNESS_CALLS__.find((call) => call.method === 'getAudioVendorBundle').args[0].__editToken
+    actor: window.__HARNESS_CALLS__.find((call) => call.method === 'getAudioVendorBundle').args[0].__actor
   }))).toEqual({
     mediabunny: 'object',
     mp3Encoder: 'object',
     vendorRequests: 1,
-    token: 'playwright-edit-token'
+    actor: 'playwright-owner'
   });
   await expect(dialog.locator('.hae-modal-footer')).toHaveCount(0);
   await expect(dialog.locator('[data-hae-download]')).toHaveCount(0);
@@ -311,7 +297,7 @@ test('edits real WAV audio to MP3, keeps it client-only, and sends it with hotsp
       durationSeconds: payload.audioUpload && payload.audioUpload.durationSeconds,
       hasBase64: Boolean(payload.audioUpload && payload.audioUpload.base64),
       hasBlob: Boolean(payload.audioUpload && payload.audioUpload.blob),
-      hasEditToken: Boolean(payload.__editToken)
+      hasActor: Boolean(payload.__actor)
     };
   });
   expect(submitted).toMatchObject({
@@ -320,7 +306,7 @@ test('edits real WAV audio to MP3, keeps it client-only, and sends it with hotsp
     markerIcon: 'warning',
     hasBase64: true,
     hasBlob: false,
-    hasEditToken: true
+    hasActor: true
   });
   expect(submitted.fileName).toMatch(/\.mp3$/i);
   expect(submitted.sizeBytes).toBe(encoded.sizeBytes);

@@ -57,7 +57,7 @@ Runs as a **container-bound** Google Apps Script (bound to a Google Spreadsheet)
 
 1. In the spreadsheet, run **"設定"** → **"初期設定・更新"**
 2. In the **"config"** sheet, enter the Google Drive URL you copied in step ① into **cell B2**
-3. The setup also creates or repairs `config`, `info`, and `scenes`, and generates `EDIT_KEY` only when it is missing.
+3. Setup creates or repairs `config`, `info`, `scenes`, the roster and ownership records. Keep the parent spreadsheet private to the installer.
 
 ---
 
@@ -73,7 +73,7 @@ Runs as a **container-bound** Google Apps Script (bound to a Google Spreadsheet)
 3. Click **"Deploy"** → copy the **Web app URL**
 4. Paste the deployed HTTPS `/exec` URL directly into `WEB_APP_URL` on the `config` sheet.
 
-Run **"設定"** → **"編集用URLを生成・更新"** to generate the edit URL in the config `EDIT_URL` cell. Setup does not generate it, and there is no Apps Script service-URL fallback. Direct edits to `WEB_APP_URL` or `EDIT_KEY` clear a stale `EDIT_URL`; run the menu command again afterward.
+Open the deployed URL with `?mode=edit` in a separate tab using your registered Google account. Only the installer can edit initially. Registered editors can add hotspots and change those within their assigned scope. Only the installer can manage images, settings, folders, bulk imports and the roster. Use `?mode=public` for embeds and QR codes.
 
 ---
 
@@ -99,7 +99,7 @@ Run **"設定"** → **"編集用URLを生成・更新"** to generate the edit U
 
 In folder mode, use the previous and next buttons at the bottom, or open the horizontal photo list beside the scene name and number. The list overlays the photo without resizing it. Cards use 9% of the viewport width (94–124px). In public view they measure about 94 × 86px at a viewport width of 390px and 122 × 105px at 1360px. Editing controls require a minimum height of 88px. See the [measurement conditions and limitations](docs/tour-editor-results.md).
 
-Opening the list loads thumbnails near the visible area. Opening the editing URL saves missing thumbnails in the existing `Hemisphere Hotspot/thumbnail` folder; viewing URLs only read images. Source IDs and content checksums prevent duplicate generation. Sharing permissions remain unchanged.
+Opening the list loads thumbnails near the visible area. When the installer opens the editing URL, the app saves missing thumbnails in the existing `Hemisphere Hotspot/thumbnail` folder; viewing URLs only read images. Source IDs and content checksums prevent duplicate generation. Sharing permissions remain unchanged.
 
 In fast mode, hover over a photo card with the mouse or focus it for 180 ms to prefetch the destination image. Jump markers work the same way in read-only views. Only one image is prefetched at a time. Both `direct` and `auto` use the direct URL, while `base64` uses GAS. Editing, high quality, data saver and 2G disable image prefetching.
 
@@ -122,12 +122,12 @@ Theme switching remains available while a scene loads. After the first scene is 
   - **Home**: Jump to the scene marked as home in `scenes` (folder mode only)
   - **Quality** shows the current setting as a speedometer (fast) or HD (high). Select it to switch quality.
   - **Gyro** (mobile only): Tilt your device to control the view
-- **Sharing** generates a public link, iframe or QR code without the edit key.
+- **Sharing** generates a public link, iframe or QR code for viewing only.
 - **URL parameters**: `?mode=internal` / `?mode=public` opens a read-only view; `?quality=high` / `?quality=fast` sets the initial quality
 
 ### Edit Mode (for teachers)
 
-1. Open the edit URL from `EDIT_URL` and select the pen icon at the top right. It appears only if you have editing permission.
+1. Open the deployed `/exec?mode=edit` URL and select the pen icon at the top right. It appears only if you have editing permission.
 2. Select **+** on the left and click a location on the photo. Keyboard activation starts at the center.
 3. Choose an explanation, quiz or jump. Single images cannot have a jump destination. Opening the form closes the photo list and hides the navigation and editing tools.
 4. Fill in the form. The white check on blue saves a new marker or updates an existing one. Select × to cancel or, for a new marker, the left arrow to return to the type selector.
@@ -237,7 +237,7 @@ Great for inquiry-based or fieldwork learning where students interact with "ques
 - If cleanup after a successful explicit Drive delete fails, the UI reports which downstream data may remain.
 - If only cache invalidation fails after Drive and sheet updates, the completed stages remain successful and the UI reports partial success.
 - When a Drive file moves between folders, sync updates the parent ID on the same `scenes` row and invalidates both the previous and current parent caches without duplicates. Cache-only failures keep the completed sheet update and return a warning with the affected folder IDs in logs.
-- Scene properties require a valid edit token on the server because the API returns Drive URLs and media metadata. Direct calls from normal, public, or internal views are rejected.
+- Scene properties require installer access because the API returns Drive URLs and media metadata. Direct calls from normal, public, or internal views are rejected.
 
 ---
 
@@ -397,19 +397,11 @@ The primary settings appear in this order; other existing settings remain after 
 1. `IMAGE_DRIVE_URL`
 2. `HOTSPOT_FOLDER_URL`
 3. `STUDENT_SHEET_URL`
-4. `EDIT_KEY`
-5. `WEB_APP_URL`
-6. `EDIT_URL`
+4. `WEB_APP_URL`
 
 `HOTSPOT_FOLDER_URL` is the display-only URL of the authoritative root. Script Properties are authoritative: `HOTSPOT_FOLDER_ID` identifies `Hemisphere Hotspot`, `HOTSPOT_PHOTO_FOLDER_ID` identifies its direct `photos` child, and `HOTSPOT_AUDIO_FOLDER_ID` identifies its direct `audio` child. If absent, all three folders are created lazily on the first attachment save or folder-open action. Legacy `HOTSPOT_PHOTO_FOLDER_URL` and `HOTSPOT_AUDIO_FOLDER_URL` rows are removed only after a successful migration and only when blank or verified to reference the authoritative child; unexpected values remain with a warning.
 
-`EDIT_URL` is generated only by the spreadsheet menu command **"編集用URLを生成・更新"**, using the config values `WEB_APP_URL` and `EDIT_KEY`. `WEB_APP_URL` must be entered directly and must be a valid HTTPS `/exec` URL. Setup never changes `EDIT_URL`; direct edits to either source value clear the stale URL, and invalid or blank input leaves `EDIT_URL` empty. No temporary or Apps Script service URL is used.
-
-The config-sheet `EDIT_KEY` is authoritative for URL generation and normal authentication. Setup migrates a legacy `EDIT_KEY` Script Property when the config value is blank. If an existing config key differs, the legacy key remains accepted only while the stored legacy `EDIT_URL` explicitly contains it; running **"編集用URLを生成・更新"** switches authentication to the config key alone. If the config cannot be read, edit authentication fails closed instead of falling back to the legacy key.
-
-Regenerating `EDIT_KEY` immediately invalidates both old edit URLs and temporary edit tokens already issued from the previous key.
-
-When a temporary token expires, hotspot saves, updates, and audio-editor loading revalidate the original edit URL and retry once while preserving pending photos and audio. A changed or revoked edit key still requires the latest `EDIT_URL` from config. Network failures and partial saves are not automatically retried.
+The edit URL and membership do not expire. Legacy links containing a shared key open in read-only mode. The server checks the current Google account and membership on each write. A suspended or unidentified user can only view the tour. Loss of access discards unsaved drafts, so avoid switching accounts while editing. Network failures do not trigger automatic retries. Reload to check whether a save succeeded.
 
 ### scenes sheet (per-image settings)
 

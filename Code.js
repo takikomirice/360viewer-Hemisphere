@@ -15,26 +15,18 @@ const HOTSPOT_AUDIO_FOLDER_URL_CONFIG_KEY = 'HOTSPOT_AUDIO_FOLDER_URL';
 const STUDENT_SHEET_URL_CONFIG_KEY = 'STUDENT_SHEET_URL';
 const STUDENT_SHEET_URL_CONFIG_DESCRIPTION = 'ScriptPropertiesのSTUDENT_SHEET_IDに紐づく一括入力用スプシの表示URL（直接編集しても紐づき先は変わりません）。';
 const WEB_APP_URL_CONFIG_KEY = 'WEB_APP_URL';
-const WEB_APP_URL_CONFIG_DESCRIPTION = 'デプロイ済みWebアプリの /exec URLを直接入力します。編集URL・共有URL・QR生成に使います。';
-const EDIT_URL_CONFIG_KEY = 'EDIT_URL';
-const EDIT_URL_CONFIG_DESCRIPTION = 'メニュー「編集用URLを生成・更新」でWEB_APP_URLとEDIT_KEYから生成する編集用URL。';
-const EDIT_KEY_CONFIG_KEY = 'EDIT_KEY';
-const EDIT_KEY_CONFIG_DESCRIPTION = '編集URL用の共有キー。編集URLを知っている人は共同編集できます。';
+const WEB_APP_URL_CONFIG_DESCRIPTION = 'デプロイ済みWebアプリの /exec URLを直接入力します。共有URL・QR生成に使います。';
 const CONFIG_PRIMARY_KEYS = [
   IMAGE_DRIVE_URL_CONFIG_KEY,
   HOTSPOT_FOLDER_URL_CONFIG_KEY,
   STUDENT_SHEET_URL_CONFIG_KEY,
-  EDIT_KEY_CONFIG_KEY,
-  WEB_APP_URL_CONFIG_KEY,
-  EDIT_URL_CONFIG_KEY
+  WEB_APP_URL_CONFIG_KEY
 ];
 const CONFIG_DESCRIPTIONS = {
   IMAGE_DRIVE_URL: IMAGE_DRIVE_URL_CONFIG_DESCRIPTION,
   HOTSPOT_FOLDER_URL: HOTSPOT_FOLDER_URL_CONFIG_DESCRIPTION,
   STUDENT_SHEET_URL: STUDENT_SHEET_URL_CONFIG_DESCRIPTION,
-  EDIT_KEY: EDIT_KEY_CONFIG_DESCRIPTION,
-  WEB_APP_URL: WEB_APP_URL_CONFIG_DESCRIPTION,
-  EDIT_URL: EDIT_URL_CONFIG_DESCRIPTION
+  WEB_APP_URL: WEB_APP_URL_CONFIG_DESCRIPTION
 };
 
 /** ホットスポット保存シート名 */
@@ -123,9 +115,6 @@ const IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 /** LockService のタイムアウト（ミリ秒） */
 const LOCK_TIMEOUT_MS = 15000;
 
-/** 編集画面だけが保持する一時トークンの有効期間（6時間） */
-const EDIT_TOKEN_TTL_SECONDS = 6 * 60 * 60;
-const EDIT_TOKEN_CACHE_PREFIX = 'EDIT_TOKEN_';
 const FOLDER_LIST_CACHE_TTL_SECONDS = 300;
 const FOLDER_LIST_CACHE_PREFIX = 'FOLDER_LIST_V2_';
 
@@ -381,84 +370,16 @@ function requireAction_(action, target) {
   return actor;
 }
 
-/**
- * 編集トークンの CacheService キーを返す。
- *
- * @param {string} token
- * @returns {string}
- */
-function getEditTokenCacheKey_(token) {
-  return EDIT_TOKEN_CACHE_PREFIX + token;
+// エラーを一般的な Drive / シート失敗に置き換える前に、権限の拒否だけを RPC に返す。
+function rethrowAccessError_(error) {
+  if (/^(IDENTITY_UNAVAILABLE|ACCOUNT_CHANGED|EDIT_FORBIDDEN|OWNER_ONLY)$/.test(error.message)) throw error;
 }
 
-/**
- * 編集トークンへ紐付ける現在の共有キー世代を返す。
- * CacheService はキー一覧を削除できないため、発行時と現在のEDIT_KEYを照合し、
- * キー変更・再生成直後に既発行トークンを失効させる。
- *
- * @param {*} editKey
- * @returns {string}
- */
-function getEditTokenCacheValue_(editKey) {
-  const normalized = String(editKey || '').trim();
-  return normalized ? 'edit-key:' + normalized : '';
-}
-
-/**
- * 編集系APIが通常編集画面から呼ばれていることを確認する。
- * 個人認証ではなく、公開・埋め込みビューからの編集API呼び出しを防ぐための検証。
- *
- * @param {{ __editToken?: string }|null|undefined} payload
- */
-function assertEditToken_(payload) {
-  const token = payload && typeof payload === 'object'
-    ? String(payload.__editToken || '')
-    : '';
-  if (!token) {
-    throw new Error('編集権限が確認できません。通常の編集画面を開き直してください。');
-  }
-
-  const cached = CacheService.getScriptCache().get(getEditTokenCacheKey_(token));
-  const currentValues = getAcceptedEditKeys_().map(function(editKey) {
-    return getEditTokenCacheValue_(editKey);
-  });
-  if (!cached || currentValues.indexOf(cached) === -1) {
-    throw new Error('編集権限が確認できません。通常の編集画面を開き直してください。');
-  }
-}
-
-/**
- * 元の編集URLを再認証し、失効・キャッシュ退避済みの一時トークンを再発行する。
- * doGetと同じ共有キー検証を行い、公開・internalモードでは発行しない。
- *
- * @returns {{editToken: string}}
- */
-function refreshEditToken(payload) {
-  const params = payload && typeof payload === 'object' ? payload : {};
-  const requestedKey = String(params.editKey || '');
-  if (params.mode !== 'edit' || !requestedKey || getAcceptedEditKeys_().indexOf(requestedKey) === -1) {
-    throw new Error('編集権限を更新できません。configの最新の編集URLを確認してください。');
-  }
-  const token = Utilities.getUuid();
-  CacheService.getScriptCache().put(
-    getEditTokenCacheKey_(token), getEditTokenCacheValue_(requestedKey), EDIT_TOKEN_TTL_SECONDS
-  );
-  return { editToken: token };
-}
-
-/** 編集URLに使う共有キーを生成する。 */
-function generateEditKey_() {
-  let uuid = '';
-  try {
-    uuid = String(Utilities.getUuid() || '');
-  } catch (e) {
-    uuid = '';
-  }
-
-  const normalized = uuid.replace(/[^A-Za-z0-9]/g, '');
-  if (normalized) return 'ed_' + normalized;
-
-  return 'ed_' + String(new Date().getTime()) + String(Math.floor(Math.random() * 1000000000));
+/** メニュー実行には親の UI と、移行済みツアーの設置者本人の両方が必要。 */
+function getOwnerMenuContainer_() {
+  const ss = getSpreadsheetMenuContainer_();
+  if (resolveActor_().role !== 'owner') throw new Error('OWNER_ONLY');
+  return ss;
 }
 // 共有しない親スプレッドシートにだけ置く。行番号は書込直前の読取位置に限って使う。
 const MEMBER_ROSTER_HEADERS = {
@@ -559,7 +480,7 @@ function rosterSnapshot_(roster) {
   return { members: roster.members, groups: roster.groups, revision: rosterRevision_(roster) };
 }
 
-function listMembers_(payload) {
+function listMembers(payload) {
   requireAction_('members.manage', payload);
   return rosterSnapshot_(readMemberRoster_(getTourSpreadsheet_()));
 }
@@ -595,7 +516,7 @@ function writeRosterRows_(ss, name, row, column, values) {
   }
 }
 
-function updateMember_(payload) {
+function updateMember(payload) {
   return changeMemberRoster_(payload, (ss, roster) => {
     checkMemberRoster_(payload.revision === rosterRevision_(roster) &&
       payload.role === undefined && payload.email === undefined);
@@ -609,7 +530,7 @@ function updateMember_(payload) {
   });
 }
 
-function updateGroup_(payload) {
+function updateGroup(payload) {
   return changeMemberRoster_(payload, (ss, roster) => {
     checkMemberRoster_(payload.revision === rosterRevision_(roster));
     if (payload.groupId === undefined) {
@@ -669,12 +590,12 @@ function memberImportPlan_(payload, roster) {
   return plan;
 }
 
-function previewMemberImport_(payload) {
+function previewMemberImport(payload) {
   requireAction_('members.manage', payload);
   return memberImportPlan_(payload, readMemberRoster_(getTourSpreadsheet_()));
 }
 
-function commitMemberImport_(payload) {
+function commitMemberImport(payload) {
   return changeMemberRoster_(payload, (ss, roster) => {
     const plan = memberImportPlan_(payload, roster);
     checkMemberRoster_(payload.confirmation === plan.confirmation);
@@ -723,7 +644,7 @@ function readClassroomPages_(key, options, list, project) {
   }
 }
 
-function listClassroomCourses_(payload) {
+function listClassroomCourses(payload) {
   requireAction_('classroom.read', payload);
   const courses = readClassroomPages_('courses', {
     teacherId: 'me',
@@ -737,8 +658,8 @@ function listClassroomCourses_(payload) {
   return { courses };
 }
 
-function listClassroomStudents_(payload) {
-  const { courses } = listClassroomCourses_(payload);
+function listClassroomStudents(payload) {
+  const { courses } = listClassroomCourses(payload);
   const courseId = payload && payload.courseId;
   if (!courses.some(course => course.id === courseId)) throw new Error('ROSTER_CHANGED');
 
@@ -755,7 +676,7 @@ function listClassroomStudents_(payload) {
 
 /** 登録プレビューと確定の両方で担当・所属・メールを取り直す。 */
 function verifiedClassroomEmails_(payload) {
-  const { students } = listClassroomStudents_(payload);
+  const { students } = listClassroomStudents(payload);
   const selected = payload.students;
   if (!Array.isArray(selected) || !selected.length) throw new Error('ROSTER_CHANGED');
   const remaining = new Map(students.map(student => [student.id, student.email]));
@@ -949,7 +870,7 @@ function setConfigValue_(key, value, description) {
 }
 
 /**
- * 指定済みconfigシートの値を更新する。EDIT_URL再計算は呼び出し側が行う。
+ * 指定済みconfigシートの値を更新する。
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @param {string} key
@@ -1082,69 +1003,7 @@ function normalizeWebAppUrl_(value) {
 }
 
 /**
- * WEB_APP_URL と EDIT_KEY から編集URLを生成する唯一の共通処理。
- *
- * @param {string} webAppUrl
- * @param {string} editKey
- * @returns {string}
- */
-function buildEditUrl_(webAppUrl, editKey) {
-  const normalizedUrl = normalizeWebAppUrl_(webAppUrl);
-  const normalizedKey = String(editKey || '').trim();
-  if (!normalizedUrl || !normalizedKey) return '';
-  return normalizedUrl + '?mode=edit&editKey=' + encodeURIComponent(normalizedKey);
-}
-
-/**
- * config の EDIT_URL を現在の有効なWEBアプリURLと編集キーから更新する。
- *
- * @param {GoogleAppsScript.Spreadsheet.Sheet=} sheet
- * @param {Array<Object>=} configRows
- * @returns {{ url:string, webAppUrl:string, source:string }}
- */
-function refreshEditUrlConfig_(sheet, configRows) {
-  const configSheet = sheet || getOrCreateConfigSheet_();
-  const rows = configRows || readConfigRows_(configSheet);
-  const config = {};
-  rows.forEach(function(row) {
-    if (row.key && row.value !== '' && row.value != null) {
-      config[row.key] = String(row.value).trim();
-    }
-  });
-
-  const rawWebAppUrl = String(config[WEB_APP_URL_CONFIG_KEY] || '').trim();
-  const webAppUrl = normalizeWebAppUrl_(rawWebAppUrl);
-  const editKey = String(config[EDIT_KEY_CONFIG_KEY] || '').trim();
-  const editUrl = buildEditUrl_(webAppUrl, editKey);
-  setConfigValueInSheet_(configSheet, EDIT_URL_CONFIG_KEY, editUrl, EDIT_URL_CONFIG_DESCRIPTION);
-  const editUrlRow = findConfigSnapshotRow_(rows, EDIT_URL_CONFIG_KEY);
-  if (editUrlRow) {
-    editUrlRow.value = editUrl;
-    editUrlRow.cells[1] = editUrl;
-    editUrlRow.description = EDIT_URL_CONFIG_DESCRIPTION;
-    editUrlRow.cells[2] = EDIT_URL_CONFIG_DESCRIPTION;
-  } else {
-    rows.push({
-      rowNumber: configSheet.getLastRow(),
-      key: EDIT_URL_CONFIG_KEY,
-      value: editUrl,
-      description: EDIT_URL_CONFIG_DESCRIPTION,
-      cells: [EDIT_URL_CONFIG_KEY, editUrl, EDIT_URL_CONFIG_DESCRIPTION]
-    });
-  }
-  let error = '';
-  if (!rawWebAppUrl) {
-    error = 'configシートのWEB_APP_URLが空です。有効な /exec URLを直接入力してください。';
-  } else if (!webAppUrl) {
-    error = 'configシートのWEB_APP_URLが不正です。https:// で始まり /exec で終わるURLを入力してください。';
-  } else if (!editKey) {
-    error = 'configシートのEDIT_KEYが空です。';
-  }
-  return { url: editUrl, webAppUrl: webAppUrl, source: webAppUrl ? 'config' : '', error: error };
-}
-
-/**
- * 編集URL・共有URL生成で使うWebアプリURLを返す。
+ * 共有URL生成で使うWebアプリURLを返す。
  * config シートへ直接入力された有効な /exec URLだけを使用する。
  *
  * @param {Object=} appConfig
@@ -1237,144 +1096,6 @@ function invalidateContainingFolderListCache_(file) {
   } catch (e) {
     // ignore
   }
-}
-
-/**
- * config シートに EDIT_KEY 行を用意し、空の場合は自動生成する。
- *
- * @param {GoogleAppsScript.Spreadsheet.Sheet=} sheet
- * @param {Array<Object>=} configRows
- * @returns {{ key: string, created: boolean, generated: boolean, formula?:boolean }}
- */
-function ensureEditKeyConfig_(sheet, configRows) {
-  const configSheet = sheet || getOrCreateConfigSheet_();
-  const rows = configRows || readConfigRows_(configSheet);
-  let configRow = findConfigSnapshotRow_(rows, EDIT_KEY_CONFIG_KEY);
-  if (!configRow) {
-    const legacyKey = getScriptEditKey_();
-    const newKey = legacyKey || generateEditKey_();
-    configSheet.appendRow([EDIT_KEY_CONFIG_KEY, newKey, EDIT_KEY_CONFIG_DESCRIPTION]);
-    configRow = {
-      rowNumber: configSheet.getLastRow(),
-      key: EDIT_KEY_CONFIG_KEY,
-      value: newKey,
-      description: EDIT_KEY_CONFIG_DESCRIPTION,
-      cells: [EDIT_KEY_CONFIG_KEY, newKey, EDIT_KEY_CONFIG_DESCRIPTION]
-    };
-    rows.push(configRow);
-    return {
-      key: newKey,
-      created: true,
-      generated: !legacyKey,
-      migrated: !!legacyKey
-    };
-  }
-
-  const currentKey = String(configRow.value || '').trim();
-  if (currentKey) {
-    if (!String(configRow.description || '').trim()) {
-      configSheet.getRange(configRow.rowNumber, 3).setValue(EDIT_KEY_CONFIG_DESCRIPTION);
-      configRow.description = EDIT_KEY_CONFIG_DESCRIPTION;
-      configRow.cells[2] = EDIT_KEY_CONFIG_DESCRIPTION;
-    }
-    return { key: currentKey, created: false, generated: false };
-  }
-
-  const currentFormula = String(configRow.cells[1] || '').trim().charAt(0) === '='
-    ? String(configRow.cells[1]).trim()
-    : '';
-  if (currentFormula) {
-    if (!String(configRow.description || '').trim()) {
-      configSheet.getRange(configRow.rowNumber, 3).setValue(EDIT_KEY_CONFIG_DESCRIPTION);
-      configRow.description = EDIT_KEY_CONFIG_DESCRIPTION;
-      configRow.cells[2] = EDIT_KEY_CONFIG_DESCRIPTION;
-    }
-    return { key: '', created: false, generated: false, formula: true };
-  }
-
-  const legacyKey = getScriptEditKey_();
-  const replacementKey = legacyKey || generateEditKey_();
-  configSheet.getRange(configRow.rowNumber, 2).setValue(replacementKey);
-  configRow.value = replacementKey;
-  configRow.cells[1] = replacementKey;
-  if (!String(configRow.description || '').trim()) {
-    configSheet.getRange(configRow.rowNumber, 3).setValue(EDIT_KEY_CONFIG_DESCRIPTION);
-    configRow.description = EDIT_KEY_CONFIG_DESCRIPTION;
-    configRow.cells[2] = EDIT_KEY_CONFIG_DESCRIPTION;
-  }
-  return {
-    key: replacementKey,
-    created: false,
-    generated: !legacyKey,
-    migrated: !!legacyKey
-  };
-}
-
-/**
- * ScriptProperties の EDIT_KEY を返す。未設定や取得不可の場合は空文字。
- *
- * @returns {string}
- */
-function getScriptEditKey_() {
-  try {
-    return String(PropertiesService.getScriptProperties().getProperty(EDIT_KEY_CONFIG_KEY) || '').trim();
-  } catch (e) {
-    return '';
-  }
-}
-
-/** configに保存された旧EDIT_URLからeditKeyを読み取る。 */
-function getStoredEditUrlKey_(editUrl) {
-  const value = String(editUrl || '').trim();
-  if (!/[?&]mode=edit(?:[&#]|$)/.test(value)) return '';
-  const match = value.match(/[?&]editKey=([^&#]*)/);
-  if (!match) return '';
-  try {
-    return decodeURIComponent(String(match[1] || '').replace(/\+/g, '%20')).trim();
-  } catch (e) {
-    return '';
-  }
-}
-
-/**
- * 現在受け入れる編集キーを優先順で返す。
- * configキーを正本とし、異なる旧ScriptPropertyキーは保存済みEDIT_URLがそのキーを
- * 明示する移行中だけ併用する。明示生成後は旧キーを自動的に受け入れない。
- *
- * @returns {Array<string>}
- */
-function getAcceptedEditKeys_() {
-  let config;
-  try {
-    config = getAppConfig_();
-  } catch (e) {
-    return [];
-  }
-  config = config && typeof config === 'object' ? config : {};
-  const configKey = String(config[EDIT_KEY_CONFIG_KEY] || '').trim();
-  const scriptKey = getScriptEditKey_();
-  const primaryKey = configKey || scriptKey;
-  const acceptedKeys = primaryKey ? [primaryKey] : [];
-  if (
-    configKey &&
-    scriptKey &&
-    scriptKey !== configKey &&
-    getStoredEditUrlKey_(config[EDIT_URL_CONFIG_KEY]) === scriptKey
-  ) {
-    acceptedKeys.push(scriptKey);
-  }
-  return acceptedKeys;
-}
-
-/**
- * 編集URL生成と通常認証の正本キーを返す。
- * 優先順位: config シートの EDIT_KEY → ScriptProperties の EDIT_KEY → 空文字。
- *
- * @returns {string}
- */
-function getConfiguredEditKey_() {
-  const acceptedKeys = getAcceptedEditKeys_();
-  return acceptedKeys.length > 0 ? acceptedKeys[0] : '';
 }
 
 // ============================================================
@@ -2064,9 +1785,9 @@ function buildEditableSceneResult_(context, scene) {
   };
 }
 
-/** 編集トークン付きで一件のシーン設定を取得する。 */
+/** 管理者として一件のシーン設定を取得する。 */
 function getSceneSettings(payload) {
-  assertEditToken_(payload);
+  requireAction_('getSceneSettings', payload);
   try {
     const fileId = payload && typeof payload === 'object' ? payload.fileId : '';
     const context = getEditableSceneContext_(fileId);
@@ -2096,9 +1817,9 @@ function hasStoredHotspotsForScene_(fileId, infoSheet) {
   });
 }
 
-/** 編集トークン付きで名前、種別、northOffset設定を一回の保存操作で更新する。 */
+/** 管理者として名前、種別、northOffset設定を一回の保存操作で更新する。 */
 function updateSceneSettings(payload) {
-  assertEditToken_(payload);
+  requireAction_('updateSceneSettings', payload);
   const req = payload && typeof payload === 'object' ? payload : {};
 
   let validatedContext = null;
@@ -2106,6 +1827,7 @@ function updateSceneSettings(payload) {
     // 入力検証より先に、対象sceneとDriveファイルが編集可能であることを確認する。
     validatedContext = getEditableSceneContext_(req.fileId);
   } catch (e) {
+    rethrowAccessError_(e);
     console.error('[scene-settings] fileId=' + String(req.fileId || '') + ' stage=validate-target:', e && e.message ? e.message : e);
     return { success: false, error: e && e.message ? e.message : '対象シーンを確認できませんでした。' };
   }
@@ -2166,6 +1888,7 @@ function updateSceneSettings(payload) {
   try {
     // 全入力の検証が完了してからLockを取得し、競合に備えて対象を再検証する。
     lock = acquireLock_();
+    requireAction_('updateSceneSettings', payload);
     const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
     const snapshot = readSceneRows_(scenesSheet);
     context = getEditableSceneContext_(req.fileId, { scenesSheet: scenesSheet, snapshot: snapshot });
@@ -2246,6 +1969,7 @@ function updateSceneSettings(payload) {
       });
     }
   } catch (e) {
+    rethrowAccessError_(e);
     console.error('[scene-settings] fileId=' + String(req.fileId || '') + ' stage=update:', e && e.message ? e.message : e);
     if (!driveUpdated) {
       return {
@@ -2308,6 +2032,7 @@ function setHomeSceneInternal_(fileId, options) {
   let changedFileIds = [];
   try {
     lock = opts.lockAlreadyHeld ? null : acquireLock_();
+    if (opts.payload) requireAction_('setHomeScene', opts.payload);
     const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
     const snapshot = readSceneRows_(scenesSheet);
     if ((snapshot.duplicateFileIds || []).length > 0) {
@@ -2362,13 +2087,14 @@ function setHomeSceneInternal_(fileId, options) {
   };
 }
 
-/** 編集トークン付きでルート直下のホームシーンを変更する。 */
+/** 管理者としてルート直下のホームシーンを変更する。 */
 function setHomeScene(payload) {
-  assertEditToken_(payload);
+  requireAction_('setHomeScene', payload);
   const fileId = payload && typeof payload === 'object' ? payload.fileId : '';
   try {
-    return setHomeSceneInternal_(fileId);
+    return setHomeSceneInternal_(fileId, { payload });
   } catch (e) {
+    rethrowAccessError_(e);
     console.error('[scene-home] fileId=' + String(fileId || '') + ' stage=update:', e && e.message ? e.message : e);
     return { success: false, error: e && e.message ? e.message : 'ホームシーンを更新できませんでした。' };
   }
@@ -2377,15 +2103,16 @@ function setHomeScene(payload) {
 /**
  * 現在のDrive直下画像と完全一致する順序をscenesの表示順列へ一括保存する。
  *
- * @param {{folderId:string,orderedFileIds:Array<string>,__editToken:string}} payload
+ * @param {{folderId:string,orderedFileIds:Array<string>,__actor:string}} payload
  * @returns {{success:boolean,orderedFileIds?:Array<string>,cacheInvalidated?:boolean,partialSuccess?:boolean,warning?:string,error?:string}}
  */
 function reorderScenes(payload) {
-  assertEditToken_(payload);
+  requireAction_('reorderScenes', payload);
   const request = payload && typeof payload === 'object' ? payload : {};
   let lock = null;
   try {
     lock = acquireLock_();
+    requireAction_('reorderScenes', payload);
 
     if (typeof request.folderId !== 'string' || !request.folderId.trim()) {
       throw new Error('並び替え対象のフォルダIDが指定されていません。');
@@ -2484,6 +2211,7 @@ function reorderScenes(payload) {
       warning: warning
     };
   } catch (e) {
+    rethrowAccessError_(e);
     console.error(
       '[scene-reorder] folderId=' + String(request.folderId || '') + ' stage=update:',
       e && e.message ? e.message : e
@@ -3604,38 +3332,21 @@ function migrateMembers_() {
 //  Web アプリ エントリーポイント
 // ============================================================
 
-/**
- * GET リクエストを受け取り、HTMLページを返す。
- * Googleサイトへの埋め込みを許可するため ALLOWALL を設定する。
- */
+/** 編集入口以外では本人・名簿を読まない。旧 URL は管理者本人にも閲覧専用。 */
 function doGet(e) {
   const params = (e && e.parameter) || {};
   const mode = String(params.mode || '');
-  const requestedEditKey = String(params.editKey || '');
-  const template = HtmlService.createTemplateFromFile(params.deliveryLab === '1' ? 'delivery-lab' : 'index');
-
+  const diagnostic = params.deliveryLab === '1';
+  const template = HtmlService.createTemplateFromFile(diagnostic ? 'delivery-lab' : 'index');
   template.initialMode = mode === 'public' || mode === 'internal' || mode === 'edit' ? mode : '';
-  template.editToken = '';
-  // 閲覧HTMLでは認証用のシート・プロパティ取得を行わない。
-  const acceptedEditKeys = mode === 'edit' && requestedEditKey ? getAcceptedEditKeys_() : [];
-  const configuredEditKey = acceptedEditKeys.length > 0 ? acceptedEditKeys[0] : '';
-  const matchedEditKey = acceptedEditKeys.indexOf(requestedEditKey) !== -1 ? requestedEditKey : '';
+  template.editAccess = mode === 'edit' && !diagnostic && params.editKey === undefined &&
+    params.__editToken === undefined ? getEditAccess_() : null;
 
-  if (mode === 'edit' && configuredEditKey && matchedEditKey) {
-    const editToken = Utilities.getUuid();
-    CacheService.getScriptCache().put(
-      getEditTokenCacheKey_(editToken),
-      getEditTokenCacheValue_(matchedEditKey),
-      EDIT_TOKEN_TTL_SECONDS
-    );
-    template.editToken = editToken;
-  }
-
-  return template
-    .evaluate()
+  const output = template.evaluate()
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
-    .setTitle('360°Viewer - Hemisphere')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    .setTitle('360°Viewer - Hemisphere');
+  if (mode !== 'edit' && !diagnostic) output.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  return output;
 }
 
 const AUDIO_VENDOR_VERSION = '1.50.8';
@@ -3692,11 +3403,11 @@ function locateAudioVendorRegion_(appSource) {
 /**
  * 認証済み編集画面へ音声vendorバンドルを返す。
  *
- * @param {{ __editToken?: string }} payload
+ * @param {{ __actor: string }} payload
  * @returns {{ version: string, source: string }}
  */
 function getAudioVendorBundle(payload) {
-  assertEditToken_(payload);
+  requireAction_('getAudioVendorBundle', payload);
   const appSource = HtmlService.createHtmlOutputFromFile('app').getContent();
   const region = locateAudioVendorRegion_(appSource);
   return { version: AUDIO_VENDOR_VERSION, source: region.source };
@@ -4109,7 +3820,7 @@ function encodeImageBytes_(bytes) {
 }
 
 /** Authorize every read, including cache hits. Never return a signed Drive URL. */
-function readSceneThumbnail_(fileId, persist) {
+function readSceneThumbnail_(fileId, persist, payload) {
   const context = getReadableImageContext_(fileId);
   const metadata = Drive.Files.get(context.fileId, { fields: 'md5Checksum,thumbnailLink' });
   const checksum = String(metadata.md5Checksum || '');
@@ -4140,6 +3851,7 @@ function readSceneThumbnail_(fileId, persist) {
   if (persist && reusable) {
     const lock = acquireLock_();
     try {
+      requireAction_('prepareSceneThumbnail', payload);
       folder = getSceneThumbnailFolder_(true);
       // Another editor may have completed the same generation while we fetched it.
       if (folder && !folder.getFilesByName(name).hasNext()) folder.createFile(blob.setName(name));
@@ -4238,10 +3950,13 @@ function getSceneTileBatch(request) {
 }
 
 function prepareSceneThumbnail(payload) {
+  requireAction_('prepareSceneThumbnail', payload);
   try {
-    assertEditToken_(payload);
-    return readSceneThumbnail_(payload.fileId, true);
-  } catch (error) { return { success: false, error: 'サムネイルを準備できませんでした。' }; }
+    return readSceneThumbnail_(payload.fileId, true, payload);
+  } catch (error) {
+    rethrowAccessError_(error);
+    return { success: false, error: 'サムネイルを準備できませんでした。' };
+  }
 }
 
 /** Read-only diagnostics; returns durations, never tokens or signed Drive URLs. */
@@ -5352,10 +5067,11 @@ function getHotspotAudioFolder_(createIfMissing) {
 
 /** 編集画面から共通Hotspotルートを開くためのURLだけを返す。 */
 function getHotspotFolderUrlForEdit(payload) {
+  requireAction_('getHotspotFolderUrlForEdit', payload);
   let lock = null;
   try {
-    assertEditToken_(payload);
     lock = acquireLock_();
+    requireAction_('getHotspotFolderUrlForEdit', payload);
     const structure = getHotspotFolderStructure_(true);
     const result = { success: true, url: buildHotspotFolderUrl_(structure.rootFolder.getId()) };
     if (structure.warnings && structure.warnings.length > 0) {
@@ -5364,6 +5080,7 @@ function getHotspotFolderUrlForEdit(payload) {
     }
     return result;
   } catch (e) {
+    rethrowAccessError_(e);
     console.error('Hotspotフォルダ取得エラー:', e && e.message ? e.message : e);
     return { success: false, error: 'Hotspotフォルダを開けませんでした。管理者に設定を確認してください。' };
   } finally {
@@ -5373,13 +5090,15 @@ function getHotspotFolderUrlForEdit(payload) {
 
 /** 旧クライアント互換: 子フォルダURLを返すが正式configは共通ルートだけを使用する。 */
 function getHotspotPhotoFolderUrlForEdit(payload) {
+  requireAction_('getHotspotPhotoFolderUrlForEdit', payload);
   let lock = null;
   try {
-    assertEditToken_(payload);
     lock = acquireLock_();
+    requireAction_('getHotspotPhotoFolderUrlForEdit', payload);
     const structure = getHotspotFolderStructure_(true);
     return { success: true, url: buildHotspotFolderUrl_(structure.photoFolder.getId()) };
   } catch (e) {
+    rethrowAccessError_(e);
     console.error('写真フォルダ取得エラー:', e && e.message ? e.message : e);
     return { success: false, error: '写真フォルダを開けませんでした。管理者に設定を確認してください。' };
   } finally {
@@ -5521,13 +5240,15 @@ function normalizeHotspotAudioUpload_(audioUpload) {
 
 /** 編集画面から正式な音声フォルダを開くためのURLだけを返す。 */
 function getHotspotAudioFolderUrlForEdit(payload) {
+  requireAction_('getHotspotAudioFolderUrlForEdit', payload);
   let lock = null;
   try {
-    assertEditToken_(payload);
     lock = acquireLock_();
+    requireAction_('getHotspotAudioFolderUrlForEdit', payload);
     const structure = getHotspotFolderStructure_(true);
     return { success: true, url: buildHotspotFolderUrl_(structure.audioFolder.getId()) };
   } catch (e) {
+    rethrowAccessError_(e);
     console.error('音声フォルダ取得エラー:', e && e.message ? e.message : e);
     return {
       success: false,
@@ -5661,11 +5382,11 @@ function invalidateFolderListCaches_(folderIds) {
 /**
  * 指定した画像ファイルのプロパティを返す。
  *
- * @param {{fileId:string,__editToken:string}} payload 編集トークン付きリクエスト
+ * @param {{fileId:string,__actor:string}} payload 本人切替確認用の識別値を含むリクエスト
  * @returns {{ success: boolean, properties?: Object, error?: string }}
  */
 function getImageFileProperties(payload) {
-  assertEditToken_(payload);
+  requireAction_('getImageFileProperties', payload);
   const fileId = payload && typeof payload === 'object' ? String(payload.fileId || '').trim() : '';
   try {
     if (!fileId) return { success: false, error: 'ファイルIDが指定されていません。' };
@@ -5740,51 +5461,31 @@ function deleteInfoRowsForImage_(fileId, sheet) {
   return rowNumbers.length;
 }
 
-/** シーン削除前に、そのinfo行が参照する写真IDを重複なく収集する。 */
-function collectHotspotPhotoIdsForImage_(fileId, sheet) {
-  const targetSheet = sheet || getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
-  if (!targetSheet) return [];
-  if (!hasReadableInfoSheetSchema_(targetSheet)) {
-    throw new Error('infoシートに未知または想定外のヘッダーがあるため、添付写真を確認できません。');
+// Drive 移動前に添付候補を確定。重複 ID の片方が消えると残った行に別作品の権限が付く恐れがある。
+function getImageDeletionCandidates_(fileId, sheet) {
+  const photos = new Set();
+  const audio = new Set();
+  if (!sheet) return { photos, audio };
+  if (!hasReadableInfoSheetSchema_(sheet)) {
+    throw new Error('infoシートに未知または想定外のヘッダーがあるため、添付を確認できません。');
   }
-  const lastRow = targetSheet.getLastRow();
-  if (lastRow <= 1) return [];
-  const targetId = String(fileId || '');
-  const seen = {};
-  const photoIds = [];
-  targetSheet.getRange(2, 1, lastRow - 1, INFO_HEADERS.length).getValues().forEach(function(row) {
-    if (String(row[1]) !== targetId) return;
-    const photoId = String(row[10] || '').trim();
-    if (!photoId || seen[photoId]) return;
-    seen[photoId] = true;
-    photoIds.push(photoId);
-  });
-  return photoIds;
-}
-
-/** シーン削除前に、そのinfo行が参照する音声IDを重複なく収集する。 */
-function collectHotspotAudioIdsForImage_(fileId, sheet) {
-  const targetSheet = sheet || getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
-  if (!targetSheet) return [];
-  if (!hasReadableInfoSheetSchema_(targetSheet)) {
-    throw new Error('infoシートに未知または想定外のヘッダーがあるため、添付音声を確認できません。');
-  }
-  const lastRow = targetSheet.getLastRow();
-  if (lastRow <= 1) return [];
-  const targetId = String(fileId || '');
-  const seen = {};
-  const audioIds = [];
-  targetSheet.getRange(2, 1, lastRow - 1, INFO_HEADERS.length).getValues().forEach(function(row) {
-    if (String(row[1]) !== targetId) return;
+  const count = sheet.getLastRow() - 1;
+  if (count <= 0) return { photos, audio };
+  const rows = sheet.getRange(2, 1, count, INFO_HEADERS.length).getValues();
+  const counts = hotspotIdCounts_(rows.map(row => row[ID_COL_INDEX]));
+  let ambiguous = false;
+  for (const row of rows) {
+    if (String(row[1]) !== fileId) continue;
+    const id = String(row[ID_COL_INDEX] || '').trim();
+    if (id && counts.get(id) > 1) ambiguous = true;
+    const photoId = String(row[INFO_COLUMN_INDEX.photoId] || '').trim();
     const audioId = String(row[AUDIO_ID_COL_INDEX] || '').trim();
-    if (!audioId || seen[audioId]) return;
-    seen[audioId] = true;
-    audioIds.push(audioId);
-  });
-  return audioIds;
+    if (photoId) photos.add(photoId);
+    if (audioId) audio.add(audioId);
+  }
+  return { photos, audio, ambiguous };
 }
 
-/** 明示削除時にだけ、対象ファイルIDのscenes行をすべて除去する。 */
 function deleteSceneRowsForFileId_(fileId, sheet) {
   const targetSheet = sheet || getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
   if (!targetSheet) return 0;
@@ -5807,12 +5508,13 @@ function deleteSceneRowsForFileId_(fileId, sheet) {
  * @returns {{ success: boolean, deletedHotspots?: number, error?: string }}
  */
 function deleteImageFile(payload) {
-  assertEditToken_(payload);
+  requireAction_('deleteImageFile', payload);
   let lock = null;
   let targetId = '';
   let driveDeleted = false;
   try {
     lock = acquireLock_();
+    requireAction_('deleteImageFile', payload);
     const fileId = payload && typeof payload === 'object' ? payload.fileId : payload;
     targetId = String(fileId || '').trim();
     if (!targetId) return { success: false, error: 'ファイルIDが指定されていません。' };
@@ -5824,8 +5526,9 @@ function deleteImageFile(payload) {
     const ss = getAppSpreadsheet_();
     const infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
     // Driveを変更する前にinfoスキーマと整理候補を確定し、未知N列を音声IDとして誤読しない。
-    const attachmentCleanupCandidates = collectHotspotPhotoIdsForImage_(targetId, infoSheet);
-    const audioCleanupCandidates = collectHotspotAudioIdsForImage_(targetId, infoSheet);
+    const candidates = getImageDeletionCandidates_(targetId, infoSheet);
+    // 重複IDは片方だけ残っても作者を確定できない。整理が終わるまでDriveやinfoを変更しない。
+    if (candidates.ambiguous) pruneHotspotOwners_(ss);
     file.setTrashed(true);
     driveDeleted = true;
 
@@ -5847,7 +5550,15 @@ function deleteImageFile(payload) {
     }
 
     if (infoDeleted && infoSheet) {
-      attachmentCleanupCandidates.forEach(function(photoId) {
+      try {
+        pruneHotspotOwners_(ss);
+      } catch (ownerError) {
+        // info が正本。所有者の復元を推測せず、次の整理で再試行できるよう添付も残す。
+        warnings.push('所有者記録の整理に失敗しました。添付を保持しました。管理者が整理を再実行してください。');
+        candidates.photos.clear();
+        candidates.audio.clear();
+      }
+      candidates.photos.forEach(function(photoId) {
         try {
           cleanupOrphanedHotspotPhoto_(photoId, infoSheet);
         } catch (cleanupError) {
@@ -5859,7 +5570,7 @@ function deleteImageFile(payload) {
           );
         }
       });
-      audioCleanupCandidates.forEach(function(audioId) {
+      candidates.audio.forEach(function(audioId) {
         try {
           cleanupOrphanedHotspotAudio_(audioId, infoSheet);
         } catch (cleanupError) {
@@ -5906,6 +5617,7 @@ function deleteImageFile(payload) {
       warnings: warnings
     };
   } catch (e) {
+    rethrowAccessError_(e);
     console.error(
       '[scene-mutation] fileId=' + targetId + ' stage=delete-drive:',
       e && e.message ? e.message : e
@@ -7019,101 +6731,160 @@ function extractHeadingFromBlob_(blob) {
  * @returns {{ success: boolean, partialSuccess?:boolean, file?:Object, sceneRegistered?:boolean, warning?:string, error?:string }}
  */
 function uploadImageToDrive(payload, fileName, mimeType, is2D) {
-  assertEditToken_(payload);
-  let createdFile = null;
-  let uploadFolderId = '';
-  let rootFolderId = '';
-  let req = null;
-  let cacheInvalidated = true;
-  const mutationWarnings = [];
+  requireAction_('uploadImageToDrive', payload);
+  const lock = acquireLock_();
   try {
-    req = normalizeUploadPayload_(payload, fileName, mimeType, is2D);
-    const config = getAppConfig_();
-    const folderUrl = config['IMAGE_DRIVE_URL'] || '';
-    if (!folderUrl) throw new Error('IMAGE_DRIVE_URL が設定されていません。config シートを確認してください。');
-
-    rootFolderId = extractDriveFolderId_(folderUrl);
-    if (!rootFolderId) throw new Error('IMAGE_DRIVE_URL にはフォルダのURLを設定してください（ファイルURLは不可）。');
-
-    // targetFolderId が指定されている場合はそのフォルダへ、なければルートフォルダへ
-    uploadFolderId = req.targetFolderId || rootFolderId;
-    if (!isDriveFolderWithinRoot_(uploadFolderId, rootFolderId)) {
-      throw new Error('アップロード先は設定済みルートフォルダの配下を指定してください。');
-    }
-    if (req.setAsHome && uploadFolderId !== rootFolderId) {
-      throw new Error('ホームに設定できるのはルートフォルダへアップロードする画像だけです。');
-    }
-    const folder = DriveApp.getFolderById(uploadFolderId);
-
-    // data URI プレフィックス（"data:image/jpeg;base64,"）を除去
-    let base64Data = req.base64;
-    const commaIdx = base64Data.indexOf(',');
-    if (commaIdx !== -1) base64Data = base64Data.slice(commaIdx + 1);
-    if (!base64Data) throw new Error('画像データが空です。');
-
-    const blob = Utilities.newBlob(
-      Utilities.base64Decode(base64Data),
-      req.mimeType,
-      req.fileName
-    );
-
-    createdFile = folder.createFile(blob);
+    requireAction_('uploadImageToDrive', payload);
+    let createdFile = null;
+    let uploadFolderId = '';
+    let rootFolderId = '';
+    let req = null;
+    let cacheInvalidated = true;
+    const mutationWarnings = [];
     try {
-      createdFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-    } catch (sharingErr) {
-      console.warn('setSharing スキップ（権限制限の可能性）:', sharingErr.message);
+      req = normalizeUploadPayload_(payload, fileName, mimeType, is2D);
+      const config = getAppConfig_();
+      const folderUrl = config['IMAGE_DRIVE_URL'] || '';
+      if (!folderUrl) throw new Error('IMAGE_DRIVE_URL が設定されていません。config シートを確認してください。');
+
+      rootFolderId = extractDriveFolderId_(folderUrl);
+      if (!rootFolderId) throw new Error('IMAGE_DRIVE_URL にはフォルダのURLを設定してください（ファイルURLは不可）。');
+
+      // targetFolderId が指定されている場合はそのフォルダへ、なければルートフォルダへ
+      uploadFolderId = req.targetFolderId || rootFolderId;
+      if (!isDriveFolderWithinRoot_(uploadFolderId, rootFolderId)) {
+        throw new Error('アップロード先は設定済みルートフォルダの配下を指定してください。');
+      }
+      if (req.setAsHome && uploadFolderId !== rootFolderId) {
+        throw new Error('ホームに設定できるのはルートフォルダへアップロードする画像だけです。');
+      }
+      const folder = DriveApp.getFolderById(uploadFolderId);
+
+      // data URI プレフィックス（"data:image/jpeg;base64,"）を除去
+      let base64Data = req.base64;
+      const commaIdx = base64Data.indexOf(',');
+      if (commaIdx !== -1) base64Data = base64Data.slice(commaIdx + 1);
+      if (!base64Data) throw new Error('画像データが空です。');
+
+      const blob = Utilities.newBlob(
+        Utilities.base64Decode(base64Data),
+        req.mimeType,
+        req.fileName
+      );
+
+      createdFile = folder.createFile(blob);
+      try {
+        createdFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      } catch (sharingErr) {
+        console.warn('setSharing スキップ（権限制限の可能性）:', sharingErr.message);
+      }
+    } catch (e) {
+      console.error(
+        '[scene-mutation] fileId=' + (createdFile ? createdFile.getId() : '') + ' stage=upload-drive:',
+        e && e.message ? e.message : e
+      );
+      return { success: false, driveUpdated: !!createdFile, error: e.message };
     }
-  } catch (e) {
-    console.error(
-      '[scene-mutation] fileId=' + (createdFile ? createdFile.getId() : '') + ' stage=upload-drive:',
-      e && e.message ? e.message : e
-    );
-    return { success: false, driveUpdated: !!createdFile, error: e.message };
-  }
 
-  const fileId = createdFile.getId();
-  cacheInvalidated = invalidateFolderListCaches_([rootFolderId, uploadFolderId]);
-  if (!cacheInvalidated) {
-    mutationWarnings.push('Driveへの保存は完了しましたが、フォルダ一覧キャッシュの無効化に失敗しました。');
-    console.error(
-      '[scene-mutation] fileId=' + fileId + ' stage=upload-cache:',
-      'folder list cache invalidation failed'
-    );
-  }
-  const explicitType = req.is2D ? SCENE_TYPE_2D : SCENE_TYPE_360;
-  const fallbackFile = {
-    id: fileId,
-    name: createdFile.getName(),
-    driveName: createdFile.getName(),
-    displayName: createdFile.getName(),
-    parentFolderId: uploadFolderId,
-    type: explicitType,
-    sceneType: explicitType,
-    isHome: false,
-    displayOrder: null,
-    order: null,
-    northOffset: null,
-    northOffsetSource: ''
-  };
-
-  try {
-    const overrides = {};
-    overrides[fileId] = {
-      type: explicitType,
+    const fileId = createdFile.getId();
+    cacheInvalidated = invalidateFolderListCaches_([rootFolderId, uploadFolderId]);
+    if (!cacheInvalidated) {
+      mutationWarnings.push('Driveへの保存は完了しましたが、フォルダ一覧キャッシュの無効化に失敗しました。');
+      console.error(
+        '[scene-mutation] fileId=' + fileId + ' stage=upload-cache:',
+        'folder list cache invalidation failed'
+      );
+    }
+    const explicitType = req.is2D ? SCENE_TYPE_2D : SCENE_TYPE_360;
+    const fallbackFile = {
+      id: fileId,
+      name: createdFile.getName(),
+      driveName: createdFile.getName(),
       displayName: createdFile.getName(),
-      isHome: false
+      parentFolderId: uploadFolderId,
+      type: explicitType,
+      sceneType: explicitType,
+      isHome: false,
+      displayOrder: null,
+      order: null,
+      northOffset: null,
+      northOffsetSource: ''
     };
-    const synced = getConfigFromFolder_(uploadFolderId, {
-      forceRefresh: true,
-      rootFolderId: rootFolderId,
-      newSceneOverridesByFileId: overrides
-    });
-    if (!synced || synced.error) {
+
+    try {
+      const overrides = {};
+      overrides[fileId] = {
+        type: explicitType,
+        displayName: createdFile.getName(),
+        isHome: false
+      };
+      const synced = getConfigFromFolder_(uploadFolderId, {
+        lockAlreadyHeld: true,
+        forceRefresh: true,
+        rootFolderId: rootFolderId,
+        newSceneOverridesByFileId: overrides
+      });
+      if (!synced || synced.error) {
+        const warning = 'Driveへの保存は完了しましたが、scenes同期に失敗しました。次回の一覧同期で再登録してください。';
+        const warnings = mutationWarnings.concat([warning]);
+        console.error(
+          '[scene-mutation] fileId=' + fileId + ' stage=upload-scenes:',
+          synced && synced.error ? synced.error : 'unknown scenes sync error'
+        );
+        return {
+          success: true,
+          partialSuccess: true,
+          driveUpdated: true,
+          sceneRegistered: false,
+          homeSet: false,
+          cacheInvalidated: cacheInvalidated,
+          file: fallbackFile,
+          warning: warnings.join('\n'),
+          warnings: warnings,
+          error: warning
+        };
+      }
+      let joinedFile = (synced.images || []).filter(function(item) {
+        return String(item.id || '') === fileId;
+      })[0] || fallbackFile;
+      let homeSet = false;
+      if (req.setAsHome) {
+        try {
+          const homeResult = setHomeSceneInternal_(fileId, { lockAlreadyHeld: true });
+          if (!homeResult || !homeResult.success) {
+            throw new Error(homeResult && homeResult.error ? homeResult.error : 'ホーム設定に失敗しました。');
+          }
+          homeSet = true;
+          joinedFile = Object.assign({}, joinedFile, homeResult.scene || {}, { id: fileId, fileId: fileId });
+          if (homeResult.partialSuccess) {
+            mutationWarnings.push(homeResult.warning || 'ホーム設定後のキャッシュ更新に失敗しました。');
+            cacheInvalidated = false;
+          }
+        } catch (homeError) {
+          mutationWarnings.push('Drive保存とscenes登録は完了しましたが、ホーム設定に失敗しました。右クリックメニューから再設定してください。');
+          console.error(
+            '[scene-mutation] fileId=' + fileId + ' stage=upload-home:',
+            homeError && homeError.message ? homeError.message : homeError
+          );
+        }
+      }
+      return {
+        success: true,
+        partialSuccess: mutationWarnings.length > 0,
+        driveUpdated: true,
+        sceneRegistered: true,
+        homeSet: homeSet,
+        cacheInvalidated: cacheInvalidated,
+        file: joinedFile,
+        warning: mutationWarnings.join('\n'),
+        warnings: mutationWarnings
+      };
+    } catch (sceneError) {
       const warning = 'Driveへの保存は完了しましたが、scenes同期に失敗しました。次回の一覧同期で再登録してください。';
       const warnings = mutationWarnings.concat([warning]);
       console.error(
         '[scene-mutation] fileId=' + fileId + ' stage=upload-scenes:',
-        synced && synced.error ? synced.error : 'unknown scenes sync error'
+        sceneError && sceneError.message ? sceneError.message : sceneError
       );
       return {
         success: true,
@@ -7128,60 +6899,8 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
         error: warning
       };
     }
-    let joinedFile = (synced.images || []).filter(function(item) {
-      return String(item.id || '') === fileId;
-    })[0] || fallbackFile;
-    let homeSet = false;
-    if (req.setAsHome) {
-      try {
-        const homeResult = setHomeSceneInternal_(fileId);
-        if (!homeResult || !homeResult.success) {
-          throw new Error(homeResult && homeResult.error ? homeResult.error : 'ホーム設定に失敗しました。');
-        }
-        homeSet = true;
-        joinedFile = Object.assign({}, joinedFile, homeResult.scene || {}, { id: fileId, fileId: fileId });
-        if (homeResult.partialSuccess) {
-          mutationWarnings.push(homeResult.warning || 'ホーム設定後のキャッシュ更新に失敗しました。');
-          cacheInvalidated = false;
-        }
-      } catch (homeError) {
-        mutationWarnings.push('Drive保存とscenes登録は完了しましたが、ホーム設定に失敗しました。右クリックメニューから再設定してください。');
-        console.error(
-          '[scene-mutation] fileId=' + fileId + ' stage=upload-home:',
-          homeError && homeError.message ? homeError.message : homeError
-        );
-      }
-    }
-    return {
-      success: true,
-      partialSuccess: mutationWarnings.length > 0,
-      driveUpdated: true,
-      sceneRegistered: true,
-      homeSet: homeSet,
-      cacheInvalidated: cacheInvalidated,
-      file: joinedFile,
-      warning: mutationWarnings.join('\n'),
-      warnings: mutationWarnings
-    };
-  } catch (sceneError) {
-    const warning = 'Driveへの保存は完了しましたが、scenes同期に失敗しました。次回の一覧同期で再登録してください。';
-    const warnings = mutationWarnings.concat([warning]);
-    console.error(
-      '[scene-mutation] fileId=' + fileId + ' stage=upload-scenes:',
-      sceneError && sceneError.message ? sceneError.message : sceneError
-    );
-    return {
-      success: true,
-      partialSuccess: true,
-      driveUpdated: true,
-      sceneRegistered: false,
-      homeSet: false,
-      cacheInvalidated: cacheInvalidated,
-      file: fallbackFile,
-      warning: warnings.join('\n'),
-      warnings: warnings,
-      error: warning
-    };
+  } finally {
+    lock.releaseLock();
   }
 }
 
@@ -7416,10 +7135,11 @@ function createStudentSheetFromMenu() {
   let officialId = '';
   let lock = null;
   try {
-    container = getSpreadsheetMenuContainer_();
+    container = getOwnerMenuContainer_();
     lock = acquireLock_();
     let result;
     try {
+      getOwnerMenuContainer_();
       officialId = getStudentSheetId_();
       if (officialId) {
         const existing = getStudentSheetContext_({ repairHeaders: true });
@@ -7439,7 +7159,7 @@ function createStudentSheetFromMenu() {
       lock = null;
     }
 
-    // フォルダ同期が同じスクリプトロックを使うため、参照保存後に解放してから更新する。
+    // 入力規則の更新も同じスクリプトロックを使うため、参照保存後に解放してから更新する。
     const dropdownResult = updateStudentSheetDropdowns_();
     const warning = dropdownResult.success
       ? ''
@@ -7531,7 +7251,7 @@ function createStudentSheet_() {
 function updateStudentSheetDropdownsFromMenu() {
   let container = null;
   try {
-    container = getSpreadsheetMenuContainer_();
+    container = getOwnerMenuContainer_();
     const result = updateStudentSheetDropdowns_();
     if (result.success) {
       container.toast('一括入力用スプシの入力規則を更新しました。', '一括入力用スプシ', 5);
@@ -7555,12 +7275,12 @@ function updateStudentSheetDropdownsFromMenu() {
  *一括入力用スプレッドシートの B列・F列・G列に、
  * config シートの画像名一覧を使ったプルダウン入力規則をセットする。
  *
- * @param {{ __editToken?: string }} payload
+ * @param {{ __actor: string }} payload
  * @returns {{ success: boolean, error?: string }}
  */
 function updateStudentSheetDropdowns(payload) {
-  assertEditToken_(payload);
-  return updateStudentSheetDropdowns_();
+  requireAction_('updateStudentSheetDropdowns', payload);
+  return updateStudentSheetDropdowns_(payload);
 }
 
 /**
@@ -7568,8 +7288,11 @@ function updateStudentSheetDropdowns(payload) {
  *
  * @returns {{ success: boolean, error?: string }}
  */
-function updateStudentSheetDropdowns_() {
+function updateStudentSheetDropdowns_(payload) {
+  const lock = acquireLock_();
   try {
+    if (payload) requireAction_('updateStudentSheetDropdowns', payload);
+    else getOwnerMenuContainer_();
     // 1. 正式IDから外部シートを開き、URLと空ヘッダーを修復する
     const studentContext = getStudentSheetContext_({ repairHeaders: true });
     const studentSheet = studentContext.sheet;
@@ -7583,7 +7306,7 @@ function updateStudentSheetDropdowns_() {
     }
 
     // 3. フォルダ内の画像名リストを取得
-    const folderResult = getConfigFromFolder_(folderId, { rootFolderId: folderId });
+    const folderResult = getConfigFromFolder_(folderId, { rootFolderId: folderId, lockAlreadyHeld: true });
     if (folderResult.error) return { success: false, error: folderResult.error };
 
     const imageNames = folderResult.images
@@ -7608,8 +7331,11 @@ function updateStudentSheetDropdowns_() {
     return { success: true };
 
   } catch (e) {
+    rethrowAccessError_(e);
     console.error('updateStudentSheetDropdowns エラー:', e.message);
     return { success: false, error: e.message };
+  } finally {
+    lock.releaseLock();
   }
 }
 
@@ -7618,12 +7344,12 @@ function updateStudentSheetDropdowns_() {
  * 一括入力用スプレッドシートの未処理行（H列が「済」でない行）を読み込み、
  * info シートに一括追記する。追記後、対象行の H列を「済」に更新する。
  *
- * @param {{ __editToken?: string }} payload
+ * @param {{ __actor: string }} payload
  * @returns {{ success: boolean, count: number, error?: string }}
  */
 function bulkImportStudentSheet(payload) {
-  assertEditToken_(payload);
-  return importDataFromStudentSheet_();
+  requireAction_('bulkImportStudentSheet', payload);
+  return importDataFromStudentSheet_('bulkImportStudentSheet', payload);
 }
 
 /**
@@ -7632,7 +7358,7 @@ function bulkImportStudentSheet(payload) {
 function bulkImportStudentSheetFromMenu() {
   let container = null;
   try {
-    container = getSpreadsheetMenuContainer_();
+    container = getOwnerMenuContainer_();
     const result = importDataFromStudentSheet_();
     if (result.success) {
       const skippedMessage = Number(result.skipped || 0) > 0
@@ -7655,14 +7381,14 @@ function bulkImportStudentSheetFromMenu() {
 }
 
 /**
- * 旧UI呼び出し名との互換用。編集トークンは必須。
+ * 旧UI呼び出し名との互換用。管理者限定。
  *
- * @param {{ __editToken?: string }} payload
+ * @param {{ __actor: string }} payload
  * @returns {{ success: boolean, count: number, error?: string }}
  */
 function importDataFromStudentSheet(payload) {
-  assertEditToken_(payload);
-  return importDataFromStudentSheet_();
+  requireAction_('importDataFromStudentSheet', payload);
+  return importDataFromStudentSheet_('importDataFromStudentSheet', payload);
 }
 
 /**
@@ -7670,9 +7396,11 @@ function importDataFromStudentSheet(payload) {
  *
  * @returns {{ success: boolean, count: number, error?: string }}
  */
-function importDataFromStudentSheet_() {
+function importDataFromStudentSheet_(action, payload) {
   const lock = acquireLock_();
   try {
+    if (action) requireAction_(action, payload);
+    else getOwnerMenuContainer_();
     // 1. 正式IDから外部シートを開き、URLと空ヘッダーを修復する
     const studentContext = getStudentSheetContext_({ repairHeaders: true });
     const studentSheet = studentContext.sheet;
@@ -7755,8 +7483,8 @@ function importDataFromStudentSheet_() {
       infoRows.push([
         Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy/MM/dd HH:mm:ss'),
         sceneId,
-        label,
-        desc,
+        protectSceneDisplayNameForSheet_(label),
+        protectSceneDisplayNameForSheet_(desc),
         linkUrl,
         0,                    // Pitch
         0,                    // Yaw
@@ -7802,6 +7530,7 @@ function importDataFromStudentSheet_() {
     };
 
   } catch (e) {
+    rethrowAccessError_(e);
     console.error('importDataFromStudentSheet エラー:', e.message);
     return { success: false, count: 0, error: e.message };
   } finally {

@@ -108,43 +108,43 @@
 
 - [x] `tests/classroom-import.test.js` に2ページ以上のクラスと生徒、担当外、空名簿、メール欠落、権限不足、途中失敗、同じページの反復、確認後の担当変更を用意。`node --test tests/classroom-import.test.js` で失敗時に登録0件を確認する。
 - [x] 新規 `src/server/classroom.js` の `listClassroomCourses` と `listClassroomStudents` は設置者本人と実行者の一致を確認してからAPIを呼ぶ。`Classroom.Courses.list({teacherId:'me', courseStates:['ACTIVE']})` で担当を限定し、選択先が担当内か再確認して `Classroom.Courses.Students.list` を使う。両方とも `nextPageToken` がなくなるまで同じ条件で取得する。
-- [ ] 氏名は候補確認中だけ使用し、メールは個別に表示できるようにする。確定時に担当と選択した生徒の所属・メールを再照合する。候補が変化した場合は再確認を求める。名簿全体、氏名、クラスIDをログ・ブラウザ永続領域・共有キャッシュに残さない。Classroom側への書込や招待メール送信は行わない。
+- [x] 氏名は候補確認中だけ使用し、メールは個別に表示できるようにする。確定時に担当と選択した生徒の所属・メールを再照合する。候補が変化した場合は再確認を求める。名簿全体、氏名、クラスIDをログ・ブラウザ永続領域・共有キャッシュに残さない。Classroom側への書込や招待メール送信は行わない。
 - [ ] `docs/classroom-setup.md` に任意の高度なサービス Classroom v1 と `classroom.courses.readonly`、`classroom.rosters.readonly`、`classroom.profile.emails` の設定手順を記す。`appsscript.json` の既存Drive設定を維持し、連携しない環境でClassroomの承認を要求しないことを検証する。連携未設定ならメール貼付を案内する。
 
 ### I　共通の権限判定を統合する
 
 - [x] 主担当が `scripts/build-app.js` の組み立て順と `src/server/access.js` の `requireAction_(action, target)` を確定する。`resolveActor_()` から `{role, memberId, groupId, scope}` を内部用に得る。許可する操作を明示列挙し、不明な操作は拒否する。新しい原本の試験は統合前も個別に読み込めるようにする。
-- [ ] 編集入口では `canEdit` と `canManage`、本人の切替検知に必要な不透明な識別値だけを返す。識別値自体には権限を持たせない。保存時は最新の本人・対象・範囲を照合し、表示時と別人なら書込を止める。クライアントに渡す可否は表示用に限定する。
-- [ ] `IDENTITY_UNAVAILABLE`、`ACCOUNT_CHANGED`、`EDIT_FORBIDDEN`、`OWNER_ONLY`、`CLASSROOM_UNAVAILABLE`、`ROSTER_CHANGED` のエラーコードを統一する。旧文面で再認証しない。`npm run build:app` と `npm run check` を実行する。本人確認・名簿操作の関数はこの時点では非公開に保ち、全入口と保存側を統合してから公開する。
+- [x] 編集入口では `canEdit` と `canManage`、本人の切替検知に必要な不透明な識別値だけを返す。識別値自体には権限を持たせない。保存時は最新の本人・対象・範囲を照合し、表示時と別人なら書込を止める。クライアントに渡す可否は表示用に限定する。
+- [x] `IDENTITY_UNAVAILABLE`、`ACCOUNT_CHANGED`、`EDIT_FORBIDDEN`、`OWNER_ONLY`、`CLASSROOM_UNAVAILABLE`、`ROSTER_CHANGED` のエラーコードを統一する。旧文面で再認証しない。`npm run build:app` と `npm run check` を実行する。本人確認・名簿操作の関数はこの時点では非公開に保ち、全入口と保存側を統合してから公開する。
 
 ## 第3段階　画面、保存処理、旧版からの移行
 
 ### D　期限付きトークンを廃止し、全入口を確認する
 
-- [ ] `tests/edit-token.test.js` と `tests/hotspot-edit-session.test.js` の旧契約を置き換える。時刻を6時間超・翌日・30日後へ進め、キャッシュを空にしても編集できることを確認する。同じタブで停止、本人変更、ログアウト後の保存要求は書込0件、再送0回とする。
-- [ ] `src/server/access.js`、`src/server/main.js`、`src/client/edit.js`、`index.html` の `doGet`、`assertEditToken_`、`refreshEditToken`、`window.__EDIT_TOKEN__`、`refreshHotspotEditToken`、`runHotspotEditRequest` を棚卸しし、共有キー照合・期限・再発行・再送の処理を除去する。旧キー付きリクエストは閲覧扱いとし、キーのない編集入口へ案内する。
-- [ ] 公開・埋め込み・QR・診断画面は閲覧専用で名簿取得を行わない。通常の編集入口だけが本人確認を行う。編集・管理画面への外部埋め込みを許可せず、`ALLOWALL` は公開閲覧用だけに限定する。`getConfig`、共有URL、HTML、履歴、先読みキャッシュに個人情報を混ぜない。
-- [ ] 0 で列挙した全関数を `tests/member-actions.test.js` で権限表と照合する。設定、写真の追加・削除、順番、初期シーン、素材フォルダ取得、一括入力、シート側メニューも管理者限定。公開読取に含まれる既存のサムネイル生成などの副作用は対象範囲を確認する。新しい公開関数に分類漏れがあれば試験を失敗させる。D は全体の検査と `src/server/main.js`、E は `src/server/hotspots.js`、H は `src/server/setup.js` 内の権限確認を担当する。
-- [ ] `node --test tests/edit-token.test.js tests/hotspot-edit-session.test.js tests/member-actions.test.js tests/share-url.test.js tests/qr-code.test.js` を実行。旧トークンを前提とするREADMEの該当箇所と試験は D のコミットで一緒に更新し、U で設置手順全体を照合する。権限を失ったら編集操作を閉じ、未保存の状態と保存失敗を明示する。別人に切り替わった場合は前の利用者の下書きや名簿を表示しない。
+- [x] `tests/edit-token.test.js` と `tests/hotspot-edit-session.test.js` の旧契約を置き換える。時刻を6時間超・翌日・30日後へ進め、キャッシュを空にしても編集できることを確認する。同じタブで停止、本人変更、ログアウト後の保存要求は書込0件、再送0回とする。
+- [x] `src/server/access.js`、`src/server/main.js`、`src/client/edit.js`、`index.html` の `doGet`、`assertEditToken_`、`refreshEditToken`、`window.__EDIT_TOKEN__`、`refreshHotspotEditToken`、`runHotspotEditRequest` を棚卸しし、共有キー照合・期限・再発行・再送の処理を除去する。旧キー付きリクエストは閲覧扱いとし、キーのない編集入口へ案内する。
+- [x] 公開・埋め込み・QR・診断画面は閲覧専用で名簿取得を行わない。通常の編集入口だけが本人確認を行う。編集・管理画面への外部埋め込みを許可せず、`ALLOWALL` は公開閲覧用だけに限定する。`getConfig`、共有URL、HTML、履歴、先読みキャッシュに個人情報を混ぜない。
+- [x] 0 で列挙した全関数を `tests/member-actions.test.js` で権限表と照合する。設定、写真の追加・削除、順番、初期シーン、素材フォルダ取得、一括入力、シート側メニューも管理者限定。公開読取に含まれる既存のサムネイル生成などの副作用は対象範囲を確認する。新しい公開関数に分類漏れがあれば試験を失敗させる。D は全体の検査と `src/server/main.js`、E は `src/server/hotspots.js`、H は `src/server/setup.js` 内の権限確認を担当する。
+- [x] `node --test tests/edit-token.test.js tests/hotspot-edit-session.test.js tests/member-actions.test.js tests/share-url.test.js tests/qr-code.test.js` を実行。旧トークンを前提とするREADMEの該当箇所と試験は D のコミットで一緒に更新し、U で設置手順全体を照合する。権限を失ったら編集操作を閉じ、未保存の状態と保存失敗を明示する。別人に切り替わった場合は前の利用者の下書きや名簿を表示しない。
 
 ### E　作成者と添付ファイルを保護する
 
-- [ ] `tests/hotspot-ownership.test.js` で本人・同じ班・別班・所属なし・転班・旧スポット・一括入力・同じ添付の共用・失敗途中を検証する。`node --test tests/hotspot-ownership.test.js tests/hotspot-data-integrity.test.js tests/audio-editor-integration.test.js` を使う。
+- [x] `tests/hotspot-ownership.test.js` で本人・同じ班・別班・所属なし・転班・旧スポット・一括入力・同じ添付の共用・失敗途中を検証する。`node --test tests/hotspot-ownership.test.js tests/hotspot-data-integrity.test.js tests/audio-editor-integration.test.js` を使う。
 - [x] `src/server/hotspots.js` と新規 `src/server/ownership.js` で `info` の14列を維持する。非公開の `hotspotOwners` シートに `hotspotId, memberId, groupIdAtCreation` を記録する。`saveHotspot` でサーバーが発行したIDと本人を紐付け、移動・更新で作者を変更しない。旧データ・一括取込・所有者不明・重複IDは管理者のみ扱えるようにする。
 - [x] `canEditHotspot_(actor, owner)` で `self` は本人、`group` は本人または同じ有効な班、`all` は作者を特定できる生徒の作品を対象にする。班判定では空の班を除外し、作成時の班と作者・操作者の現所属を照合する。管理者作成分は管理者に限定する。
 - [x] `saveHotspot`、`updateHotspot`、`deleteHotspot` はロック内で最新の権限を再確認してからDrive・シートに書く。名簿停止と同じロックを使い、二重取得しない。所有記録と本体の片方だけが失敗した場合の回復を試験する。権限や所有者を推測して補完しない。
-- [ ] `deleteImageFile` と一括入力の連携箇所を D と照合し、所有記録を孤立させない。添付の差替え・削除は他の参照があれば元ファイルを保つ。公開 `loadHotspots` の返却形式に名簿を追加しない。編集時は現在のシーンに限り操作可能なIDを一括で返す。スポットごとの追加RPCは0件。
+- [x] `deleteImageFile` と一括入力の連携箇所を D と照合し、所有記録を孤立させない。添付の差替え・削除は他の参照があれば元ファイルを保つ。公開 `loadHotspots` の返却形式に名簿を追加しない。編集時は現在のシーンに限り操作可能なIDを一括で返す。スポットごとの追加RPCは0件。
 
 ### F　管理者が迷わず登録できる画面
 
 - [x] 新規 `tests/browser/members.spec.js` と `tests/browser/harness-server.js` に管理者・編集者・閲覧者の模擬応答を追加。`npx playwright test tests/browser/members.spec.js` で35人の選択、取消、同姓同名、再取込、班停止・再開、権限変更、狭い画面を確認する。
 - [x] 新規 `src/client/members.js` と `index.html`、`styles.html` のメンバー管理部分を担当。既存の端のパネルとスマホの下部シートを再利用する。編集者と閲覧者には管理項目を出さない。氏名や班名は文字列として描画する。
 - [x] クラスとセクション → 生徒選択 → 班と範囲 → 追加予定人数と除外理由 → 確定の順に進める。同姓同名や氏名欠落は個別確認できるようにする。取消と未確定の画面離脱は登録0件、確定ボタンの連打は1回、結果不明なら名簿の再確認に誘導する。
-- [ ] `src/client/edit.js` の編集入口と `index.html` の初期設定は D、管理パネルは F が担当。D・E・F・H の追加原本の組み立て設定、共通の要素とイベント配線は主担当が統合する。管理パネルを閉じたら候補を破棄し、元のツアー位置に戻す。
+- [x] `src/client/edit.js` の編集入口と `index.html` の初期設定は D、管理パネルは F が担当。D・E・F・H の追加原本の組み立て設定、共通の要素とイベント配線は主担当が統合する。管理パネルを閉じたら候補を破棄し、元のツアー位置に戻す。
 
 ### H　既存ツアーを安全に移す
 
-- [ ] `tests/member-migration.test.js` と新規 `src/server/migration.js` に、未移行、移行中断、旧キー残存、古いタブ、コピー先、再実行の試験を作る。`node --test tests/member-migration.test.js tests/sheet-foundation.test.js` で、準備中は編集不可、既存ID・写真・音声・取込状態が不変と確認する。
+- [x] `tests/member-migration.test.js` と新規 `src/server/migration.js` に、未移行、移行中断、旧キー残存、古いタブ、コピー先、再実行の試験を作る。`node --test tests/member-migration.test.js tests/sheet-foundation.test.js` で、準備中は編集不可、既存ID・写真・音声・取込状態が不変と確認する。
 - [x] `src/server/setup.js` と `docs/member-migration.md` に新規設置と既存移行を分けて記載。既存は設置者が親シート・配布版・旧デプロイ一覧・共有範囲を点検し、非公開のバックアップを取る。読み取り専用の事前確認で対象件数と問題だけを返す。
 - [ ] 試験コピーで旧版の書込を停止し、旧デプロイを無効化または更新する。`config` と Script Properties の旧キー・編集URL、旧発行メニューを無効にし、旧URL・旧トークンの両方で実際に保存できないことを確認する。時間経過だけを失効の証拠にしない。
 - [x] `migrating` から `members` への切替は、設置者と親の一致、名簿・所有者記録、旧経路停止がすべて確認できた場合に限る。中断時は進捗を非公開で照合して再開する。復旧時に旧共有キーを自動復活させない。未移行の既存ツアーへ新コードを一括配布しない。
@@ -188,3 +188,5 @@
 - B　Orca `hem-class-b`、GPT-6.3 Astra xhigh、`e686b87` → `fee6b6c`。名簿・班・停止と再開・取込19件、Node 489件成功。主担当も単独19件を確認。実際の管理者判定とCの接続は I で確認。
 - I　主担当が `2011bad` にA・B・Cの組立と共通判定を実装。生成物で結合10件と全538件成功。氏名や名簿の返却を増やさず、編集入口用の表示情報・切替識別値、6種の拒否、ロック中の変更と書込0件を検証。公開関数は従来の39件のまま。Iの入口・保存と旧再認証廃止の判定は D・E の実経路との結合時に再確認する。
 - E・F・H　Orca GPT-6.3 Astra、起点 `85f2221`。E xhigh `5bf1db4` は所有権・添付等52件、F high `f3ab40e` はメンバー画面15件と関連17件、H xhigh `3153d4c` は移行・基盤204件を各作業ツリーで確認。主担当が組立を統合し、移行と保存で所有者シートの定義・検査を共通化。画像削除・一括入力、旧認可経路、画面配線はD統合後に再確認する。隔離先での旧版停止・実保存拒否は未確認。
+- D　Orca `hem-class-d`、GPT-6.3 Astra xhigh、`85f2221` → `042dfaa`。旧認可廃止と日英READMEの該当箇所を更新、仮接続の指定67件とブラウザ158件が成功。
+- D・E・F・H 統合　主担当が管理者専用7関数と画面を接続し、外部42関数を照合。重複IDは写真削除前に曖昧な記録を除き、失敗時は写真を保持。配布用GASと合成サービスを接続した画面試験を追加。D 67件、E 52件、H 204件、全Node 600件、編集・名簿のブラウザ31件が成功。実環境項目は保留。
