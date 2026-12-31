@@ -74,7 +74,11 @@ Runs as a **container-bound** Google Apps Script (bound to a Google Spreadsheet)
 
 Open `/exec?mode=edit` directly while signed in to the registered Google account. Only the installer can edit initially. Test [registration and suspension](#register-and-suspend-editors) on this same deployment in separate browsers with the installer, registered, unregistered, suspended and anonymous users. Running as the installer can leave visitor identity unavailable. The installer’s own session or a development preview alone cannot establish readiness for school use.
 
-The edit URL for the same deployment and membership do not expire. If Google signs you out, sign back in with the same account and reopen the link. Legacy links with a shared key open read-only. Unidentified, unregistered or suspended users can only view the tour. The server checks access again on each write. Losing access discards unsaved drafts. Saves are never retried automatically. After a connection failure, [check the saved result](docs/hotspot-edit-session-recovery.md) before retrying.
+The edit URL for the same deployment and membership do not expire. If Google signs you out, sign back in with the same account and reopen the link. Legacy links with a shared key open read-only. Unidentified, unregistered or suspended users can only view the tour.
+
+The server checks access again on each write. If your account changes, your identity becomes unavailable or your access is suspended, the editor discards unsaved drafts. If you are still identified but a sharing check temporarily fails, the server rejects the write and the open form keeps your input. The same applies if you are still an editor but the hotspot was deleted or is outside your scope. Check the hotspot and your editing scope.
+
+If another request detects a loss of access while a save is in progress, or the connection drops, the save may already have succeeded. Saves are never retried automatically. [Check the saved result](docs/hotspot-edit-session-recovery.md) before deciding whether to retry.
 
 Use `/exec?mode=public` for embeds and QR codes. The edit page cannot be embedded.
 
@@ -107,6 +111,16 @@ As the installer, open `/exec?mode=edit`, select the pen, then **その他の操
 Editors can create hotspots, explanations, quizzes and photo or audio attachments. By default, they can move, change or delete only their own work (**自分のみ**). **自分と同じ班** also covers work created in a group if the author and the person editing it both currently belong to that same active group. **編集者全員** covers work with an identifiable editor.
 
 Only the installer can change hotspots created by the installer, carried over from a previous version, imported in bulk, missing an author or sharing a duplicate ID. The installer also manages source images and maps, scene order, the home scene, sharing settings, media folders, bulk imports and membership.
+
+### Transfers and roster deletion
+
+When a student transfers or leaves, normally suspend the individual. Suspension keeps the roster entry. Only the installer should remove it, and only when a retention deadline or school policy requires deletion. Test the procedure on an isolated copy with synthetic data. Never use a real roster for testing.
+
+1. Suspend the individual first. Stop all writes, wait for pending saves and imports to finish, then make a private backup of the parent spreadsheet and related data.
+2. In the parent spreadsheet’s `members` sheet, match both `memberId` and `email`. If exactly one row matches, **delete the entire row**. Clearing cells leaves a blank row that can make the roster unreadable. Preserve the header, other rows and author IDs in `hotspotOwners`.
+3. Reload the roster. Before allowing writes again, verify that only the intended entry is gone and only the installer can change work whose author is now unknown. Never reassign ownership. Registering the same email again creates a new ID without restoring access to the old work.
+
+Deleting the roster entry leaves the work, attachments and backups intact. Apply the school’s retention policy separately to the parent spreadsheet, work, attachments and backups. Remove data due for deletion and keep deleted entries out of any restored roster.
 
 ## Usage
 
@@ -182,7 +196,7 @@ Use **移動を取り消す** or Esc to cancel before choosing a destination. St
 - The trim range is 0.5–120 seconds (up to 30 seconds initially). Gain may be AUTO with a -20 / -18 / -16 dBFS target, or manual within ±6 dB
 - Output is `audio/mpeg`, 48 kHz, 192 kbps CBR. An encoded MP3 over 4 MiB cannot be attached
 - Loading, waveform display, preview, editing, and MP3 encoding happen only in the browser. The result panel's Attach button returns the MP3 to the hotspot form, where it remains client-only until Save. Hemisphere does not show an MP3 download action
-- Closing the editor with its top-right button or Escape discards only the unconfirmed editor result and preserves an attachment already pending in the form. Existing audio can be kept, replaced, or removed explicitly. Recoverable save failures preserve form and pending attachment state
+- Closing the audio editor with its top-right button or Escape discards only the unconfirmed audio edit and preserves an attachment already pending in the form. Existing audio can be kept, replaced or removed explicitly. A connection failure leaves the open form and pending attachment intact. Losing editing access discards unsaved input and pending audio.
 - The form labels saved media as “Attached audio” and pending media as “Audio to attach.” Internal Drive names containing timestamps or UUIDs are never shown in the public details panel or editor form
 - The public details panel renders a `preload="none"` player and “Preparing audio…” immediately, then lazily requests an association-validated Base64 Data URI through GAS. Playback never starts automatically
 - On PCs, a short sustained hover or keyboard focus starts prefetching. Requests for the same identity share one in-flight operation and a small bounded cache. Scene changes stop playback, close the details panel, and invalidate stale responses
@@ -399,7 +413,7 @@ The audio vendor bundle in `app.html` and the license texts in `vendor/` are syn
 
 ## Spreadsheet Sheet Structure
 
-The private `members` sheet stores editor IDs, emails, groups, scopes and suspensions. `groups` stores group IDs, names and suspensions. `hotspotOwners` records the hotspot ID, author ID and group at creation. Use member management for roster changes and leave ownership records intact.
+The private `members` sheet stores editor IDs, emails, groups, scopes and suspensions. `groups` stores group IDs, names and suspensions. `hotspotOwners` records the hotspot ID, author ID and group at creation. Except for [roster deletion](#transfers-and-roster-deletion), use member management for roster changes. Leave ownership records intact.
 
 ### config sheet (settings)
 
@@ -460,7 +474,7 @@ Public northOffset extraction is allowed only for an existing `scenes` row whose
 
 Use **設定 → 初期設定・更新** to create `config`, `info` and `scenes` on a new installation. Existing tours require migration first.
 The `info` sheet is also auto-created on the first run of `saveHotspot`.
-The exact legacy 13-column schema is migrated by appending only column N; existing column-M hotspot IDs are never moved or regenerated. Unknown column layouts fail closed instead of being guessed. Bulk input creates hotspots without audio and does not overwrite audio IDs on existing rows.
+Repairing the exact legacy 13-column schema adds only column N. Existing hotspot IDs in column M stay in place and are never regenerated. Migration to membership-based editing does not perform this repair. Processing stops on unknown column layouts. Bulk input creates hotspots without audio and does not overwrite audio IDs on existing rows.
 Legacy `star` shapes are normalized to `circle` when read, but loading does not rewrite the sheet automatically. Saving an edited legacy marker may persist `circle`.
 
 ---
