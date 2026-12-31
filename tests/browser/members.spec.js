@@ -50,7 +50,10 @@ test('distributed GAS refuses changed candidates and blocks the old editor tab a
   const profile = { name: { fullName: '合成生徒' }, emailAddress: 'first@example.test' };
   gas.Classroom = createClassroom({
     courses: { '': { courses: [{ id: 'class', name: '地理' }] } },
-    students: { class: { '': { students: [{ userId: 'pupil', profile }] } } }
+    students: { class: { '': { students: [
+      { userId: 'pupil', profile },
+      { userId: 'excluded', profile: { emailAddress: '-excluded@example.test' } }
+    ] } } }
   });
   const methods = ['listMembers', 'listClassroomCourses', 'listClassroomStudents',
     'previewMemberImport', 'commitMemberImport', 'updateMember'];
@@ -68,6 +71,7 @@ test('distributed GAS refuses changed candidates and blocks the old editor tab a
   async function preview() {
     await button(panel, 'Classroomから追加').click();
     await button(panel, '地理').click();
+    await expect(panel.getByRole('checkbox', { name: /氏名なし/ })).toBeDisabled();
     await panel.getByLabel('合成生徒').check();
     await button(panel, '班と範囲へ').click();
     await button(panel, '追加内容を確認').click();
@@ -93,6 +97,28 @@ test('distributed GAS refuses changed candidates and blocks the old editor tab a
   session.activeEmail = profile.emailAddress;
   expect(() => gas.saveHotspot(draft)).toThrow('EDIT_FORBIDDEN');
   expect(roster.writes).toHaveLength(2);
+});
+
+test('select all skips unsupported addresses and explains why they cannot be selected', async ({ page }) => {
+  const panel = await manage(page);
+  await page.evaluate(() => {
+    __HARNESS_BEHAVIOR__.listClassroomStudents = { response: { students: [
+      { id: 's1', name: '選択可', email: 'pupil1@example.test' },
+      { id: 's2', name: '選択不可', email: '-student@example.test', unsupported: true }
+    ] } };
+  });
+  await button(panel, 'Classroomから追加').click();
+  await button(panel, '地理 · 1組').click();
+  const excluded = panel.getByRole('checkbox', { name: /選択不可/ });
+  await expect(excluded).toBeDisabled();
+  await expect(panel).toContainText('メールアドレスの形式');
+  await panel.getByLabel('全選択').check();
+  await expect(excluded).not.toBeChecked();
+  await expect(panel).toContainText('1人を選択');
+  await button(panel, '班と範囲へ').click();
+  await button(panel, '追加内容を確認').click();
+  await expect(panel).toContainText('追加予定 1人');
+  expect((await calls(page, 'previewMemberImport'))[0].students).toEqual([{ id: 's1', email: 'pupil1@example.test' }]);
 });
 
 test('owner can select 35 students and register exactly once after confirmation', async ({ page }) => {

@@ -58,6 +58,19 @@ test('only active courses taught by me are requested, with minimal fields on eve
   assert.deepEqual(calls.map(call => call.params), [params, { ...params, pageToken: 'next' }]);
 });
 
+test('unsupported leading punctuation cannot block other students or be forced into a selection', t => {
+  const { api, pages } = setup(t);
+  const email = '-student@example.test';
+  pages.next.students[0].profile.emailAddress = email;
+  const normalize = api.normalizeMemberEmail_;
+  api.normalizeMemberEmail_ = value => /^-/.test(value) ? '' : normalize(value);
+  const { students } = api.listClassroomStudents(selection);
+  assert.equal(students[1].unsupported, true);
+  assert.deepEqual([...api.verifiedClassroomEmails_({ ...selection, students: [students[0]] })], ['a@example.test']);
+  assert.throws(() => api.verifiedClassroomEmails_({ ...selection, students: [{ id: 's2', email }] }),
+    { message: 'ROSTER_CHANGED' });
+});
+
 test('student listing rechecks teaching, follows every page and omits private profile fields', t => {
   const { api, calls } = setup(t);
   assert.deepEqual(structuredClone(api.listClassroomStudents(selection)), { students: [

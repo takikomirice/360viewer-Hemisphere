@@ -55,9 +55,16 @@ function listClassroomStudents(payload) {
     fields: 'nextPageToken,students(userId,profile(name(fullName),emailAddress))'
   }, (api, options) => api.Students.list(courseId, options), student => {
     const profile = student.profile;
-    const email = normalizeMemberEmail_(profile.emailAddress);
+    const candidate = { id: student.userId, name: profile.name?.fullName || '' };
+    const address = typeof profile.emailAddress === 'string' ? profile.emailAddress.trim() : '';
+    if (/^[-+']/.test(address)) {
+      // 先頭だけ置き換えて長さを保ったまま検査する。置換後の値は候補にも登録にも使わない。
+      if (!normalizeMemberEmail_('a' + address.slice(1))) throw new Error();
+      return { ...candidate, email: address.toLowerCase(), unsupported: true };
+    }
+    const email = normalizeMemberEmail_(address);
     if (!email) throw new Error();
-    return { id: student.userId, name: profile.name?.fullName || '', email };
+    return { ...candidate, email };
   });
   return { students };
 }
@@ -67,7 +74,8 @@ function verifiedClassroomEmails_(payload) {
   const { students } = listClassroomStudents(payload);
   const selected = payload.students;
   if (!Array.isArray(selected) || !selected.length) throw new Error('ROSTER_CHANGED');
-  const remaining = new Map(students.map(student => [student.id, student.email]));
+  const remaining = new Map(students.filter(student => !student.unsupported)
+    .map(student => [student.id, student.email]));
   const emails = [];
   for (const item of selected) {
     const email = item && remaining.get(item.id);

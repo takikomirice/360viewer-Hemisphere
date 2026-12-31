@@ -184,7 +184,7 @@ function openMembersPanel() {
   function students(courseId, title, candidates) {
     const inputs = [];
     const next = button('班と範囲へ', () => {
-      const students = candidates.filter((_, index) => inputs[index].checked).map(({ id, email }) => ({ id, email }));
+      const students = inputs.filter(({ input }) => input.checked).map(({ id, email }) => ({ id, email }));
       settings({ courseId, students }, title);
     }, true);
     step(title, next);
@@ -199,7 +199,7 @@ function openMembersPanel() {
     const list = element('div');
     content.append(header, list);
     function refresh() {
-      const size = inputs.filter(input => input.checked).length;
+      const size = inputs.filter(({ input }) => input.checked).length;
       count.textContent = size + '人を選択';
       next.disabled = !size;
       all.checked = size > 0 && size === inputs.length;
@@ -210,10 +210,12 @@ function openMembersPanel() {
       const input = element('input');
       input.type = 'checkbox';
       input.onchange = refresh;
-      inputs.push(input);
+      input.disabled = !!item.unsupported;
+      if (!input.disabled) inputs.push({ input, id: item.id, email: item.email });
       const label = element('label');
       const name = element('span', item.name || '氏名なし');
       label.append(input, name);
+      if (input.disabled) label.append(element('small', 'このメールアドレスの形式は登録できません。'));
       const reveal = button('メールを表示', () => {
         const visible = !!name.lastElementChild;
         if (visible) name.lastElementChild.remove();
@@ -226,10 +228,10 @@ function openMembersPanel() {
       row.append(label, reveal);
       list.append(row);
     }
-    all.disabled = !candidates.length;
-    if (all.disabled) list.append(element('p', 'このクラスに生徒はいません。'));
+    all.disabled = !inputs.length;
+    if (!candidates.length) list.append(element('p', 'このクラスに生徒はいません。'));
     all.onchange = () => {
-      inputs.forEach(input => { input.checked = all.checked; });
+      inputs.forEach(({ input }) => { input.checked = all.checked; });
       refresh();
     };
     refresh();
