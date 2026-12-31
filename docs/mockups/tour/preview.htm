@@ -9,21 +9,21 @@
 <style>
 :root {
   --ink: #152535;
-  --glass: #f5faff85;
-  --light: #ffffff73;
-  --edge: #ffffffcf;
+  --glass: #f5faff70;
+  --light: #ffffff60;
+  --edge: #ffffffa6;
   --accent: #086cce;
-  --gap: clamp(14px,2vw,30px);
-  --foot: max(26px,env(safe-area-inset-bottom));
+  --gap: clamp(10px,1.4vw,20px);
+  --foot: max(18px,env(safe-area-inset-bottom));
   --top: max(var(--gap),env(safe-area-inset-top));
   color: var(--ink);
   font: 15px/1.4 "Segoe UI","Yu Gothic UI","Hiragino Sans",sans-serif;
 }
 :root.dark {
   --ink: #f1f8ff;
-  --glass: #0c192b9c;
-  --light: #ffffff1e;
-  --edge: #ffffff50;
+  --glass: #0c192b88;
+  --light: #ffffff18;
+  --edge: #ffffff45;
   --accent: #8eccff;
 }
 * {box-sizing:border-box}
@@ -32,68 +32,69 @@ body {margin:0; background:#25282e; overflow:hidden; user-select:none}
 #pano {position:absolute; inset:0; background:#25282e; isolation:isolate}
 button {color:inherit; font:inherit; cursor:pointer; background:none; border:0; padding:0; touch-action:manipulation}
 button:focus-visible {outline:3px solid var(--accent); outline-offset:2px}
-svg {display:block; width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round}
+svg {display:block; width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round}
 .glass {
   background:linear-gradient(120deg,var(--light),transparent 50%,#ffffff15),var(--glass);
   border:1px solid var(--edge);
-  box-shadow: 0 6px 24px #0a101723,0 1px 4px #0a10171f,inset 0 1px 1px #ffffffe0,inset 0 -1px 2px #ffffff56;
-  backdrop-filter:blur(19px) saturate(1.55);
-  -webkit-backdrop-filter:blur(19px) saturate(1.55);
+  box-shadow:0 3px 14px #0a101725,inset 0 1px 1px #ffffffad,inset 0 -1px 2px #ffffff45;
+  backdrop-filter:blur(15px) saturate(1.4);
+  -webkit-backdrop-filter:blur(15px) saturate(1.4);
 }
 .brand, .tools, .dock, #menu, #strip, #restore {position:fixed; z-index:3}
 .brand, .tools, .dock {display:flex; align-items:center; border-radius:60px}
-.brand {top:var(--top); left:var(--gap); height:54px; padding:0 21px 0 14px; gap:9px; font:700 20px/1 "Segoe UI",sans-serif; letter-spacing:-.7px}
-.brand svg {width:32px; height:32px; stroke:none}
-.tools {top:var(--top); right:var(--gap); padding:4px; gap:2px}
-.round {display:grid; place-items:center; height:44px; width:44px; border-radius:50%; transition:background .15s, transform .15s}
+.brand {top:var(--top); left:var(--gap); height:40px; padding:0 14px 0 10px; gap:6px; font:700 15px/1 "Segoe UI",sans-serif; letter-spacing:-.45px}
+.brand svg {width:24px; height:24px; stroke:none}
+.tools {top:var(--top); right:var(--gap); padding:2px; gap:1px}
+.round {display:grid; place-items:center; height:34px; width:34px; border-radius:50%; transition:background .15s, transform .15s}
 @media(hover:hover) { .round:hover,#menu button:hover,.card:hover {background:var(--light)} }
 button:active {transform:scale(.95)}
 .round[aria-expanded=true], .round[aria-pressed=true] {background:var(--light); color:var(--accent)}
-#menu {top:calc(var(--top) + 63px); right:var(--gap); width:208px; border-radius:23px; padding:7px; z-index:5}
-#menu button {display:flex; align-items:center; padding:11px 12px; gap:12px; width:100%; border-radius:16px; font-weight:600}
-.dock {bottom:var(--foot); left:50%; transform:translateX(-50%); padding:8px; gap:6px; max-width:calc(100vw - 20px)}
+#menu {top:calc(var(--top) + 47px); right:var(--gap); width:166px; border-radius:17px; padding:4px; z-index:5}
+#menu button {display:flex; align-items:center; padding:9px 10px; gap:9px; width:100%; border-radius:13px; font-size:13px; font-weight:600}
+.dock {bottom:var(--foot); left:50%; transform:translateX(-50%); padding:5px; gap:4px; max-width:calc(100vw - 20px)}
 .dock .round {background:var(--light); flex:none}
 .dock .round:hover {color:var(--accent)}
-#current {display:flex; align-items:center; justify-content:center; gap:14px; padding:0 9px; min-width:175px; height:44px; white-space:nowrap}
-#place {font-size:18px; font-weight:700; letter-spacing:.035em}
-#count {font:600 14px/1 'Segoe UI',sans-serif; font-variant-numeric:tabular-nums; opacity:.74; letter-spacing:.04em}
-.rule {width:1px; height:25px; background:currentColor; opacity:.2; margin:0 4px}
+#current {display:flex; align-items:center; justify-content:center; gap:10px; padding:0 5px; min-width:135px; height:34px; white-space:nowrap}
+#place {font-size:14px; font-weight:700; letter-spacing:.02em}
+#count {font:600 12px/1 'Segoe UI',sans-serif; font-variant-numeric:tabular-nums; opacity:.84; letter-spacing:.04em}
+.rule {width:1px; height:19px; background:currentColor; opacity:.2; margin:0 2px}
 #grid {color:white; background:linear-gradient(155deg,#4398fa,#0764d0); box-shadow:inset 0 1px 1px #ffffffa0,0 2px 6px #043d8940}
 #grid:hover {background:#075ebc}
-#grid svg {width:20px; height:20px}
+#grid svg {width:16px; height:16px}
 #strip {
-  bottom:calc(var(--foot) + 76px); left:50%; transform:translateX(-50%); border-radius:26px;
-  display:flex; gap:5px; padding:9px; max-width:calc(100vw - 28px); overflow-x:auto;
+  bottom:calc(var(--foot) + 56px); left:50%; transform:translateX(-50%); border-radius:19px;
+  display:flex; gap:4px; padding:6px; max-width:calc(100vw - 20px); overflow-x:auto;
   scroll-snap-type:x proximity; scrollbar-width:thin; animation:slide .2s ease-out;
 }
 @keyframes slide {from {opacity:0; transform:translate(-50%,10px)}}
-.card {flex:0 0 clamp(122px,12vw,168px); padding:5px; border-radius:18px; font-weight:650; font-size:14px; scroll-snap-align:center}
-.card .photo {display:block; width:100%; aspect-ratio:1.5; background-image:url(thumbs.webp); background-size:100% 600%; border-radius:13px; margin-bottom:7px}
+.card {flex:0 0 clamp(94px,9vw,124px); padding:4px; border-radius:13px; font-weight:650; font-size:12px; scroll-snap-align:center}
+.card .photo {display:block; width:100%; aspect-ratio:1.5; background-image:url(thumbs.webp); background-size:100% 600%; border-radius:9px; margin-bottom:4px}
 .card[aria-current=true] {box-shadow:inset 0 0 0 2px var(--accent); background:var(--light); color:var(--accent)}
-#pano .waypoint {display:grid; justify-items:center; gap:8px; color:white; font:600 14px/1.4 'Yu Gothic UI',sans-serif; white-space:nowrap}
-.waypoint b {display:grid; place-items:center; width:54px; height:54px; border-radius:50%; border:2px solid white; background:#132d4380; box-shadow:0 0 0 6px #ffffff44,0 3px 14px #0005,inset 0 0 12px #ffffff70; backdrop-filter:blur(5px); transition:.18s}
+#pano .waypoint {display:grid; justify-items:center; gap:6px; color:white; font:600 12px/1.4 'Yu Gothic UI',sans-serif; white-space:nowrap}
+.waypoint b {display:grid; place-items:center; width:36px; height:36px; border-radius:50%; border:1px solid white; background:#132d4370; box-shadow:0 0 0 4px #ffffff38,0 2px 9px #0004,inset 0 0 8px #ffffff60; backdrop-filter:blur(4px); transition:.18s}
 .waypoint:hover b,.waypoint:focus-visible b {background:#126ed6cc; transform:translateY(-3px)}
-.waypoint svg {width:30px; height:30px; stroke-width:2.6}
-.waypoint span {background:#101d2ebb; text-shadow:0 1px 2px #0005; border:1px solid #ffffff70; padding:4px 13px; border-radius:20px; backdrop-filter:blur(10px)}
+.waypoint svg {width:21px; height:21px; stroke-width:2.6}
+.waypoint span {background:#101d2ea6; text-shadow:0 1px 2px #0005; border:1px solid #ffffff60; padding:2px 9px; border-radius:20px; backdrop-filter:blur(8px)}
 #restore {bottom:var(--foot); right:var(--gap); color:white; background:#0c172154}
 .clean .chrome,.clean .pnlm-hotspot-base,body:has(#strip:not([hidden])) .guide {display:none}
-#status {position:fixed; top:42%; left:50%; transform:translate(-50%,-50%); border-radius:32px; padding:12px 24px; z-index:2; font-weight:600}
+#status {position:fixed; top:42%; left:50%; transform:translate(-50%,-50%); border-radius:20px; padding:8px 16px; z-index:2; font-size:13px; font-weight:600}
 @media(max-width:650px) {
-  :root {--gap:12px; --foot:max(18px,env(safe-area-inset-bottom))}
-  .brand {font-size:16px; height:46px; padding:0 13px 0 10px; gap:5px}
-  .brand svg {width:26px; height:26px}
-  .tools {padding:0; gap:0}
-  #menu {top:calc(var(--top) + 54px)}
-  #current {min-width:109px; flex-direction:column; gap:4px; padding:0 2px}
-  #place {font-size:15px}
-  #count {font-size:12px}
-  .rule {margin:0 1px}
-  .dock {padding:6px; gap:5px}
-  #strip {bottom:calc(var(--foot) + 68px); max-width:calc(100vw - 18px); scrollbar-width:none; padding:7px}
-  .card {flex-basis:116px; font-size:13px}
+  :root {--foot:max(14px,env(safe-area-inset-bottom))}
+  .brand {font-size:13px; height:36px; padding:0 10px 0 7px; gap:4px}
+  .brand svg {width:21px; height:21px}
+  .tools {padding:0; gap:2px}
+  #current {min-width:92px; flex-direction:column; gap:2px; padding:0 2px}
+  #place {font-size:13px}
+  #count {font-size:11px}
+  #strip {scrollbar-width:none}
 }
-@media(max-width:354px) {.brand {font-size:0; gap:0; padding:0 9px}}
-@media(max-height:500px) {.card {flex-basis:108px} :root {--top:10px; --foot:10px}}
+@media(pointer:coarse) {
+  .tools {gap:5px; padding-inline:4px}
+  .round, #current {position:relative}
+  .round::after, #current::after {content:""; position:absolute; inset:-5px -2px}
+  #menu button {min-height:44px}
+}
+@media(max-height:500px) {:root {--top:10px; --foot:10px}}
 @media(prefers-reduced-motion:reduce) {* {transition:none!important; animation:none!important}}
 </style>
 </head>
