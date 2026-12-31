@@ -6,10 +6,9 @@ var canEdit         = !!(appMode === 'edit' && actorKey && window.__EDIT_ACCESS_
 var canManage       = canEdit && window.__EDIT_ACCESS__.canManage === true;
 var editableHotspotIds = new Set();
 // @section access
-function endEditAccess() {
+function endEditAccess(rejectedWrite) {
   if (!canEdit) return;
   var drafting = isHotspotFormSessionActive() || hotspotMoveState.active || sceneSettingsTargetId;
-  var saving = hotspotSaveUiRequestId || hotspotMoveState.saving || isSavingSceneSettings;
   canEdit = canManage = false;
   actorKey = '';
   window.__EDIT_ACCESS__ = null;
@@ -31,9 +30,10 @@ function endEditAccess() {
   document.getElementById('upload-status').textContent = '';
   window.dispatchEvent(new Event('edit-access-lost'));
   var message = '編集権限を確認できないため閲覧専用に切り替えました。' +
-    (saving ? '保存できませんでした。' : '') +
-    (drafting ? '下書きは未保存です。入力内容を破棄しました。' : '') +
-    'Google アカウントを確認して再読み込みしてください。';
+    (rejectedWrite ? 'この操作は保存できませんでした。' : '') +
+    (pendingEditWrites ? 'Google アカウントを確認し、再読み込みして送信済みの保存結果を確認してください。'
+      : (drafting ? '下書きは未保存です。入力内容を破棄しました。' : '') +
+        'Google アカウントを確認して再読み込みしてください。');
   document.getElementById('edit-access-warning').textContent = message;
   updateAccessNotice();
   showToast(message, 'error');
@@ -45,13 +45,26 @@ function runEditRequest(method, payload, extraArgs) {
   }
   if (!canEdit || !actorKey) return Promise.reject(denied('EDIT_FORBIDDEN'));
   var actor = actorKey;
+  var writing = ['saveHotspot', 'updateHotspot', 'deleteHotspot', 'updateSceneSettings',
+    'reorderScenes', 'setHomeScene', 'deleteImageFile', 'uploadImageToDrive', 'updateStudentSheetDropdowns',
+    'bulkImportStudentSheet', 'commitMemberImport', 'updateMember', 'updateGroup'].includes(method);
+  if (writing) pendingEditWrites++;
   function checkAccess(error) {
-    var message = String(error && (error.code || error.message) || error || '');
-    var match = message.match(/\b(IDENTITY_UNAVAILABLE|ACCOUNT_CHANGED|EDIT_FORBIDDEN|OWNER_ONLY)\b/);
+    if (writing) pendingEditWrites--;
+    var message = String(error && error.code || '') + ' ' + String(error && error.message || error || '');
+    var match = message.match(/\b(IDENTITY_UNAVAILABLE|ACCOUNT_CHANGED|EDIT_FORBIDDEN|OWNER_ONLY|ACCESS_CHECK_FAILED|HOTSPOT_UNAVAILABLE)\b/);
     if (!canEdit || actor !== actorKey) throw denied('EDIT_FORBIDDEN');
     if (match) {
-      endEditAccess();
-      throw denied(match[1]);
+      var failure = denied(match[1]);
+      if (failure.code === 'ACCESS_CHECK_FAILED') {
+        failure.guidance = '編集権限を一時的に確認できませんでした。少し待ってからもう一度操作すると、権限を再確認します。';
+      } else if (failure.code === 'HOTSPOT_UNAVAILABLE') {
+        failure.guidance = 'このスポットは現在編集できません。対象のスポットと編集範囲を確認してください。';
+      } else {
+        endEditAccess(writing);
+      }
+      if (writing && failure.guidance) failure.guidance = '保存できませんでした。' + failure.guidance;
+      throw failure;
     }
   }
   return new Promise(function (resolve, reject) {
@@ -62,12 +75,19 @@ function runEditRequest(method, payload, extraArgs) {
     return result;
   }, function (error) {
     checkAccess(error);
-    throw error;
+    throw error || new Error();
   });
 }
 
+// 写真の読込中なども含む画面の待機状態とは分け、並べ替え・削除・名簿を含む送信済みの書き込みだけを数える。
+var pendingEditWrites = 0;
+
+function showEditRequestFailure(error, fallback) {
+  if (canEdit) showToast((error && error.guidance) || fallback || '通信エラーが発生しました。再度お試しください。', 'error');
+}
+
 function getHotspotEditFailureMessage(error, formClosed) {
-  if (!canEdit) return '保存できませんでした。下書きは未保存です。Google アカウントを確認してください。';
+  if (error && error.guidance) return error.guidance + (formClosed ? '' : '入力内容は保持しています。');
   var message = /編集権限/.test(String(error && error.message || error || ''))
     ? '編集権限を確認できませんでした。' : '通信エラーが発生しました。';
   return message + (formClosed ? '' : '入力内容は保持しています。') + '再度お試しください。';

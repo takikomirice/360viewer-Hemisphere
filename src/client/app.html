@@ -2560,12 +2560,12 @@ function saveSceneOrder(previousItems, folderId, orderedFileIds) {
     if (!isCurrentRequest()) return;
     setSceneReorderSaving(false);
   }
-  function rollback(message) {
+  function rollback(message, error) {
     if (!isCurrentRequest()) return;
     allImages = previousItems;
     arrangeSceneItemsInDom(getOrderedSceneImageIds(allImages));
     finishSaving();
-    showToast(message, 'error');
+    showEditRequestFailure(error, message);
   }
 
   runEditRequest('reorderScenes', {
@@ -2582,8 +2582,8 @@ function saveSceneOrder(previousItems, folderId, orderedFileIds) {
         result.partialSuccess ? (result.warning || '並び順は保存しましたが、キャッシュ更新に失敗しました。') : 'シーンの並び順を保存しました。',
         result.partialSuccess ? 'error' : 'success'
       );
-    }, function () {
-      rollback('シーンの並び順の保存中に通信エラーが発生しました。元の順序へ戻しました。');
+    }, function (error) {
+      rollback('シーンの並び順の保存中に通信エラーが発生しました。元の順序へ戻しました。', error);
     });
 }
 
@@ -3676,10 +3676,10 @@ function onHotspotDeleteClick() {
       } else {
         showToast('削除に失敗しました: ' + ((result && result.error) || '不明なエラー'), 'error');
       }
-    }, function () {
+    }, function (error) {
       finishHotspotMutationRequest(mutationRequest);
       if (!isCurrentHotspotMutationRequest(mutationRequest)) return;
-      showToast('通信エラーが発生しました。再度お試しください。', 'error');
+      showEditRequestFailure(error);
     });
   });
 }
@@ -3737,10 +3737,10 @@ function requestSceneDelete(img) {
       } else {
         showToast('写真を削除しました。' + detail, 'success');
       }
-    }, function () {
+    }, function (error) {
       pendingSceneDeleteId = '';
       finishWrite();
-      showToast('通信エラーが発生しました。再度お試しください。', 'error');
+      showEditRequestFailure(error);
     });
   });
 }
@@ -3922,10 +3922,10 @@ function openSceneSettingsModal(img) {
         return;
       }
       renderSceneSettings(result.scene);
-    }, function () {
+    }, function (error) {
       if (!isCurrentSceneSettingsRequest(requestGeneration, requestedFileId)) return;
       dialog.setAttribute('aria-busy', 'false');
-      document.getElementById('scene-settings-error').textContent =
+      document.getElementById('scene-settings-error').textContent = error.guidance ||
         '通信エラーが発生しました。モーダルを閉じずに再度お試しください。';
     });
 }
@@ -4040,9 +4040,9 @@ function saveSceneSettings() {
         result.partialSuccess ? (result.warning || '設定は保存しましたが、キャッシュ更新に失敗しました。') : '設定の変更を保存しました。',
         result.partialSuccess ? 'error' : 'success'
       );
-    }, function () {
+    }, function (error) {
       finishSaving();
-      errorElement.textContent = '通信エラーが発生しました。入力内容を保持したまま再度お試しください。';
+      if (canManage) errorElement.textContent = error.guidance || '通信エラーが発生しました。入力内容を保持したまま再度お試しください。';
     });
 }
 
@@ -4076,9 +4076,9 @@ function requestSetHomeScene(img) {
         result.partialSuccess ? (result.warning || 'ホームは変更しましたが、キャッシュ更新に失敗しました。') : 'ホームシーンを変更しました。',
         result.partialSuccess ? 'error' : 'success'
       );
-    }, function () {
+    }, function (error) {
       finishWrite();
-      showToast('通信エラーが発生しました。再度お試しください。', 'error');
+      showEditRequestFailure(error);
     });
 }
 
@@ -4094,9 +4094,9 @@ function openSceneProperties(img) {
         return;
       }
       renderSceneProperties(result.properties);
-    }, function () {
+    }, function (error) {
       if (requestGeneration !== scenePropertiesRequestGeneration || !canManage) return;
-      showToast('通信エラーが発生しました。再度お試しください。', 'error');
+      showEditRequestFailure(error);
     });
 }
 
@@ -4608,7 +4608,10 @@ function loadHotspotsCached(fileId, onSuccess, onFailure, northFileId, shouldHan
         editableHotspotIds = new Set(res.editableIds);
       }
       finish(normalizeHotspotResult(res));
-    }, function () { finish(null); });
+    }, function (error) {
+      if (!pending.settled && canHandle() && error.guidance) showEditRequestFailure(error);
+      finish(null);
+    });
     return;
   }
 
@@ -6555,10 +6558,17 @@ function commitHotspotMove(evt) {
       } else {
         showToast('ホットスポットを移動しました！', 'success');
       }
-    }, function () {
+    }, function (error) {
       if (!isPendingHotspotMoveRequest(generation, startSceneId, target)) return;
       if (!isCurrentHotspotMoveRequest(generation, startSceneId, target)) {
         cleanupHotspotMovePreview();
+        return;
+      }
+      if (error.guidance) {
+        hotspotMoveState.saving = false;
+        syncSceneNavigation();
+        syncModeToggle();
+        showEditRequestFailure(error);
         return;
       }
       cancelHotspotMove(
@@ -6876,8 +6886,12 @@ function bindHotspotInteractions(container, args) {
 // =============================================
 function onMarkerClick(evt, args) {
   hideJumpTooltip();
-  if (isEditMode && canEditHotspot(args)) {
+  if (isEditMode) {
     if (evt && evt.stopPropagation) evt.stopPropagation();
+    if (!canEditHotspot(args)) {
+      showToast('このスポットは編集できません。プレビューで確認してください。', 'warning');
+      return;
+    }
     if (hotspotContextTarget === args) closeHotspotContextMenu();
     else if (!isMovingHotspot) onHotspotEditClick(evt, args);
     return;
@@ -9137,7 +9151,7 @@ function openHotspotAudioEditor(trigger, selectedFile) {
           generation === state.generation && isHotspotFormSessionActive() &&
           currentPopupMode === 'info' &&
           String(hotspotFormSessionState.startSceneId || '') === formSceneId) {
-        setHotspotAudioError(/編集権限/.test(String(error && error.message || error || ''))
+        setHotspotAudioError((error && error.guidance) || /編集権限/.test(String(error && error.message || error || ''))
           ? getHotspotEditFailureMessage(error)
           : '音声エディターを準備できませんでした。もう一度お試しください。');
         if (trigger && trigger.isConnected) {
@@ -9586,10 +9600,10 @@ function openHotspotFolderInDrive() {
       if ((result.warnings && result.warnings.length > 0) || result.warning) {
         showToast(result.warning || result.warnings.join(' '), 'warning');
       }
-    }, function () {
+    }, function (error) {
       closePopupTab();
       finishRequest();
-      showToast('Hotspotフォルダの取得中に通信エラーが発生しました。再度お試しください。', 'error');
+      showEditRequestFailure(error, 'Hotspotフォルダの取得中に通信エラーが発生しました。再度お試しください。');
     });
   return true;
 }
@@ -9701,11 +9715,12 @@ function onUploadConfirm() {
   var index = 0;
   var finishWrite = beginSceneWrite();
 
-  function uploadNext() {
+  function uploadNext(guidance) {
     if (!canManage) { finishWrite(); return; }
-    if (index >= files.length) {
+    if (guidance || index >= files.length) {
       finishWrite();
       confirmBtn.disabled = false;
+      var msg = '';
       if (uploadedFiles.length) {
         if (newHomeImageId) {
           allImages = applyHomeSelectionToImages(allImages, newHomeImageId, null);
@@ -9717,10 +9732,21 @@ function onUploadConfirm() {
         updateRootHomeImageId();
         buildSceneSidebar(allImages);
         syncActiveSceneItem(currentFileId);
-        var msg = uploadedFiles.length + ' 件アップロード完了';
+        msg = uploadedFiles.length + ' 件アップロード完了';
         if (errors.length) msg += '（' + errors.length + ' 件失敗）';
         if (warnings.length) msg += '（' + warnings.length + ' 件は後処理が部分成功）';
         if (warnings.length) msg += ': ' + warnings[0];
+      }
+      if (guidance) {
+        // 照合失敗で中断。次の手動操作で完了済みの写真を重複送信しない。
+        if (uploadedFiles.length) {
+          var remaining = new DataTransfer();
+          files.forEach(function (item) { if (item) remaining.items.add(item); });
+          fileInput.files = remaining.files;
+        }
+        statusEl.textContent = (msg ? msg + '。' : '') + guidance;
+        showToast(statusEl.textContent, 'warning');
+      } else if (uploadedFiles.length) {
         showToast(msg, warnings.length ? 'error' : 'success');
         closeUploadModal();
       } else {
@@ -9746,6 +9772,7 @@ function onUploadConfirm() {
         }).then(function (result) {
           if (result.success) {
             uploadedFiles.push(result.file);
+            files[index] = null;
             if (result.homeSet && result.file && result.file.id) {
               newHomeImageId = result.file.id;
             }
@@ -9758,6 +9785,7 @@ function onUploadConfirm() {
           index++;
           uploadNext();
         }, function (err) {
+          if (err.guidance) return uploadNext(err.guidance);
           errors.push(file.name + ': ' + (err && err.message ? err.message : '通信エラー'));
           index++;
           uploadNext();
@@ -9954,7 +9982,7 @@ function onBulkInputDropdownClick(evt) {
         }
       }, function (err) {
         finishBulkInput();
-        showToast('通信エラーが発生しました: ' + (err.message || '不明なエラー'), 'error');
+        showEditRequestFailure(err, '通信エラーが発生しました: ' + (err.message || '不明なエラー'));
       });
   } else if (action === 'import-student-data') {
     runEditRequest('bulkImportStudentSheet', {}).then(function (result) {
@@ -9977,7 +10005,7 @@ function onBulkInputDropdownClick(evt) {
         }
       }, function (err) {
         finishBulkInput();
-        showToast('通信エラーが発生しました: ' + (err.message || '不明なエラー'), 'error');
+        showEditRequestFailure(err, '通信エラーが発生しました: ' + (err.message || '不明なエラー'));
       });
   }
 }
