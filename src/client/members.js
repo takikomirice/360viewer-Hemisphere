@@ -112,6 +112,15 @@ function openMembersPanel() {
     return group ? group.name + (group.disabled ? '（班停止中）' : '') : '班なし';
   }
 
+  function groupNameError(value) {
+    if (!value) return '班名を入力してください。';
+    if (value.length > 100) return '班名は100文字以内で入力してください。';
+    if (/^[=+\-@']/.test(value)) return "班名の先頭に = + - @ ' は使えません。";
+    if (/[\x00-\x1f\x7f]/.test(value)) return 'タブなどの制御文字は使えません。';
+    if (roster.groups.some(group => group.name === value)) return '同じ名前の班がすでにあります。';
+    return '';
+  }
+
   function overview(message) {
     const add = element('div', '', 'member-buttons');
     add.append(button('Classroomから追加', courses, true), button('メールで追加', () => paste()));
@@ -121,12 +130,22 @@ function openMembersPanel() {
     name.placeholder = '新しい班名';
     name.setAttribute('aria-label', name.placeholder);
     name.autocomplete = 'off';
-    name.maxLength = 100;
+    const reason = element('small');
+    reason.id = 'member-group-name-error';
+    reason.setAttribute('aria-live', 'polite');
+    name.setAttribute('aria-describedby', reason.id);
     const create = button('班を作成', () => update('updateGroup', { name: name.value.trim() }, '班を作成しました。'));
     create.disabled = true;
-    name.oninput = () => { create.disabled = !name.value.trim() || /^[=+@'-]/.test(name.value.trim()); };
+    name.oninput = () => {
+      const error = groupNameError(name.value.trim());
+      reason.textContent = error;
+      name.setAttribute('aria-invalid', String(!!error));
+      create.disabled = !!error;
+    };
     const form = element('div', '', 'member-row');
     form.append(name, create);
+    const groupForm = element('div');
+    groupForm.append(form, reason);
     const groups = element('div');
     for (const group of roster.groups) {
       const row = element('div', '', 'member-row');
@@ -135,7 +154,7 @@ function openMembersPanel() {
           group.disabled ? '班を再開しました。個人の停止は継続します。' : '班を停止しました。')));
       groups.append(row);
     }
-    content.append(element('h3', '班'), form, groups, element('h3', '編集者 ' + roster.members.length + '人'));
+    content.append(element('h3', '班'), groupForm, groups, element('h3', '編集者 ' + roster.members.length + '人'));
     const members = element('div');
     for (const member of roster.members) {
       const row = element('div', '', 'member-row');
