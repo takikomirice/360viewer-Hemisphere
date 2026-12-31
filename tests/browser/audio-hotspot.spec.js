@@ -918,6 +918,7 @@ test('debounces pointer prefetch, starts focus prefetch immediately, and joins c
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(String(error)));
   await page.setViewportSize({ width: 1024, height: 768 });
+  await page.clock.install({ time: new Date('2027-01-01T00:00:00Z') });
   await openHarness(page, { mode: 'public' });
 
   await page.evaluate(() => {
@@ -937,25 +938,32 @@ test('debounces pointer prefetch, starts focus prefetch immediately, and joins c
   });
 
   const marker = page.locator('#prefetch-audio-marker');
+  const audioRequests = () => page.evaluate(() => window.__HARNESS_CALLS__.filter(call => call.method === 'getHotspotAudioData').length);
+  // Keep the 150 ms hover threshold independent of the time Playwright takes to move the pointer.
+  await page.clock.pauseAt(new Date('2027-01-01T00:01:00Z'));
   await marker.hover();
-  await page.waitForTimeout(50);
+  await page.clock.runFor(50);
   await page.mouse.move(5, 5);
-  await page.waitForTimeout(180);
-  expect(await page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotAudioData').length)).toBe(0);
+  await page.clock.runFor(180);
+  expect(await audioRequests()).toBe(0);
 
   await marker.hover();
-  await expect.poll(() => page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotAudioData').length)).toBe(1);
+  await page.clock.runFor(149);
+  expect(await audioRequests()).toBe(0);
+  await page.clock.runFor(1);
+  expect(await audioRequests()).toBe(1);
   await marker.click();
   await expect(page.locator('#active-info-popup audio')).toBeVisible();
   await expect(page.locator('.info-popup-audio-status')).toHaveText('音声を準備しています…');
-  expect(await page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotAudioData').length)).toBe(1);
+  expect(await audioRequests()).toBe(1);
+  await page.clock.resume();
   await expect(page.locator('#active-info-popup audio')).toHaveAttribute('src', /^data:audio\/mpeg;base64,/);
-  expect(await page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotAudioData').length)).toBe(1);
+  expect(await audioRequests()).toBe(1);
   await page.evaluate(() => closeActiveInfoPopup({ restoreFocus: false }));
 
   await marker.click();
   await expect(page.locator('#active-info-popup audio')).toHaveAttribute('src', /^data:audio\/mpeg;base64,/);
-  expect(await page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotAudioData').length)).toBe(1);
+  expect(await audioRequests()).toBe(1);
   await page.evaluate(() => closeActiveInfoPopup({ restoreFocus: false }));
 
   await page.evaluate(() => {
@@ -971,7 +979,7 @@ test('debounces pointer prefetch, starts focus prefetch immediately, and joins c
     document.body.appendChild(marker);
   });
   await page.locator('#focus-prefetch-audio-marker').focus();
-  await expect.poll(() => page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotAudioData').length)).toBe(2);
+  await expect.poll(audioRequests).toBe(2);
 
   expect(pageErrors).toEqual([]);
   expect(await page.evaluate(() => window.__HARNESS_ERRORS__)).toEqual([]);
