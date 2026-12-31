@@ -76,9 +76,9 @@ Open `/exec?mode=edit` directly while signed in to the registered Google account
 
 The edit URL for the same deployment and membership do not expire. If Google signs you out, sign back in with the same account and reopen the link. Legacy links with a shared key open read-only. Unidentified, unregistered or suspended users can only view the tour.
 
-The server checks access again on each write. If your account changes, your identity becomes unavailable or your access is suspended, the editor discards unsaved drafts. If you are still identified but a sharing check temporarily fails, the server rejects the write and the open form keeps your input. The same applies if you are still an editor but the hotspot was deleted or is outside your scope. Check the hotspot and your editing scope.
+The server checks access again on each write. If it recognizes the same account but a check of the parent spreadsheet, its sharing settings or the roster fails temporarily, the server rejects the write and the open form keeps your input. Wait briefly and try again. If the hotspot was deleted or is outside your scope, the form also keeps your input. Any move in progress is canceled and you return to normal editing. Check the hotspot and your editing scope.
 
-If another request detects a loss of access while a save is in progress, or the connection drops, the save may already have succeeded. Saves are never retried automatically. [Check the saved result](docs/hotspot-edit-session-recovery.md) before deciding whether to retry.
+If your account changes, your identity becomes unavailable or your access is suspended, the editor discards unsent input, including a separate draft started while another save was pending. A save already sent may have succeeded. Saves are never retried automatically. [Check the saved result](docs/hotspot-edit-session-recovery.md) before retrying, including after a connection failure.
 
 Use `/exec?mode=public` for embeds and QR codes. The edit page cannot be embedded.
 
@@ -172,6 +172,7 @@ Theme switching remains available while a scene loads. After the first scene is 
    - Save or cancel the form, then select the **eye icon** to preview saved changes. Select the pen to resume editing. Both switches preserve the current photo, direction and zoom, even if you navigate during preview.
 6. **Folder mode (installer only)**: right-click an image in the scene list → "Change settings" (saves name, type, and north correction together), "Set as home", "Show properties", or "Delete photo". Renaming preserves the original image extension. Because 360 and 2D coordinates have different meanings, a scene with saved hotspots cannot switch between those types until its hotspots are deleted
 7. **Upload photo (installer only)**: Use the **"⬆ Upload photo"** button in the scene list to upload a 360° panorama or 2D flat map directly to Google Drive (requires a folder URL in config)
+   - If you lose access during a batch upload, check the completed count against the Drive folder and scene list. Upload only photos you have confirmed are missing.
 8. **Refresh scene list**: In folder mode, click the **refresh button (↻)** at the left of the scene list to reload the image list
 9. **Bulk input sheet integration** (installer only, folder mode): Use "Update bulk input sheet list" and "Import from bulk input sheet" to register hotspots in bulk (see [details](#bulk-input-sheet-integration))
 
@@ -413,7 +414,7 @@ The audio vendor bundle in `app.html` and the license texts in `vendor/` are syn
 
 ## Spreadsheet Sheet Structure
 
-The private `members` sheet stores editor IDs, emails, groups, scopes and suspensions. `groups` stores group IDs, names and suspensions. `hotspotOwners` records the hotspot ID, author ID and group at creation. Except for [roster deletion](#transfers-and-roster-deletion), use member management for roster changes. Leave ownership records intact.
+The private `members` sheet stores editor IDs, emails, groups, scopes and suspensions. `groups` stores group IDs, names and suspensions. `hotspotOwners` records the hotspot ID, author ID and group at creation. Use member management for routine changes and leave ownership records intact. Only the installer may [delete a roster entry](#transfers-and-roster-deletion) or [repair a damaged roster](docs/hotspot-edit-session-recovery.md#設置者もメンバー管理を開けないとき).
 
 ### config sheet (settings)
 
@@ -485,6 +486,7 @@ Legacy `star` shapes are normalized to `circle` when read, but loading does not 
 | ------- | ------------- |
 | Panorama image not showing | Check `IMAGE_DRIVE_URL` and the installer’s access to the image. Direct delivery also requires viewer access to the image. |
 | Cannot save | Follow the [recovery guide](docs/hotspot-edit-session-recovery.md) to check the account, individual and group suspensions, scope and saved result. |
+| Even the installer cannot open member management | Confirm that the app runs as the installer and the original parent spreadsheet is private. Check `members` and `groups` directly for missing headers, blank rows or duplicate IDs. Stop writes and back up the spreadsheet privately before repairing it. |
 | Cannot embed in Google Sites | Check the "Who has access" setting in your deployment |
 | Hotspots not showing | Check that the sheet name is `info` |
 | Photo upload fails | Check that `IMAGE_DRIVE_URL` in config is set to a **folder** URL (not a file URL) |

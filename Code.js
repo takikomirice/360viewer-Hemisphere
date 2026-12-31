@@ -1651,14 +1651,19 @@ function upsertScenes_(updates, sheet, existingSnapshot) {
     additions.push(row);
   });
 
-  if (updated > 0) {
-    targetSheet.getRange(2, 1, existingValues.length, SCENES_HEADERS.length).setValues(existingValues);
-  }
-  if (additions.length > 0) {
-    const logicalLastRow = typeof snapshot.logicalLastRow === 'number'
-      ? snapshot.logicalLastRow
-      : snapshot.values.length + 1;
-    targetSheet.getRange(logicalLastRow + 1, 1, additions.length, SCENES_HEADERS.length).setValues(additions);
+  try {
+    if (updated > 0) {
+      targetSheet.getRange(2, 1, existingValues.length, SCENES_HEADERS.length).setValues(existingValues);
+    }
+    if (additions.length > 0) {
+      const logicalLastRow = typeof snapshot.logicalLastRow === 'number'
+        ? snapshot.logicalLastRow
+        : snapshot.values.length + 1;
+      targetSheet.getRange(logicalLastRow + 1, 1, additions.length, SCENES_HEADERS.length).setValues(additions);
+    }
+  } finally {
+    // 新規行の追加に失敗しても、先に更新した既存行を呼出元のロック内で確定する。
+    if (updated || additions.length) SpreadsheetApp.flush();
   }
   return { updated: updated, added: additions.length, duplicateFileIds: snapshot.duplicateFileIds };
 }
@@ -2005,7 +2010,6 @@ function updateSceneSettings(payload) {
     }
     try {
       upsertScenes_([update], context.scenesSheet, context.snapshot);
-      SpreadsheetApp.flush();
       updatedScene = readSceneRows_(context.scenesSheet).byFileId[context.fileId];
       if (!updatedScene) throw new Error('更新後のscenes行を確認できませんでした。');
       sceneUpdated = true;
@@ -2111,10 +2115,7 @@ function setHomeSceneInternal_(fileId, options) {
       });
       changedFileIds.push(scene.fileId);
     });
-    if (updates.length > 0) {
-      upsertScenes_(updates, context.scenesSheet, context.snapshot);
-      SpreadsheetApp.flush();
-    }
+    if (updates.length > 0) upsertScenes_(updates, context.scenesSheet, context.snapshot);
     updatedScene = readSceneRows_(context.scenesSheet).byFileId[targetId];
   } finally {
     if (lock) lock.releaseLock();
@@ -6890,7 +6891,6 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
         rootFolderId: rootFolderId,
         newSceneOverridesByFileId: overrides
       });
-      SpreadsheetApp.flush();
       if (!synced || synced.error) {
         const warning = 'Driveへの保存は完了しましたが、scenes同期に失敗しました。次回の一覧同期で再登録してください。';
         const warnings = mutationWarnings.concat([warning]);

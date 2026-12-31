@@ -1036,6 +1036,7 @@ var sceneSettingsOriginal = null; // 設定保存前の正規化済みシーン
 var sceneSettingsReturnFocusId = null; // モーダル終了後にフォーカスを戻すシーンID
 var isSavingSceneSettings = false; // 設定保存の二重送信防止
 var pendingSceneWrites = 0; // 写真の追加・削除、ホーム設定、一括入力の応答待ち
+var completedUploadCount = 0; // 現在の一括アップロードで保存が確認できた枚数
 var pendingSceneDeleteId = '';
 var pendingImportSceneId = '';
 var sceneSettingsRequestGeneration = 0; // 古い設定取得応答を破棄する世代番号
@@ -1314,7 +1315,9 @@ function toggleTheme() {
 
 function endEditAccess(rejectedWrite) {
   if (!canEdit) return;
-  var drafting = isHotspotFormSessionActive() || hotspotMoveState.active || sceneSettingsTargetId;
+  var drafting = isHotspotFormSessionActive() || hotspotMoveState.active || sceneSettingsOriginal;
+  // 送信中のフォームを閉じて別の下書きを開くと、保存ボタンの要求IDは解除される。
+  var draftPending = pendingEditWrites && (hotspotSaveUiRequestId || hotspotMoveState.saving || isSavingSceneSettings);
   canEdit = canManage = false;
   actorKey = '';
   window.__EDIT_ACCESS__ = null;
@@ -1336,10 +1339,12 @@ function endEditAccess(rejectedWrite) {
   document.getElementById('upload-status').textContent = '';
   window.dispatchEvent(new Event('edit-access-lost'));
   var message = '編集権限を確認できないため閲覧専用に切り替えました。' +
-    (rejectedWrite ? 'この操作は保存できませんでした。' : '') +
-    (pendingEditWrites ? 'Google アカウントを確認し、再読み込みして送信済みの保存結果を確認してください。'
-      : (drafting ? '下書きは未保存です。入力内容を破棄しました。' : '') +
-        'Google アカウントを確認して再読み込みしてください。');
+    (completedUploadCount ? '写真は' + completedUploadCount + '枚保存済みです。アップロードを中断しました。'
+      : rejectedWrite ? 'この操作は保存できませんでした。' : '') +
+    (drafting && !draftPending ? '下書きは未保存です。入力内容を破棄しました。' : '') +
+    (pendingEditWrites || completedUploadCount
+      ? 'Google アカウントを確認し、再読み込みして送信済みの保存結果を確認してください。'
+      : 'Google アカウントを確認して再読み込みしてください。');
   document.getElementById('edit-access-warning').textContent = message;
   updateAccessNotice();
   showToast(message, 'error');
@@ -6702,15 +6707,14 @@ function commitHotspotMove(evt) {
         cleanupHotspotMovePreview();
         return;
       }
-      if (error.guidance) {
+      if (error.code === 'ACCESS_CHECK_FAILED') {
         hotspotMoveState.saving = false;
         syncSceneNavigation();
-        syncModeToggle();
         showEditRequestFailure(error);
         return;
       }
       cancelHotspotMove(
-        '通信エラーが発生しました。元の位置へ戻しました。',
+        error.guidance || '通信エラーが発生しました。元の位置へ戻しました。',
         { type: 'error', allowDuringSave: true }
       );
     });
@@ -10271,9 +10275,10 @@ function onUploadConfirm() {
   var finishWrite = beginSceneWrite();
 
   function uploadNext(guidance) {
-    if (!canManage) { finishWrite(); return; }
-    if (guidance || index >= files.length) {
+    if (!canManage || guidance || index >= files.length) {
+      completedUploadCount = 0;
       finishWrite();
+      if (!canManage) return;
       confirmBtn.disabled = false;
       var msg = '';
       if (uploadedFiles.length) {
@@ -10326,7 +10331,7 @@ function onUploadConfirm() {
           targetFolderId:  targetFolderId
         }).then(function (result) {
           if (result.success) {
-            uploadedFiles.push(result.file);
+            completedUploadCount = uploadedFiles.push(result.file);
             files[index] = null;
             if (result.homeSet && result.file && result.file.id) {
               newHomeImageId = result.file.id;

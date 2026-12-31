@@ -136,30 +136,42 @@ for (const code of ['ACCESS_CHECK_FAILED', 'HOTSPOT_UNAVAILABLE']) {
   });
 }
 
-test('another request losing access cannot tell the editor an in-flight save failed', async ({ page }) => {
-  await open(page, 'mode=edit');
-  await page.locator('#mode-toggle').click();
-  await page.evaluate(() => {
-    __HARNESS_BEHAVIOR__.saveHotspot = { delay: 700, response: { success: true, id: 'saved' } };
-    pendingPitch = pendingYaw = 0;
-    openPopup(100, 100);
-    setPopupMode('info');
+for (const newDraft of [false, true]) {
+  test('access loss while saving distinguishes a second draft: ' + newDraft, async ({ page }) => {
+    await open(page, 'mode=edit');
+    await page.locator('#mode-toggle').click();
+    await page.evaluate(() => {
+      __HARNESS_BEHAVIOR__.saveHotspot = { delay: 700, response: { success: true, id: 'saved' } };
+      pendingPitch = pendingYaw = 0;
+      openPopup(100, 100);
+      setPopupMode('info');
+    });
+    await page.locator('#input-label').fill('送信済み');
+    await page.locator('#btn-save').click();
+    await page.evaluate(async newDraft => {
+      if (newDraft) {
+        closePopup();
+        pendingPitch = pendingYaw = 0;
+        openPopup(120, 120);
+        setPopupMode('info');
+        document.getElementById('input-desc').value = '次の未送信の説明';
+      }
+      __HARNESS_BEHAVIOR__.getImageFileProperties = { outcome: 'failure', message: 'ACCOUNT_CHANGED' };
+      await runEditRequest('getImageFileProperties', { fileId: currentFileId }).catch(() => {});
+    }, newDraft);
+    const warning = page.locator('#edit-access-warning');
+    await expect(warning).toBeVisible();
+    await page.waitForFunction(() => __HARNESS_CALLS__.some(c => c.method === 'saveHotspot' && c.completedAt));
+    const message = await warning.textContent();
+    expect(message).toMatch(/結果|反映/);
+    expect(message).not.toContain('保存できませんでした');
+    if (newDraft) expect(message).toMatch(/破棄|消去/);
+    else expect(message).not.toMatch(/未保存|破棄/);
+    await expect(page.locator('#input-label')).toHaveValue('');
+    await expect(page.locator('#input-desc')).toHaveValue('');
+    expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'saveHotspot').length)).toBe(1);
   });
-  await page.locator('#input-label').fill('送信済み');
-  await page.locator('#btn-save').click();
-  await page.evaluate(async () => {
-    __HARNESS_BEHAVIOR__.getImageFileProperties = { outcome: 'failure', message: 'ACCOUNT_CHANGED' };
-    await runEditRequest('getImageFileProperties', { fileId: currentFileId }).catch(() => {});
-  });
-  const warning = page.locator('#edit-access-warning');
-  await expect(warning).toBeVisible();
-  await page.waitForFunction(() => __HARNESS_CALLS__.some(c => c.method === 'saveHotspot' && c.completedAt));
-  const message = await warning.textContent();
-  expect(message).toMatch(/結果|反映/);
-  expect(message).not.toMatch(/保存できませんでした|未保存/);
-  await expect(page.locator('#input-label')).toHaveValue('');
-  expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'saveHotspot').length)).toBe(1);
-});
+}
 
 for (const code of ['EDIT_FORBIDDEN', 'ACCOUNT_CHANGED', 'IDENTITY_UNAVAILABLE']) {
   test('save rejected once, closes editing and clears the draft for ' + code, async ({ page }) => {
@@ -220,4 +232,108 @@ test('opening a new tab from a legacy link never forwards credentials or request
     return target;
   });
   expect(new URL(url).search).toBe('?mode=public');
+});
+
+for (const code of ['ACCESS_CHECK_FAILED', 'HOTSPOT_UNAVAILABLE']) {
+  test('a rejected move can only be retried for a transient failure: ' + code, async ({ page }) => {
+    await open(page, 'mode=edit&role=editor&sceneType=2D');
+    await page.locator('#mode-toggle').click();
+    await page.evaluate(code => {
+      __HARNESS_BEHAVIOR__.updateHotspot = { outcome: 'failure', message: code };
+      editableHotspotIds.add('own');
+      startHotspotMovePreview({ id: 'own', pitch: 10, yaw: 10, label: '自分の作品' });
+    }, code);
+    const box = await page.locator('#flat-map-img').boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForFunction(() => !hotspotMoveState.saving &&
+      __HARNESS_CALLS__.some(c => c.method === 'updateHotspot' && c.completedAt));
+    const retry = code === 'ACCESS_CHECK_FAILED';
+    expect(await page.evaluate(() => [canEdit, hotspotMoveState.active])).toEqual([true, retry]);
+    await expect(page.locator('#toast-msg')).toContainText(retry ? /確認|照合/ : /対象|スポット/);
+    if (retry) {
+      await page.evaluate(() => { __HARNESS_BEHAVIOR__.updateHotspot = { response: { success: true } }; });
+      await page.mouse.click(box.x + box.width / 3, box.y + box.height / 2);
+      await expect(page.locator('#toast-msg')).toContainText('移動しました');
+    }
+    expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'updateHotspot').length))
+      .toBe(retry ? 2 : 1);
+    expect(await page.evaluate(() => __HARNESS_ERRORS__)).toEqual([]);
+    await expect(page.locator('#mode-toggle')).toBeEnabled();
+  });
+}
+
+for (const code of ['ACCESS_CHECK_FAILED', 'IDENTITY_UNAVAILABLE']) {
+  test('photo batch interrupted after one success: ' + code, async ({ page }) => {
+    await open(page, 'mode=edit');
+    await page.locator('#mode-toggle').click();
+    await page.evaluate(code => {
+      const saved = id => ({ response: { success: true, file: { id, name: id + '.png', type: '360', isRootScene: true } } });
+      __HARNESS_BEHAVIOR__.uploadImageToDrive = {
+        queue: [saved('one'), { outcome: 'failure', message: code }, saved('two'), saved('three')]
+      };
+      openUploadModal();
+    }, code);
+    const files = ['one.png', 'two.png', 'three.png'];
+    const input = page.locator('#upload-file-input');
+    const submit = page.locator('#upload-confirm-btn');
+    await input.setInputFiles(files.map(name => ({ name, mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgo=', 'base64') })));
+    const sent = () => page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'uploadImageToDrive').map(c => c.args[0].fileName));
+    await submit.click();
+    const retry = code === 'ACCESS_CHECK_FAILED';
+    const notice = page.locator(retry ? '#upload-status' : '#edit-access-warning');
+    await expect(notice).toContainText(/1\s*(件|枚)/);
+    expect(await sent()).toEqual(files.slice(0, 2));
+    if (retry) {
+      await expect(notice).toContainText(/確認|照合/);
+      expect(await input.evaluate(el => Array.from(el.files, f => f.name))).toEqual(files.slice(1));
+      await submit.click();
+      await expect.poll(sent).toEqual(['one.png', 'two.png', 'two.png', 'three.png']);
+    } else {
+      await expect(notice).toContainText('閲覧専用');
+      await expect(input).toHaveValue('');
+    }
+  });
+}
+
+test('no draft is lost when access ends before scene settings load', async ({ page }) => {
+  await open(page, 'mode=edit');
+  await page.locator('#mode-toggle').click();
+  await page.evaluate(() => {
+    __HARNESS_BEHAVIOR__.getSceneSettings = { outcome: 'failure', message: 'ACCOUNT_CHANGED' };
+    openSceneSettingsModal({ id: currentFileId });
+  });
+  const warning = page.locator('#edit-access-warning');
+  await expect(warning).toBeVisible();
+  expect(await warning.textContent()).not.toMatch(/未保存|下書き|破棄/);
+});
+
+test('temporary verification failure on scene settings keeps the edited name', async ({ page }) => {
+  await open(page, 'mode=edit');
+  await page.locator('#mode-toggle').click();
+  await page.evaluate(() => {
+    const scene = allImages.find(image => image.id === currentFileId);
+    __HARNESS_BEHAVIOR__.getSceneSettings = { response: { success: true, scene } };
+    __HARNESS_BEHAVIOR__.updateSceneSettings = { outcome: 'failure', message: 'ACCESS_CHECK_FAILED' };
+    openSceneSettingsModal(scene);
+  });
+  const save = page.locator('#scene-settings-save-btn');
+  await expect(save).toBeEnabled();
+  const name = page.locator('#scene-settings-name');
+  await name.fill('新しい写真の名前');
+  await save.click();
+  await expect(page.locator('#scene-settings-error')).toContainText(/確認|照合/);
+  await expect(name).toHaveValue('新しい写真の名前');
+  await expect(save).toBeEnabled();
+});
+
+test('temporary verification failure loading hotspots explains a retry', async ({ page }) => {
+  await open(page, 'mode=edit&role=editor');
+  await page.locator('#mode-toggle').click();
+  await page.evaluate(() => {
+    __HARNESS_BEHAVIOR__.loadHotspots = { outcome: 'failure', message: 'ACCESS_CHECK_FAILED' };
+    const scene = allImages.find(image => image.id !== currentFileId && image.isRootScene);
+    return new Promise(resolve => loadHotspotsCached(scene.id, () => resolve(), () => resolve(), scene.id));
+  });
+  await expect(page.locator('#toast-msg')).toContainText(/確認|照合/);
+  expect(await page.evaluate(() => [canEdit, isEditMode])).toEqual([true, true]);
 });
