@@ -1000,6 +1000,7 @@ var toastTimer      = null;   // トーストの自動非表示タイマー
 var allImages       = null;   // フォルダモード時の全画像リスト {id, name, imageUrl}
 var homeImageId     = null;   // scenesでホーム設定されたルート画像のファイルID
 var folderStack     = [];     // サブフォルダナビゲーション用スタック [{id, name, items}]
+var pendingSubfolder = null;  // 取得成功時にだけ履歴へ移す。ホーム・フォーム表示で破棄する。
 var folderCacheEnabled = true; // folderCache=0 で閲覧時も毎回同期
 var foldersRefreshedAfterManualRefresh = null;
 var rootFolderId    = null;   // ルートフォルダのDrive ID
@@ -2545,8 +2546,12 @@ function reorderSceneImageItems(images, draggedId, dropIndex) {
   }));
 }
 
+function isSceneListBusy() {
+  return !!pendingSubfolder || isRefreshingSceneList || sceneReorderState.saving || !!sceneReorderState.draggedId;
+}
+
 function shouldSuppressSceneItemInteraction() {
-  return !!sceneReorderState.draggedId || Date.now() < sceneReorderState.suppressInteractionUntil;
+  return isSceneListBusy() || Date.now() < sceneReorderState.suppressInteractionUntil;
 }
 
 function createSceneDropZone(dropIndex) {
@@ -2614,7 +2619,7 @@ function finishSceneReorderDrag() {
 
 function beginSceneReorderDrag(evt, img, item) {
   evt.stopPropagation();
-  if (!canEdit || !isEditMode || sceneReorderState.saving) {
+  if (!canEdit || !isEditMode || isSceneListBusy()) {
     evt.preventDefault();
     return false;
   }
@@ -3021,15 +3026,23 @@ function buildSceneSidebar(images) {
   }
 }
 
+function finishSubfolderRequest(request) {
+  if (pendingSubfolder !== request) return false;
+  pendingSubfolder = null;
+  setSceneRefreshButtonState(false);
+  return true;
+}
+
 /**
  * サブフォルダを開く：現在の一覧をスタックに保存し、指定フォルダの中身を表示する
  * @param {{ id:string, name:string, type:'folder' }} folderItem
  */
 function openSubfolder(folderItem) {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('open-subfolder')) return false;
+  if (isSceneListBusy()) return false;
   cancelHotspotMove('フォルダ移動のため移動をキャンセルしました。', { silent: true });
-  // 現在の状態をスタックに積む
-  folderStack.push({ id: folderItem.id, name: folderItem.name, items: allImages });
+  var request = { id: folderItem.id, name: folderItem.name };
+  pendingSubfolder = request;
   var refreshState = foldersRefreshedAfterManualRefresh;
   var forceRefresh = !folderCacheEnabled || !isPublicViewingMode() ||
     !!(refreshState && !refreshState[folderItem.id]);
@@ -3037,21 +3050,21 @@ function openSubfolder(folderItem) {
   setSceneRefreshButtonState(true);
   google.script.run
     .withSuccessHandler(function (res) {
-      setSceneRefreshButtonState(false);
-      if (!res || res.error) {
+      if (!finishSubfolderRequest(request)) return;
+      if (!res || res.error || !Array.isArray(res.images)) {
         showToast('フォルダを開けませんでした: ' + ((res && res.error) || '不明なエラー'), 'error');
-        folderStack.pop();
         return;
       }
-      allImages = res.images || [];
+      request.items = allImages;
+      folderStack.push(request);
+      allImages = res.images;
       if (forceRefresh && refreshState) refreshState[folderItem.id] = true;
       buildSceneSidebar(allImages);
       syncActiveSceneItem(null);
     })
     .withFailureHandler(function () {
-      setSceneRefreshButtonState(false);
+      if (!finishSubfolderRequest(request)) return;
       showToast('フォルダの読み込みに失敗しました。', 'error');
-      folderStack.pop();
     })
     .navigateToFolder(folderItem.id, forceRefresh);
 }
@@ -3061,7 +3074,7 @@ function openSubfolder(folderItem) {
  */
 function goBackFolder() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('go-back-folder')) return false;
-  if (folderStack.length === 0) return;
+  if (isSceneListBusy() || folderStack.length === 0) return;
   cancelHotspotMove('フォルダ移動のため移動をキャンセルしました。', { silent: true });
   var prev = folderStack.pop();
   allImages = prev.items;
@@ -3106,7 +3119,7 @@ function setSceneRefreshButtonState(isLoading) {
 
 function refreshSceneList() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('refresh-scene-list')) return false;
-  if (isRefreshingSceneList || !allImages) return;
+  if (isSceneListBusy() || !allImages) return;
   // Root refresh does not invalidate server caches for child folders. Refresh each on its next visit.
   foldersRefreshedAfterManualRefresh = Object.create(null);
   clearBase64ImageCache();
@@ -3328,6 +3341,7 @@ function syncHotspotFormInteractionLock(locked) {
 }
 
 function beginHotspotFormSession(clientX, clientY, editing) {
+  if (pendingSubfolder) finishSubfolderRequest(pendingSubfolder);
   hotspotFormSessionState.active = true;
   hotspotFormSessionState.startSceneId = String(currentFileId || '');
   hotspotFormSessionState.sceneType = is2DMode ? '2D' : '360';
@@ -4205,12 +4219,19 @@ function formatDateTime(value) {
 function goHome() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('go-home')) return false;
   if (!homeImageId) return;
+  if (pendingSubfolder) finishSubfolderRequest(pendingSubfolder);
+  if (isSceneListBusy() || !canStartHotspotMutation()) return false;
+  var rootImages = folderStack.length ? folderStack[0].items : allImages;
+  var homeImg = getRootSceneImageById(rootImages, homeImageId);
+  if (!homeImg) return;
   stopGyroIfActive('home');
-  var homeImg = getSceneImageById(homeImageId);
-  if (homeImg) {
-    previousSceneId = null; // ホームへの移動は振り返り演出なし
-    loadScene(homeImg);
+  if (folderStack.length) {
+    folderStack = [];
+    allImages = rootImages;
+    buildSceneSidebar(allImages);
   }
+  previousSceneId = null; // ホームへの移動は振り返り演出なし
+  loadScene(homeImg);
 }
 
 /**
