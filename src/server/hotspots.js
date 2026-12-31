@@ -109,6 +109,7 @@ function validateHotspotRelatedIds_(data, storageContext, allowedExistingPhotoId
         getReadableImageContext_(photoId);
         registeredScenePhoto = true;
       } catch (scenePhotoError) {
+        rethrowHotspotAccessError_(scenePhotoError);
         registeredScenePhoto = false;
       }
     }
@@ -292,10 +293,10 @@ function rollbackHotspotWrite_(sheet, photo, audio, pendingOwner) {
   }
 }
 
-/** 本人切替や停止は画面の権限失効処理へそのまま渡す。 */
+/** 本人の権限、照合失敗、対象だけの拒否を画面側で区別できるようにする。 */
 function rethrowHotspotAccessError_(error) {
-  if (['ACCOUNT_CHANGED', 'IDENTITY_UNAVAILABLE', 'EDIT_FORBIDDEN', 'OWNER_ONLY', 'ROSTER_CHANGED']
-      .includes(error.message)) throw error;
+  if (['ACCOUNT_CHANGED', 'IDENTITY_UNAVAILABLE', 'EDIT_FORBIDDEN', 'OWNER_ONLY',
+       'ROSTER_CHANGED', 'ACCESS_CHECK_FAILED', 'HOTSPOT_UNAVAILABLE'].includes(error.message)) throw error;
 }
 
 /**
@@ -323,6 +324,7 @@ function loadHotspots(request) {
   try {
     accessContext = getHotspotReadContext_(fileId, hotspotFileId);
   } catch (accessError) {
+    if (actor) rethrowHotspotAccessError_(accessError);
     console.warn('loadHotspots: 対象範囲外のため取得スキップ:', accessError.message);
     return result;
   }
@@ -339,6 +341,7 @@ function loadHotspots(request) {
       } : null;
       result.northOffset = getOrExtractNorthOffset_(fileId, accessContext.file, validatedNorthAccess);
     } catch (metaErr) {
+      if (actor) rethrowHotspotAccessError_(metaErr);
       console.warn('loadHotspots: northOffset 取得スキップ:', metaErr.message);
     }
   }
@@ -562,7 +565,7 @@ function deleteHotspot(payload) {
 
     const ss    = getAppSpreadsheet_();
     const sheet = ss.getSheetByName(INFO_SHEET_NAME);
-    if (!sheet) return { success: false, error: 'シートが見つかりません。' };
+    if (!sheet && actor.role === 'owner') return { success: false, error: 'シートが見つかりません。' };
 
     const target = findEditableHotspot_(ss, sheet, actor, storageContext.storageFileId, hotspotId);
     if (!target) return { success: false, error: '削除対象が見つかりません。再読み込みしてください。' };
@@ -642,7 +645,7 @@ function updateHotspot(data, hotspotId) {
 
     const ss    = getAppSpreadsheet_();
     sheet = ss.getSheetByName(INFO_SHEET_NAME);
-    if (!sheet) return { success: false, error: 'シートが見つかりません。' };
+    if (!sheet && actor.role === 'owner') return { success: false, error: 'シートが見つかりません。' };
     const target = findEditableHotspot_(ss, sheet, actor, storageContext.storageFileId, hotspotId);
     if (!target) {
       return { success: false, error: '更新対象が見つかりません。再読み込みしてください。' };

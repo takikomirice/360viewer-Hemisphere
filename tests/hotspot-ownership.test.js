@@ -82,6 +82,72 @@ function tour({ info = [], owners = [], group = 'red', scope = 'self' } = {}) {
   return { ...app, sheets, writes, files, file, login, members, sheet };
 }
 
+test('a stale target never revokes an otherwise active editor or writes anything', () => {
+  const { gas, login, writes } = tour({ info: [spot('keep')], owners: [['keep', 'author', 'red']] });
+  const data = login();
+  assert.throws(() => gas.updateHotspot(data, 'gone'), { message: 'HOTSPOT_UNAVAILABLE' });
+  assert.throws(() => gas.deleteHotspot({ ...data, id: 'gone' }), { message: 'HOTSPOT_UNAVAILABLE' });
+  assert.deepEqual(writes, []);
+  assert.deepEqual([...gas.loadHotspots(data).editableIds], ['keep']);
+});
+
+test('an empty or missing info sheet does not disclose why an editor cannot change a spot', () => {
+  for (const remove of [false, true]) {
+    const { gas, login, sheets, writes, files, state } = tour();
+    const data = { ...login(), id: 'gone', photoUpload: {} };
+    if (remove) delete sheets.info;
+    assert.throws(() => gas.updateHotspot(data, 'gone'), { message: 'HOTSPOT_UNAVAILABLE' });
+    assert.throws(() => gas.deleteHotspot(data), { message: 'HOTSPOT_UNAVAILABLE' });
+    assert.equal(state.locked, false);
+    assert.deepEqual(writes, []);
+    assert.equal(files.size, 0);
+  }
+});
+
+test('a transient access failure under the lock is rethrown unchanged without writes', () => {
+  for (const action of ['saveHotspot', 'updateHotspot', 'deleteHotspot']) {
+    const { gas, login, writes, files, state } = tour({
+      info: [spot('one')], owners: [['one', 'author', 'red']]
+    });
+    const data = { ...login(), id: 'one', photoUpload: {} };
+    const failure = new Error('ACCESS_CHECK_FAILED');
+    state.onLock = () => { gas.requireAction_ = () => { throw failure; }; };
+    assert.throws(() => gas[action](data, 'one'), error => error === failure);
+    assert.equal(state.locked, false);
+    assert.deepEqual(writes, []);
+    assert.equal(files.size, 0);
+  }
+});
+
+test('scene lookups preserve access errors for editors and public reading stays anonymous', () => {
+  const { gas, login, writes } = tour({ info: [spot('one')], owners: [['one', 'author', 'red']] });
+  const data = login();
+  const failure = new Error('ACCESS_CHECK_FAILED');
+  const fail = () => { throw failure; };
+  gas.getReadableImageContext_ = fail;
+  assert.throws(() => gas.updateHotspot({ ...data, photoId: 'photo' }, 'one'), error => error === failure);
+  gas.getOrExtractNorthOffset_ = fail;
+  assert.throws(() => gas.loadHotspots(data), error => error === failure);
+  assert.equal(gas.loadHotspots('a').hotspots.length, 1);
+  gas.getHotspotReadContext_ = fail;
+  assert.throws(() => gas.loadHotspots(data), error => error === failure);
+  assert.equal(gas.loadHotspots('a').hotspots.length, 0);
+  assert.deepEqual(writes, []);
+});
+
+test('creating and updating a spot flush the final info write under the lock', () => {
+  const { gas, login, writes, state } = tour();
+  const flushes = [];
+  gas.SpreadsheetApp.flush = () => flushes.push([state.locked, writes.length]);
+  const data = login();
+  const saved = gas.saveHotspot(data);
+  assert.equal(saved.success, true, saved.error);
+  assert.deepEqual(flushes.at(-1), [true, writes.length]);
+  const updated = gas.updateHotspot({ ...data, label: 'Updated' }, saved.id);
+  assert.equal(updated.success, true, updated.error);
+  assert.deepEqual(flushes.at(-1), [true, writes.length]);
+});
+
 test('server assigns a unique ID and author, protects literals and keeps the 14-column contract', () => {
   const { gas, login, sheets } = tour();
   const data = { ...login(), id: 'forged', memberId: 'owner', groupId: 'blue', role: 'owner',
@@ -115,7 +181,7 @@ test('public reading omits identities and owner/roster reads, editing returns on
   assert.deepEqual(Object.keys(result).sort(), ['hotspots', 'northOffset']);
   assert.equal(result.northOffset, 42);
   assert.deepEqual(state.reads, ['info']);
-  assert.throws(() => gas.loadHotspots(request), /IDENTITY_UNAVAILABLE/);
+  assert.throws(() => gas.loadHotspots(request), { message: 'IDENTITY_UNAVAILABLE' });
   login();
   const loaded = gas.loadHotspots(request);
   assert.deepEqual([...loaded.editableIds], ['mine']);
@@ -160,8 +226,8 @@ for (const [scope, group, origin, allowed] of [
       assert.equal(sheets.info.rows.length, 1);
       assert.deepEqual(sheets.hotspotOwners.rows, [ownerHeader]);
     } else {
-      assert.throws(() => gas.updateHotspot({ ...data, photoUpload: {} }, 'one'), /EDIT_FORBIDDEN/);
-      assert.throws(() => gas.deleteHotspot(data), /EDIT_FORBIDDEN/);
+      assert.throws(() => gas.updateHotspot({ ...data, photoUpload: {} }, 'one'), { message: 'HOTSPOT_UNAVAILABLE' });
+      assert.throws(() => gas.deleteHotspot(data), { message: 'HOTSPOT_UNAVAILABLE' });
       assert.deepEqual(writes, []);
       assert.equal(files.size, 0);
     }
@@ -174,9 +240,9 @@ test('a transfer ends group access but the creator keeps self access and ownersh
   const data = login(peer);
   assert.deepEqual([...gas.loadHotspots(data).editableIds], [id]);
   members.getRange(2, 3).setValue('blue');
-  assert.throws(() => gas.updateHotspot(data, id), /EDIT_FORBIDDEN/);
+  assert.throws(() => gas.updateHotspot(data, id), { message: 'HOTSPOT_UNAVAILABLE' });
   members.getRange(3, 3).setValue('blue');
-  assert.throws(() => gas.deleteHotspot({ ...data, id }), /EDIT_FORBIDDEN/);
+  assert.throws(() => gas.deleteHotspot({ ...data, id }), { message: 'HOTSPOT_UNAVAILABLE' });
   assert.equal(gas.updateHotspot(login(), id).success, true);
   assert.deepEqual(sheets.hotspotOwners.rows[1], [id, 'author', 'red']);
 });
@@ -191,8 +257,8 @@ test('all excludes legacy, bulk, unknown, malformed, duplicate, and installer-ow
   const data = login(peer);
   assert.deepEqual([...gas.loadHotspots(data).editableIds], []);
   for (const id of ids) {
-    assert.throws(() => gas.updateHotspot({ ...data, audioUpload: {} }, id), /EDIT_FORBIDDEN/);
-    assert.throws(() => gas.deleteHotspot({ ...data, id }), /EDIT_FORBIDDEN/);
+    assert.throws(() => gas.updateHotspot({ ...data, audioUpload: {} }, id), { message: 'HOTSPOT_UNAVAILABLE' });
+    assert.throws(() => gas.deleteHotspot({ ...data, id }), { message: 'HOTSPOT_UNAVAILABLE' });
   }
   assert.deepEqual(writes, []);
   assert.equal(files.size, 0);
@@ -210,8 +276,8 @@ test('forged scene and ID combinations cannot change another spot or attach its 
   });
   const data = login();
   for (const [fileId, id] of [['a', 'theirs'], ['b', 'mine'], ['b', 'theirs']]) {
-    assert.throws(() => gas.updateHotspot({ ...data, fileId, id: 'mine', photoUpload: {} }, id), /EDIT_FORBIDDEN/);
-    assert.throws(() => gas.deleteHotspot({ ...data, fileId, id }), /EDIT_FORBIDDEN/);
+    assert.throws(() => gas.updateHotspot({ ...data, fileId, id: 'mine', photoUpload: {} }, id), { message: 'HOTSPOT_UNAVAILABLE' });
+    assert.throws(() => gas.deleteHotspot({ ...data, fileId, id }), { message: 'HOTSPOT_UNAVAILABLE' });
   }
   for (const attachment of [{ photoId: 'photo' }, { audioId: 'audio' }]) {
     assert.equal(gas.updateHotspot({ ...data, ...attachment }, 'mine').success, false);
@@ -255,7 +321,7 @@ test('owner changes and scope revocation inside the lock override the previously
       if (change === 'scope') members.getRange(3, 4).setValue('self');
       else sheets.hotspotOwners.rows.pop();
     };
-    assert.throws(() => gas.updateHotspot(data, 'one'), /EDIT_FORBIDDEN/);
+    assert.throws(() => gas.updateHotspot(data, 'one'), { message: 'HOTSPOT_UNAVAILABLE' });
     assert.deepEqual(writes, []);
   }
 });
@@ -272,7 +338,7 @@ test('missing, malformed and formula owner sheets cannot grant access or trigger
     corrupt(sheets);
     const data = { ...login(), id: 'one', photoUpload: {} };
     for (const action of ['loadHotspots', 'saveHotspot', 'updateHotspot', 'deleteHotspot']) {
-      assert.throws(() => gas[action](data, 'one'), /ROSTER_CHANGED|EDIT_FORBIDDEN/);
+      assert.throws(() => gas[action](data, 'one'), { message: 'ROSTER_CHANGED' });
     }
     assert.equal(gas.loadHotspots('a').hotspots.length, 1);
     assert.deepEqual(writes, []);
@@ -285,7 +351,7 @@ test('neither old keys nor a missing actor can authorize a write or request edit
   const data = { ...login(), id: 'one', photoUpload: {} };
   for (const extra of [{ __actor: '' }, { __editToken: 'old' }, { editKey: 'old' }]) {
     for (const action of ['loadHotspots', 'saveHotspot', 'updateHotspot', 'deleteHotspot']) {
-      assert.throws(() => gas[action]({ ...data, ...extra }, 'one'), /EDIT_FORBIDDEN/);
+      assert.throws(() => gas[action]({ ...data, ...extra }, 'one'), { message: 'EDIT_FORBIDDEN' });
     }
   }
   assert.deepEqual(writes, []);
@@ -489,7 +555,7 @@ test('bulk imports use server IDs without granting all-scope editors access to u
   assert.deepEqual(sheets.hotspotOwners.rows, [ownerHeader]);
   const data = login(peer);
   assert.deepEqual([...gas.loadHotspots(data).editableIds], []);
-  assert.throws(() => gas.updateHotspot(data, row[12]), /EDIT_FORBIDDEN/);
-  assert.throws(() => gas.deleteHotspot({ ...data, id: row[12] }), /EDIT_FORBIDDEN/);
+  assert.throws(() => gas.updateHotspot(data, row[12]), { message: 'HOTSPOT_UNAVAILABLE' });
+  assert.throws(() => gas.deleteHotspot({ ...data, id: row[12] }), { message: 'HOTSPOT_UNAVAILABLE' });
   assert.equal(gas.updateHotspot(login(installer), row[12]).success, true);
 });
