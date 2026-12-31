@@ -299,7 +299,9 @@ function marker(node) {
       tip.hidden = false;
       const rect = button.getBoundingClientRect();
       tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, rect.x + (rect.width - tip.offsetWidth)/2)) + 'px';
-      tip.style.top = (rect.top > tip.offsetHeight + 12 ? rect.top - tip.offsetHeight - 10 : rect.bottom + 10) + 'px';
+      const above = rect.top - tip.offsetHeight - 10;
+      const barBottom = document.querySelector('.tools').getBoundingClientRect().bottom;
+      tip.style.top = (above >= barBottom + 4 ? above : rect.bottom + 10) + 'px';
     };
     button.onpointerenter = e => { if (e.pointerType === 'mouse') button.onfocus(); };
     button.onblur = button.onpointerleave = hideTip;
@@ -548,6 +550,7 @@ function finishEdit(item) {
   (item ? item.div.querySelector('button') : $('add')).focus({ preventScroll:true });
 }
 $('dismiss').onclick = $('cancel').onclick = () => finishEdit(draft.original);
+$('link').oninvalid = () => { $('options').open = true; };
 $('editor').onsubmit = e => {
   e.preventDefault();
   finishEdit({ ...draft.pin, kind:$('kind').value, title:$('title').value, text:$('text').value,
@@ -563,6 +566,7 @@ function place(point) {
     showDraft();
   }
 }
+const dragged = (from, to) => Math.hypot(to.clientX - from.clientX, to.clientY - from.clientY) > 5;
 let start;
 $('pano').addEventListener('pointerdown', e => {
   panels();
@@ -579,11 +583,11 @@ $('pano').addEventListener('pointerdown', e => {
     pin.onpointermove = pin.onpointerup = null;
   };
   pin.onpointerup = end => {
-    if (Math.hypot(end.clientX - e.clientX, end.clientY - e.clientY) > 5) place(viewer.mouseEventToCoords(end));
+    if (dragged(e, end)) place(viewer.mouseEventToCoords(end));
   };
 });
 $('pano').addEventListener('click', e => {
-  if (e.target.closest('button') || !start || Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 6) return;
+  if (e.target.closest('button') || !start || dragged(start, e)) return;
   place(viewer.mouseEventToCoords(e));
 });
 $('pano').addEventListener('keydown', e => {

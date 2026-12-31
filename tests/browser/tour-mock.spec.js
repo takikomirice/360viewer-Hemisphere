@@ -206,6 +206,55 @@ test('編集した移動先とラベルをプレビューに反映し、解説�
   await expect(button(page, '中庭へ')).toBeVisible();
 });
 
+test('閉じたリンク欄にエラーがあれば保存時に開いて修正できる', async ({ page }) => {
+  await button(page, '編集').click();
+  await button(page, '礼拝席').click();
+  const options = page.getByText('リンク・外観');
+  const link = page.getByLabel('リンク', { exact: true });
+  await options.click();
+  await link.fill('not-a-url');
+  await options.click();
+  await button(page, '保存').click();
+  await expect(link).toBeFocused();
+  await expect(link).toBeInViewport();
+  await link.fill('https://example.com/');
+  await button(page, '保存').click();
+  await expect(page.getByRole('form')).toBeHidden();
+});
+
+test('上部バー直下のスポットは名前を下側に表示する', async ({ page }) => {
+  await button(page, '編集').click();
+  await button(page, 'スポットを追加').click();
+  const tools = await page.locator('.tools').boundingBox();
+  await page.mouse.click(tools.x + 60, tools.y + tools.height + 28);
+  await page.getByLabel('タイトル').fill('天井');
+  await button(page, '保存').click();
+  await button(page, 'プレビュー').click();
+  const marker = button(page, '天井');
+  await marker.hover();
+  const tip = page.getByRole('tooltip');
+  await expect(tip).toHaveText('天井');
+  const rect = await marker.boundingBox();
+  expect((await tip.boundingBox()).y).toBeGreaterThan(rect.y + rect.height);
+});
+
+test('6pxのドラッグは背景クリックにならず、ピンでは位置を変更する', async ({ page }) => {
+  await button(page, '編集').click();
+  await button(page, '礼拝席').click();
+  await button(page, '位置を調整').click();
+  async function drag(x, y) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 6, y);
+    await page.mouse.up();
+  }
+  await drag(300, 250);
+  await expect(button(page, '戻す')).toBeDisabled();
+  const pin = await button(page, '礼拝席').boundingBox();
+  await drag(pin.x + pin.width / 2, pin.y + pin.height / 2);
+  await expect(button(page, '戻す')).toBeEnabled();
+});
+
 test.describe('小型マーカー', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
