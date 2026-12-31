@@ -3226,44 +3226,14 @@ function onOpen() {
   ui.createMenu('設定')
     .addItem('初期設定・更新', 'setupSheets')
     .addSeparator()
-    .addItem('編集用URLを生成・更新', 'generateOrUpdateEditUrlFromMenu')
-    .addItem('編集キーを再生成', 'regenerateEditKey')
+    .addItem('移行前の点検（読取のみ）', 'inspectMemberMigration_')
+    .addItem('既存ツアーを移行・再開', 'migrateMembers_')
     .addSeparator()
     .addItem('一括入力用スプシを作成', 'createStudentSheetFromMenu')
     .addItem('一括入力用スプシを更新', 'updateStudentSheetDropdownsFromMenu')
     .addItem('一括入力データを取り込む', 'bulkImportStudentSheetFromMenu')
     .addToUi();
 }
-
-/**
- * configのWEB_APP_URLまたはEDIT_KEYが直接編集されたとき、古いEDIT_URLだけを消去する。
- * 値の再生成や外部リソースへのアクセスは行わない。
- *
- * @param {GoogleAppsScript.Events.SheetsOnEdit=} e
- */
-function onEdit(e) {
-  const range = e && e.range;
-  if (!range || typeof range.getSheet !== 'function') return;
-  const sheet = range.getSheet();
-  if (!sheet || sheet.getName() !== CONFIG_SHEET_NAME) return;
-
-  const firstColumn = range.getColumn();
-  const lastColumn = firstColumn + range.getNumColumns() - 1;
-  if (firstColumn > 2 || lastColumn < 2) return;
-
-  const firstRow = range.getRow();
-  const rowCount = range.getNumRows();
-  const keys = sheet.getRange(firstRow, 1, rowCount, 1).getValues();
-  const shouldInvalidate = keys.some(function(row) {
-    const key = String(row[0] || '').trim();
-    return key === WEB_APP_URL_CONFIG_KEY || key === EDIT_KEY_CONFIG_KEY;
-  });
-  if (!shouldInvalidate) return;
-
-  const editUrlRow = findConfigRow_(sheet, EDIT_URL_CONFIG_KEY);
-  if (editUrlRow) sheet.getRange(editUrlRow, 2).clearContent();
-}
-
 
 // ============================================================
 //  初期設定シート生成
@@ -3359,15 +3329,49 @@ function migrateLegacyNorthOffsets_(configSheet, scenesSheet, configRowsSnapshot
   };
 }
 
-/**
- * config/info/scenesを既存データを保持しながら作成・補修・移行する。
- */
+/** 新規設置の再開時に、持ち込まれた旧設定で補修やフォルダ移動を実行しない。 */
+function checkNewTour_(ss) {
+  const { config, rows, keys, props } = legacySettings_(ss);
+  const hasReferences = Object.keys(props.getProperties()).some(name => /^(WEB_APP_URL|STUDENT_SHEET_ID|HOTSPOT_.*)$/.test(name));
+  const configured = config && readConfigRows_(config).some(row => row.cells[1] !== '');
+  const hasData = [INFO_SHEET_NAME, SCENES_SHEET_NAME].some(name => {
+    const sheet = ss.getSheetByName(name);
+    return sheet && sheet.getLastRow() > 1;
+  });
+  if (rows.length || keys.length || hasReferences || configured || hasData) {
+    throw new Error('MIGRATION_REQUIRED: 新規設置中に既存データを検出しました。親シートとバックアップを確認してください。');
+  }
+  if (pendingMemberIssues_(ss).length) throw new Error('ROSTER_CHANGED');
+}
+
+/** 新規設置または移行済みの親シートの補修。旧版からの切替は移行メニューだけで行う。 */
 function setupSheets() {
-  const ss   = SpreadsheetApp.getActiveSpreadsheet();
-  const ui   = SpreadsheetApp.getUi();
+  const { binding } = verifyInstaller_();
+  const updating = binding.mode === 'members';
+  if (!updating && binding.source !== 'new') {
+    throw new Error('MIGRATION_REQUIRED: 設定メニューから「移行前の点検（読取のみ）」を実行してください。');
+  }
+  // 初回の登録だけは bindInstaller_ 自身がロックを取得する。
+  if (binding.mode === 'unbound') bindInstaller_();
+
+  const ui = SpreadsheetApp.getUi();
   const msgs = [];
   const lock = acquireLock_();
   try {
+    const { ss, binding: current } = verifyInstaller_();
+    if (installerRecord_(current) !== installerRecord_(binding) || updating !== (current.mode === 'members')) {
+      throw new Error('IDENTITY_UNAVAILABLE');
+    }
+    if (updating) {
+      // 更新では欠落した権限情報を空で作り直したり、設置者を再登録したりしない。
+      readMemberRoster_(ss);
+      readHotspotOwners_(ss);
+      removeLegacySettings_(ss);
+    } else {
+      checkNewTour_(ss);
+      prepareInstaller_('new');
+    }
+
     // ---- config シート ----
     let configSheet = ss.getSheetByName(CONFIG_SHEET_NAME);
     const configExisted = !!configSheet;
@@ -3415,13 +3419,6 @@ function setupSheets() {
       msgs.push('⚠️ STUDENT_SHEET_URLの修復をスキップしました: ' + studentReferenceRepair.warning);
     }
 
-    const editKeyResult = ensureEditKeyConfig_(configSheet, configRows);
-    msgs.push(editKeyResult.migrated
-      ? '✅ 旧スクリプト プロパティのEDIT_KEYをconfigへ移行しました。'
-      : (editKeyResult.generated
-          ? '✅ configにEDIT_KEYを生成しました。'
-          : 'ℹ️ configの既存EDIT_KEYを保持しました。'));
-
     // ---- info シート ----
     let infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
     if (!infoSheet) {
@@ -3459,6 +3456,11 @@ function setupSheets() {
       msgs.push('⚠️ scenesに重複ファイルIDがあります（自動削除していません）: ' + northMigration.duplicateFileIds.join(', '));
     }
 
+    if (updating) {
+      SpreadsheetApp.flush();
+    } else {
+      initializeMemberSheets_(ss, 'new');
+    }
   } finally {
     lock.releaseLock();
   }
@@ -3473,232 +3475,128 @@ function setupSheets() {
     ui.ButtonSet.OK
   );
 }
-
-/**
- * configのWEB_APP_URLとEDIT_KEYからEDIT_URLを明示的に生成・更新する。
- * 無効なWEB_APP_URLでは古いEDIT_URLを必ず空にする。
- *
- * @returns {{success:boolean,url:string,error?:string}}
- */
-function generateOrUpdateEditUrlFromMenu() {
-  let ss = null;
-  try {
-    ss = getSpreadsheetMenuContainer_();
-    let configSheet = ss.getSheetByName(CONFIG_SHEET_NAME);
-    if (!configSheet) {
-      configSheet = ss.insertSheet(CONFIG_SHEET_NAME);
-      initializeConfigSheet_(configSheet);
-    } else {
-      repairConfigSheet_(configSheet);
-    }
-    const configRows = readConfigRows_(configSheet);
-    ensureEditKeyConfig_(configSheet, configRows);
-    const editUrlResult = refreshEditUrlConfig_(configSheet, configRows);
-
-    if (editUrlResult.url) {
-      ss.toast(
-        'configシートのEDIT_URLを生成・更新しました。',
-        '編集用URL',
-        5
-      );
-      return { success: true, url: editUrlResult.url };
-    }
-
-    const error = editUrlResult.error || 'EDIT_URLを生成できませんでした。';
-    ss.toast(
-      error + ' 古いEDIT_URLは空欄にしました。',
-      '編集用URL',
-      8
-    );
-    return { success: false, url: '', error: error };
-  } catch (e) {
-    console.error('generateOrUpdateEditUrlFromMenu エラー:', e.message);
-    if (ss) ss.toast('EDIT_URLの生成・更新に失敗しました: ' + e.message, '編集用URL', 8);
-    return { success: false, url: '', error: e.message };
-  }
-}
-
-/**
- * configのEDIT_KEYとEDIT_URLを同じ範囲書き込みで更新する。
- * 範囲内に別のconfig行がある場合も値・数式をそのまま保持する。
- *
- * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
- * @param {Array<Object>} configRows
- * @param {string} newKey
- * @param {string} newEditUrl
- */
-function updateEditKeyConfigPair_(sheet, configRows, newKey, newEditUrl) {
-  const editKeyRow = findConfigSnapshotRow_(configRows, EDIT_KEY_CONFIG_KEY);
-  const editUrlRow = findConfigSnapshotRow_(configRows, EDIT_URL_CONFIG_KEY);
-  if (!editKeyRow || !editUrlRow) {
-    throw new Error('configシートのEDIT_KEYまたはEDIT_URL行が見つかりません。');
-  }
-
-  const startRow = Math.min(editKeyRow.rowNumber, editUrlRow.rowNumber);
-  const rowCount = Math.abs(editKeyRow.rowNumber - editUrlRow.rowNumber) + 1;
-  const valueRange = sheet.getRange(startRow, 2, rowCount, 1);
-  const values = valueRange.getValues();
-  const formulas = valueRange.getFormulas();
-  const previousCells = values.map(function(row, index) {
-    const formula = formulas[index] && formulas[index][0];
-    return [formula || row[0]];
-  });
-  const nextCells = previousCells.map(function(row) { return row.slice(); });
-  nextCells[editKeyRow.rowNumber - startRow][0] = newKey;
-  nextCells[editUrlRow.rowNumber - startRow][0] = newEditUrl;
-
-  try {
-    valueRange.setValues(nextCells);
-  } catch (writeError) {
-    // setValuesは一括書き込みだが、失敗時も旧値を明示的に復元して正本の分裂を防ぐ。
-    let restoreError = null;
-    try {
-      valueRange.setValues(previousCells);
-    } catch (e) {
-      restoreError = e;
-    }
-    let restored = false;
-    try {
-      const restoredValues = valueRange.getValues();
-      const restoredFormulas = valueRange.getFormulas();
-      const restoredCells = restoredValues.map(function(row, index) {
-        const formula = restoredFormulas[index] && restoredFormulas[index][0];
-        return [formula || row[0]];
-      });
-      restored = restoredCells.length === previousCells.length && restoredCells.every(function(row, index) {
-        return String(row[0] == null ? '' : row[0]) ===
-          String(previousCells[index][0] == null ? '' : previousCells[index][0]);
-      });
-    } catch (verifyError) {
-      restored = false;
-    }
-    writeError.configRestoreVerified = restored;
-    if (restoreError) writeError.configRestoreError = restoreError.message || String(restoreError);
-    throw writeError;
-  }
-}
-
-/** config シートの EDIT_KEY を再生成する。 */
-function regenerateEditKey() {
-  const ui = SpreadsheetApp.getUi();
-  const response = ui.alert(
-    '編集キーを再生成',
-    '編集キーを再生成すると、これまで共有した編集URLは使えなくなります。続行しますか？',
-    ui.ButtonSet.YES_NO
-  );
-  if (response !== ui.Button.YES) return { success: false, cancelled: true };
-
-  let lock = null;
-  let result = null;
-  try {
-    lock = acquireLock_();
-    const ss = getSpreadsheetMenuContainer_();
-    const configSheet = ss.getSheetByName(CONFIG_SHEET_NAME);
-    if (!configSheet) {
-      throw new Error('configシートがありません。先に「初期設定・更新」を実行してください。');
-    }
-
-    const configRows = readConfigRows_(configSheet);
-    [WEB_APP_URL_CONFIG_KEY, EDIT_URL_CONFIG_KEY, EDIT_KEY_CONFIG_KEY].forEach(function(key) {
-      const matches = configRows.filter(function(row) { return row.key === key; });
-      if (matches.length !== 1) {
-        throw new Error(
-          'configシートの' + key + '行が' + matches.length + '件あります。' +
-          '「初期設定・更新」でconfigを補修してから再実行してください。'
-        );
-      }
+// 旧版からの切替は非公開の親メニューだけで実行する。既存の作品には所有者を推定しない。
+function legacySettings_(ss) {
+  const names = ['EDIT_KEY', 'EDIT_URL'];
+  const config = ss.getSheetByName(CONFIG_SHEET_NAME);
+  const rows = [];
+  const lastRow = config && config.getLastRow();
+  if (lastRow) {
+    // ヘッダーがない旧シートの先頭や重複行も対象。値・説明・他の数式は読み直して転記しない。
+    const range = config.getRange(1, 1, lastRow, 1);
+    range.getValues().forEach(function(row, i) {
+      if (names.includes(String(row[0]).trim())) rows.push(i + 1);
     });
+  }
+  const props = PropertiesService.getScriptProperties();
+  const keys = names.filter(name => props.getProperty(name) !== null);
+  return { config, rows, props, keys };
+}
 
-    // Lock取得後の現在値だけを使い、待機中に行われたconfig編集を取りこぼさない。
-    const currentEditKeyRow = findConfigSnapshotRow_(configRows, EDIT_KEY_CONFIG_KEY);
-    const currentEditUrlRow = findConfigSnapshotRow_(configRows, EDIT_URL_CONFIG_KEY);
-    const currentWebAppUrlRow = findConfigSnapshotRow_(configRows, WEB_APP_URL_CONFIG_KEY);
-    const oldEditKey = String(currentEditKeyRow && currentEditKeyRow.value || '').trim();
-    const oldEditUrl = String(currentEditUrlRow && currentEditUrlRow.value || '').trim();
-    const rawWebAppUrl = String(currentWebAppUrlRow && currentWebAppUrlRow.value || '').trim();
-    const normalizedWebAppUrl = normalizeWebAppUrl_(rawWebAppUrl);
-    const newKey = generateEditKey_();
-    const newEditUrl = buildEditUrl_(normalizedWebAppUrl, newKey);
+function removeLegacySettings_(ss) {
+  const { config, rows, props, keys } = legacySettings_(ss);
+  rows.forEach(row => config.getRange(row, 1, 1, CONFIG_HEADERS.length).clearContent());
+  keys.forEach(key => props.deleteProperty(key));
+}
 
+// 切替前には登録・作品への権限付与が起こり得ない。途中に持ち込まれた行は上書きも採用もしない。
+function pendingMemberIssues_(ss, requireHeaders) {
+  const issues = [];
+  for (const name of ['members', 'groups', 'hotspotOwners']) {
+    const sheet = ss.getSheetByName(name);
+    const count = sheet && sheet.getLastRow();
+    if (!count && !requireHeaders) continue;
     try {
-      updateEditKeyConfigPair_(configSheet, configRows, newKey, newEditUrl);
-    } catch (configError) {
-      result = {
-        success: false,
-        partialSuccess: false,
-        oldEditKey: oldEditKey,
-        oldEditUrl: oldEditUrl,
-        oldValuesVerified: configError && configError.configRestoreVerified === true,
-        error: configError && configError.message ? configError.message : String(configError)
-      };
+      if (count !== 1) throw new Error('ROSTER_CHANGED');
+      if (name === 'hotspotOwners') readHotspotOwners_(ss);
+      else readRosterRows_(ss, name);
+    } catch (e) {
+      issues.push(name + ' の見出しまたは登録行を確認してください。');
     }
+  }
+  return issues;
+}
 
-    if (!result) {
-      let scriptPropertyUpdated = false;
-      let scriptPropertyError = '';
-      try {
-        PropertiesService.getScriptProperties().setProperty(EDIT_KEY_CONFIG_KEY, newKey);
-        scriptPropertyUpdated = true;
-      } catch (propertyError) {
-        scriptPropertyError = propertyError && propertyError.message
-          ? propertyError.message
-          : String(propertyError);
-      }
+/** ロック内で準備を済ませた親だけを扱う。切替は実際に保存された内容の再検査後、最後に行う。 */
+function initializeMemberSheets_(ss, source) {
+  createMemberRoster_(ss);
+  const owners = ss.getSheetByName('hotspotOwners') || ss.insertSheet('hotspotOwners');
+  if (!owners.getLastRow()) {
+    owners.getRange(1, 1, 1, HOTSPOT_OWNER_HEADERS.length).setValues([HOTSPOT_OWNER_HEADERS]);
+  }
+  if (source === 'legacy') removeLegacySettings_(ss);
+  SpreadsheetApp.flush();
 
-      result = {
-        success: true,
-        partialSuccess: !scriptPropertyUpdated,
-        key: newKey,
-        editUrl: newEditUrl,
-        webAppUrlValid: !!normalizedWebAppUrl,
-        scriptPropertyUpdated: scriptPropertyUpdated
-      };
-      if (scriptPropertyError) result.error = scriptPropertyError;
+  const { rows, keys } = legacySettings_(ss);
+  if (rows.length || keys.length) throw new Error('旧編集設定が残っています。移行前の点検を実行してください。');
+  if (pendingMemberIssues_(ss, true).length) throw new Error('ROSTER_CHANGED');
+  activateInstaller_(source);
+}
+
+function migrationSummary_(ss, source, mode) {
+  const { rows, keys } = legacySettings_(ss);
+  const issues = [];
+  if (mode === 'members') issues.push('移行済みです。');
+  else if (source !== 'legacy') issues.push('新規設置には「初期設定・更新」を使ってください。');
+  else issues.push(...pendingMemberIssues_(ss));
+
+  const info = ss.getSheetByName(INFO_SHEET_NAME);
+  const scenes = ss.getSheetByName(SCENES_SHEET_NAME);
+  if (info && info.getLastRow() && !hasReadableInfoSheetSchema_(info)) {
+    issues.push('info の見出しを確認してください。');
+  }
+  const lastScene = scenes && scenes.getLastRow();
+  const sceneCount = lastScene > 1
+    ? scenes.getRange(2, 1, lastScene - 1, 1).getValues().filter(row => String(row[0]).trim()).length
+    : 0;
+  return {
+    scenes: sceneCount, hotspots: info ? Math.max(0, info.getLastRow() - 1) : 0,
+    configKeys: rows.length, propertyKeys: keys.length, issues
+  };
+}
+
+function migrationMessage_(summary) {
+  return [
+    'シーン ' + summary.scenes + ' 件、スポット ' + summary.hotspots + ' 行',
+    '旧編集設定は config ' + summary.configKeys + ' 行、Script Properties ' + summary.propertyKeys + ' 件'
+  ].concat(summary.issues).join('\n');
+}
+
+/** 読取専用。シート、メール、設置記録、キーの値は返さない。 */
+function inspectMemberMigration_() {
+  const { ss, source, mode } = inspectInstaller_();
+  const summary = migrationSummary_(ss, source, mode);
+  const ui = SpreadsheetApp.getUi();
+  const title = ['binding', 'migrating'].includes(mode) ? '移行前の点検（準備中）' : '移行前の点検';
+  ui.alert(title, migrationMessage_(summary), ui.ButtonSet.OK);
+  return summary;
+}
+
+/** UIでの明示確認は毎回ロックの前。中断後も同じ親・スクリプト・設置者だけが再開できる。 */
+function migrateMembers_() {
+  const { ss, binding } = verifyInstaller_();
+  const summary = migrationSummary_(ss, binding.source, binding.mode);
+  if (summary.issues.length) throw new Error(summary.issues.join('\n'));
+  const ui = SpreadsheetApp.getUi();
+  const answer = ui.alert('既存ツアーを移行・再開', migrationMessage_(summary) + '\n\n' +
+    '親シート・配布版・共有範囲を確認し、非公開のバックアップを取りましたか？\n' +
+    'すべての旧デプロイを停止または更新し、旧URL・旧トークンの両方で保存できないことを確認しましたか？\n' +
+    'すべて確認した場合のみ「はい」を選んでください。旧編集設定を削除します。', ui.ButtonSet.YES_NO);
+  if (answer !== ui.Button.YES) return;
+
+  const lock = acquireLock_();
+  try {
+    const current = verifyInstaller_();
+    if (installerRecord_(current.binding) !== installerRecord_(binding) || current.binding.mode !== binding.mode) {
+      throw new Error('IDENTITY_UNAVAILABLE');
     }
-  } catch (e) {
-    result = {
-      success: false,
-      partialSuccess: false,
-      oldValuesVerified: false,
-      error: e && e.message ? e.message : String(e)
-    };
+    const checked = migrationSummary_(current.ss, current.binding.source, current.binding.mode);
+    if (JSON.stringify(checked) !== JSON.stringify(summary)) throw new Error('移行前の点検をやり直してください。');
+    initializeMemberSheets_(prepareInstaller_('legacy'), 'legacy');
   } finally {
-    if (lock) lock.releaseLock();
+    lock.releaseLock();
   }
-
-  // UI表示中にLockServiceのロックを保持しない。
-  if (!result.success) {
-    ui.alert(
-      '編集キーの再生成に失敗しました',
-      (result.oldValuesVerified
-        ? 'configの旧EDIT_KEY・旧EDIT_URLを保持し、ScriptPropertiesも変更していません。\n' +
-          '旧編集URLは引き続き利用できます。時間をおいて再度お試しください。'
-        : 'configまたはその更新状態を安全に確認できなかったため、ScriptPropertiesは変更していません。\n' +
-          'configのEDIT_KEY・EDIT_URL・WEB_APP_URLを確認し、必要なら「初期設定・更新」後に再実行してください。'),
-      ui.ButtonSet.OK
-    );
-    return result;
-  }
-
-  if (result.partialSuccess) {
-    ui.alert(
-      '編集キーを一部更新しました',
-      'configのEDIT_KEYとEDIT_URLは新しいキーへ更新しました。\n' +
-      'ScriptPropertiesの同期に失敗しましたが、configを正本として新しい編集キーだけが有効です。',
-      ui.ButtonSet.OK
-    );
-    return result;
-  }
-
-  ui.alert(
-    '編集キーを再生成しました',
-    'configのEDIT_KEYとScriptPropertiesを新しい値へ同期しました。\n' +
-    (result.editUrl
-      ? 'configシートのEDIT_URLも新しいキーで更新しました。'
-      : 'WEB_APP_URLが空または不正なため、EDIT_URLを空欄にしました。WEB_APP_URL入力後に「編集用URLを生成・更新」を実行してください。'),
-    ui.ButtonSet.OK
-  );
-  return result;
+  ui.alert('移行完了', '旧編集設定を削除し、設置者だけが編集できる状態にしました。', ui.ButtonSet.OK);
 }
 
 
@@ -6025,6 +5923,102 @@ function deleteImageFile(payload) {
   }
 }
 
+const HOTSPOT_OWNER_HEADERS = ['hotspotId', 'memberId', 'groupIdAtCreation'];
+
+/** 設置・移行済みの非公開シートだけを使う。欠落時の再作成や作者の推定はしない。 */
+function readHotspotOwners_(ss) {
+  try {
+    const sheet = ss.getSheetByName('hotspotOwners');
+    const header = HOTSPOT_OWNER_HEADERS;
+    const height = sheet && sheet.getLastRow();
+    checkMemberRoster_(height && sheet.getLastColumn() === header.length);
+    const range = sheet.getRange(1, 1, height, header.length);
+    const [keys, ...rows] = range.getValues();
+    checkMemberRoster_(header.every((key, i) => keys[i] === key) && rows.length === height - 1 &&
+      !range.getFormulas().some(row => row.some(Boolean)));
+    return { sheet, rows };
+  } catch (error) {
+    throw new Error('ROSTER_CHANGED');
+  }
+}
+
+/** 非表示行や別シーンも含めて数える。同じIDの別作品へ権限を引き継がせない。 */
+function hotspotIdCounts_(ids) {
+  const counts = new Map();
+  for (const id of ids) {
+    const key = String(id || '').trim();
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return counts;
+}
+
+function canEditHotspot_(actor, owner) {
+  if (actor.role === 'owner') return true;
+  if (actor.role !== 'editor' || !owner || owner.memberId === 'owner') return false;
+  if (actor.memberId === owner.memberId || actor.scope === 'all') return true;
+  // requireAction_ が操作者の班の存在・有効性を確認済み。
+  return actor.scope === 'group' && !!actor.groupId &&
+    actor.groupId === owner.groupIdAtCreation && actor.groupId === owner.groupId;
+}
+
+/** シーンの絞り込み前に、全info行と所有記録・現在の名簿を一括照合する。 */
+function editableHotspotIds_(ss, actor, info) {
+  const ids = info.map(row => row[ID_COL_INDEX]);
+  if (actor.role === 'owner') return new Set(ids.map(String).filter(Boolean));
+  const { rows } = readHotspotOwners_(ss);
+  const roster = readMemberRoster_(ss);
+  const members = new Map(roster.members.map(member => [member.memberId, member]));
+  const groups = new Set(roster.groups.map(group => group.groupId));
+  const infoCounts = hotspotIdCounts_(ids);
+  const ownerCounts = hotspotIdCounts_(rows.map(row => row[0]));
+  const editable = new Set();
+  for (const [id, memberId, groupIdAtCreation] of rows) {
+    const member = members.get(memberId);
+    if (!validRosterId_(id) || infoCounts.get(id) !== 1 || ownerCounts.get(id) !== 1 ||
+        !member || (groupIdAtCreation !== '' && !groups.has(groupIdAtCreation))) continue;
+    if (canEditHotspot_(actor, { memberId, groupIdAtCreation, groupId: member.groupId })) editable.add(id);
+  }
+  return editable;
+}
+
+/** ロック内で、スキーマ補修や添付作成より先にID・格納先・権限を照合する。 */
+function findEditableHotspot_(ss, sheet, actor, fileId, id) {
+  if (!hasReadableInfoSheetSchema_(sheet) || sheet.getLastRow() <= 1) return null;
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, INFO_HEADERS.length).getValues();
+  const index = rows.findIndex(row => String(row[ID_COL_INDEX]) === id && String(row[1]) === fileId);
+  if (actor.role !== 'owner' && (index < 0 || !editableHotspotIds_(ss, actor, rows).has(id))) {
+    throw new Error('EDIT_FORBIDDEN');
+  }
+  if (index < 0) return null;
+  return {
+    rowNumber: index + 2,
+    row: rows[index],
+    duplicate: rows.some((row, i) => i !== index && String(row[ID_COL_INDEX]).trim() === id.trim())
+  };
+}
+
+function readHotspotIds_(sheet) {
+  if (!sheet || sheet.getLastRow() <= 1) return [];
+  return sheet.getRange(2, ID_COL_INDEX + 1, sheet.getLastRow() - 1, 1).getValues()
+    .map(row => String(row[0] || '').trim());
+}
+
+/**
+ * 呼出側のロック内で実行。画像削除前は重複IDを無効化し、削除後は孤立した記録を整理する。
+ * 残存する一意な作品の記録を上書きしないので、中断時は同じ処理を再実行できる。
+ */
+function pruneHotspotOwners_(ss, onlyId) {
+  const info = ss.getSheetByName(INFO_SHEET_NAME);
+  if (!hasReadableInfoSheetSchema_(info)) throw new Error('ROSTER_CHANGED');
+  const counts = hotspotIdCounts_(readHotspotIds_(info));
+  const { sheet, rows } = readHotspotOwners_(ss);
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const id = String(rows[i][0]).trim();
+    if (onlyId !== undefined && id !== onlyId.trim()) continue;
+    if (counts.get(id) !== 1) sheet.deleteRow(i + 2);
+  }
+  SpreadsheetApp.flush();
+}
 /**
  * infoシートの画像キーを、現在のIMAGE_DRIVE_URLと実Driveの両方で検証する。
  * フォルダモードは登録scene IDだけ、単一画像モードは設定ファイルIDまたは
@@ -6297,17 +6291,49 @@ function rollbackCreatedHotspotAttachments_(photoFile, audioFile) {
   return allRolledBack;
 }
 
+/** 書込の応答だけが失われた可能性がある。確定結果を読めない場合も添付を残す。 */
+function rollbackHotspotWrite_(sheet, photo, audio, pendingOwner) {
+  try {
+    SpreadsheetApp.flush();
+    if ((pendingOwner && readHotspotIds_(sheet).includes(pendingOwner.id)) ||
+        (photo && isHotspotPhotoReferenced_(photo.getId(), sheet)) ||
+        (audio && isHotspotAudioReferenced_(audio.getId(), sheet))) return false;
+    const cleaned = rollbackCreatedHotspotAttachments_(photo, audio);
+    if (pendingOwner) {
+      const { sheet: owners, rowNumber, id } = pendingOwner;
+      if (owners.getLastRow() >= rowNumber) {
+        if (owners.getRange(rowNumber, 1).getValues()[0][0] !== id) return false;
+        owners.deleteRow(rowNumber);
+        SpreadsheetApp.flush();
+      }
+    }
+    return cleaned;
+  } catch (error) {
+    return false;
+  }
+}
+
+/** 本人切替や停止は画面の権限失効処理へそのまま渡す。 */
+function rethrowHotspotAccessError_(error) {
+  if (['ACCOUNT_CHANGED', 'IDENTITY_UNAVAILABLE', 'EDIT_FORBIDDEN', 'OWNER_ONLY', 'ROSTER_CHANGED']
+      .includes(error.message)) throw error;
+}
+
 /**
  * スプレッドシートに保存されている指定画像のホットスポットを返す。
  * シートが存在しない場合は空配列を返す。
  * 公開ビューからも呼ばれる。ホットスポットやDriveは変更しない。
  * northOffset はscenes/旧configを読み、未取得JPEGのXMP結果だけをscenesへキャッシュする。
  *
- * @param {string|{fileId?:string,hotspotFileId?:string}} request 取得対象。単一画像ではnorthOffset対象と従来の空ホットスポットキーを分離できる。
- * @returns {{ hotspots: Array, northOffset: number|null }}
+ * @param {string|{fileId?:string,hotspotFileId?:string,__actor?:string}} request 単一画像では空の格納キーを使える。
+ * @returns {{ hotspots: Array, northOffset: number|null, editableIds?:string[] }}
  */
 function loadHotspots(request) {
   const isPayload = request && typeof request === 'object';
+  const actor = isPayload && Object.prototype.hasOwnProperty.call(request, '__actor')
+    ? requireAction_('loadHotspots', request) : null;
+  const result = { hotspots: [], northOffset: null };
+  if (actor) result.editableIds = [];
   const fileId = String(isPayload ? (request.fileId || '') : (request || '')).trim();
   const hotspotFileId = String(
     isPayload && Object.prototype.hasOwnProperty.call(request, 'hotspotFileId')
@@ -6319,10 +6345,9 @@ function loadHotspots(request) {
     accessContext = getHotspotReadContext_(fileId, hotspotFileId);
   } catch (accessError) {
     console.warn('loadHotspots: 対象範囲外のため取得スキップ:', accessError.message);
-    return { hotspots: [], northOffset: null };
+    return result;
   }
 
-  var northOffset = null;
   if (fileId) {
     try {
       // フォルダ内の画像は上でDriveの実親・scenes登録・対象IDの一致まで検証済み。
@@ -6333,7 +6358,7 @@ function loadHotspots(request) {
         scene: accessContext.scene,
         file: accessContext.file
       } : null;
-      northOffset = getOrExtractNorthOffset_(fileId, accessContext.file, validatedNorthAccess);
+      result.northOffset = getOrExtractNorthOffset_(fileId, accessContext.file, validatedNorthAccess);
     } catch (metaErr) {
       console.warn('loadHotspots: northOffset 取得スキップ:', metaErr.message);
     }
@@ -6342,14 +6367,14 @@ function loadHotspots(request) {
   try {
     const ss    = getAppSpreadsheet_();
     const sheet = ss.getSheetByName(INFO_SHEET_NAME);
-    if (!sheet) return { hotspots: [], northOffset: northOffset };
+    if (!sheet) return result;
     if (!hasReadableInfoSheetSchema_(sheet)) {
       console.warn('loadHotspots: infoシートの未知ヘッダーを検出したため取得をスキップしました。');
-      return { hotspots: [], northOffset: northOffset };
+      return result;
     }
 
     const lastRow = sheet.getLastRow();
-    if (lastRow <= 1) return { hotspots: [], northOffset: northOffset };
+    if (lastRow <= 1) return result;
 
     const data     = sheet.getRange(2, 1, lastRow - 1, INFO_HEADERS.length).getValues();
     const targetId = hotspotFileId;
@@ -6371,8 +6396,8 @@ function loadHotspots(request) {
         return {
           id:          String(row[ID_COL_INDEX] || ''),
           fileId:      String(accessContext.actualFileId || targetId || ''),
-          label:       String(row[2]),
-          description: String(row[3]),
+          label:       unprotectSceneDisplayNameFromSheet_(row[2]),
+          description: unprotectSceneDisplayNameFromSheet_(row[3]),
           linkUrl:     normalizeLinkUrl_(row[4]),
           pitch:       coordinates.pitch,
           yaw:         coordinates.yaw,
@@ -6386,11 +6411,17 @@ function loadHotspots(request) {
       })
       .filter(function(hotspot) { return !!hotspot; });
 
-    return { hotspots: hotspots, northOffset: northOffset };
+    if (actor) {
+      const editable = editableHotspotIds_(ss, actor, data);
+      result.editableIds = hotspots.map(spot => spot.id).filter(id => editable.has(id));
+    }
+    result.hotspots = hotspots;
+    return result;
 
   } catch (e) {
+    if (actor) throw e;
     console.error('loadHotspots エラー:', e.message);
-    return { hotspots: [], northOffset: northOffset };
+    return result;
   }
 }
 
@@ -6402,15 +6433,17 @@ function loadHotspots(request) {
  * @returns {{ success:boolean, id?:string, error?:string }}
  */
 function saveHotspot(data) {
-  assertEditToken_(data);
+  requireAction_('saveHotspot', data);
   const lock = acquireLock_();
+  let sheet = null;
+  let pendingOwner = null;
   let createdPhotoFile = null;
   let createdAudioFile = null;
   let photoFolderConfigSync = null;
   let audioFolderConfigSync = null;
   let infoSaved = false;
   try {
-    data = data && typeof data === 'object' ? data : {};
+    const actor = requireAction_('saveHotspot', data);
     if (!hasHotspotLabelOrJump_(data)) {
       return { success: false, error: 'ラベルが空です。' };
     }
@@ -6429,9 +6462,14 @@ function saveHotspot(data) {
       : null;
 
     const ss = getAppSpreadsheet_();
-    let sheet = ss.getSheetByName(INFO_SHEET_NAME);
+    sheet = ss.getSheetByName(INFO_SHEET_NAME);
+    const owners = readHotspotOwners_(ss);
+    const id = Utilities.getUuid();
+    if (!validRosterId_(id) || readHotspotIds_(sheet).includes(id) ||
+        owners.rows.some(row => String(row[0]).trim() === id)) {
+      throw new Error('新しいホットスポットIDを確定できません。');
+    }
     const label = String(data.label || '').trim();
-    const jumpSceneId = String(data.jumpSceneId || '').trim();
     const markerShape = normalizeMarkerShape_(data.markerShape);
     const markerColor = normalizeMarkerColor_(data.markerColor);
     const markerIcon = normalizeMarkerIcon_(data.markerIcon);
@@ -6445,7 +6483,6 @@ function saveHotspot(data) {
       ensureInfoSheetSchema_(sheet);
     }
 
-    const id = Utilities.getUuid();
     let photoId = relatedIds.photoId;
     if (normalizedUpload) {
       const createdPhoto = createHotspotPhotoFile_(normalizedUpload);
@@ -6476,11 +6513,15 @@ function saveHotspot(data) {
       audioId: audioId
     });
 
+    // infoが見える時点で作者の記録も確定済みにする。
+    pendingOwner = { sheet: owners.sheet, rowNumber: owners.rows.length + 2, id };
+    owners.sheet.appendRow([id, actor.memberId, actor.groupId]);
+    SpreadsheetApp.flush();
     sheet.appendRow([
       Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy/MM/dd HH:mm:ss'),
       storageContext.storageFileId,
-      label,
-      description,
+      protectSceneDisplayNameForSheet_(label),
+      protectSceneDisplayNameForSheet_(description),
       linkUrl,
       coordinates.pitch,
       coordinates.yaw,
@@ -6492,6 +6533,7 @@ function saveHotspot(data) {
       id,
       audioId
     ]);
+    SpreadsheetApp.flush();
     infoSaved = true;
 
     const result = {
@@ -6506,14 +6548,14 @@ function saveHotspot(data) {
     return result;
 
   } catch (e) {
-    const hasCreatedFiles = !!(createdPhotoFile || createdAudioFile);
-    const rollbackFailed = hasCreatedFiles && !infoSaved &&
-      !rollbackCreatedHotspotAttachments_(createdPhotoFile, createdAudioFile);
+    const rollbackFailed = (pendingOwner || createdPhotoFile || createdAudioFile) && !infoSaved &&
+      !rollbackHotspotWrite_(sheet, createdPhotoFile, createdAudioFile, pendingOwner);
+    rethrowHotspotAccessError_(e);
     console.error('saveHotspot エラー:', e.message);
     const failure = { success: false, error: e.message };
     if (rollbackFailed) {
       failure.cleanupRequired = true;
-      failure.warning = '保存に失敗し、作成済み添付ファイルの取り消しにも失敗しました。管理者へ連絡してください。';
+      failure.warning = '保存結果または添付・所有記録の整理を確認できません。再読み込みし、管理者へ連絡してください。';
     }
     return failure;
   } finally {
@@ -6529,57 +6571,57 @@ function saveHotspot(data) {
  * @returns {{ success: boolean, error?: string }}
  */
 function deleteHotspot(payload) {
-  assertEditToken_(payload);
+  requireAction_('deleteHotspot', payload);
   const lock = acquireLock_();
   try {
-    let hotspotId = '';
-    let storageFileId = '';
-    if (payload && typeof payload === 'object') {
-      hotspotId = String(payload.id || '');
-      storageFileId = String(payload.fileId || '').trim();
-    }
-    if (!hotspotId) {
+    const actor = requireAction_('deleteHotspot', payload);
+    const hotspotId = payload.id;
+    if (typeof hotspotId !== 'string' || !hotspotId) {
       return { success: false, error: 'ホットスポットIDが指定されていません。' };
     }
-    const storageContext = getHotspotStorageContext_(storageFileId);
+    const storageContext = getHotspotStorageContext_(payload.fileId);
 
     const ss    = getAppSpreadsheet_();
     const sheet = ss.getSheetByName(INFO_SHEET_NAME);
     if (!sheet) return { success: false, error: 'シートが見つかりません。' };
 
+    const target = findEditableHotspot_(ss, sheet, actor, storageContext.storageFileId, hotspotId);
+    if (!target) return { success: false, error: '削除対象が見つかりません。再読み込みしてください。' };
+    if (target.duplicate) pruneHotspotOwners_(ss, hotspotId);
     ensureInfoSheetSchema_(sheet);
-
-    const lastRow = sheet.getLastRow();
-    if (lastRow <= 1) return { success: false, error: '削除対象が見つかりません。' };
-
-    const data = sheet.getRange(2, 1, lastRow - 1, INFO_HEADERS.length).getValues();
-    for (let i = 0; i < data.length; i++) {
-      if (String(data[i][ID_COL_INDEX]) === hotspotId &&
-          String(data[i][1]) === storageContext.storageFileId) {
-        const previousPhotoId = String(data[i][10] || '').trim();
-        const previousAudioId = String(data[i][AUDIO_ID_COL_INDEX] || '').trim();
-        sheet.deleteRow(i + 2);
-        const result = { success: true };
-        if (previousPhotoId) {
-          try {
-            cleanupOrphanedHotspotPhoto_(previousPhotoId, sheet);
-          } catch (cleanupError) {
-            addHotspotCleanupWarning_(result, cleanupError, 'delete');
-          }
-        }
-        if (previousAudioId) {
-          try {
-            cleanupOrphanedHotspotAudio_(previousAudioId, sheet);
-          } catch (cleanupError) {
-            addHotspotCleanupWarning_(result, cleanupError, 'delete', 'audio');
-          }
-        }
-        return result;
+    const previousPhotoId = String(target.row[10] || '').trim();
+    const previousAudioId = String(target.row[AUDIO_ID_COL_INDEX] || '').trim();
+    try {
+      sheet.deleteRow(target.rowNumber);
+      SpreadsheetApp.flush();
+    } catch (error) {
+      // 応答が途切れても削除を再送せず、一意な対象が消えている場合だけ整理を続ける。
+      SpreadsheetApp.flush();
+      if (target.duplicate || readHotspotIds_(sheet).includes(hotspotId.trim())) throw error;
+    }
+    const result = { success: true };
+    try {
+      pruneHotspotOwners_(ss, hotspotId);
+    } catch (error) {
+      addPartialSuccessWarning_(result, 'ホットスポットは削除されましたが、所有記録の整理に失敗しました。管理者へ連絡してください。');
+    }
+    if (previousPhotoId) {
+      try {
+        cleanupOrphanedHotspotPhoto_(previousPhotoId, sheet);
+      } catch (cleanupError) {
+        addHotspotCleanupWarning_(result, cleanupError, 'delete');
       }
     }
-
-    return { success: false, error: '削除対象が見つかりません。再読み込みしてください。' };
+    if (previousAudioId) {
+      try {
+        cleanupOrphanedHotspotAudio_(previousAudioId, sheet);
+      } catch (cleanupError) {
+        addHotspotCleanupWarning_(result, cleanupError, 'delete', 'audio');
+      }
+    }
+    return result;
   } catch (e) {
+    rethrowHotspotAccessError_(e);
     console.error('deleteHotspot エラー:', e.message);
     return { success: false, error: e.message };
   } finally {
@@ -6595,19 +6637,20 @@ function deleteHotspot(payload) {
  * @returns {{ success: boolean, error?: string }}
  */
 function updateHotspot(data, hotspotId) {
-  assertEditToken_(data);
+  requireAction_('updateHotspot', data);
   const lock = acquireLock_();
+  let sheet = null;
   let createdPhotoFile = null;
   let createdAudioFile = null;
   let photoFolderConfigSync = null;
   let audioFolderConfigSync = null;
   let infoSaved = false;
   try {
-    data = data && typeof data === 'object' ? data : {};
+    const actor = requireAction_('updateHotspot', data);
     if (!hasHotspotLabelOrJump_(data)) {
       return { success: false, error: 'ラベルが空です。' };
     }
-    if (!hotspotId) {
+    if (typeof hotspotId !== 'string' || !hotspotId) {
       return { success: false, error: 'ホットスポットIDが不正です。' };
     }
 
@@ -6619,29 +6662,14 @@ function updateHotspot(data, hotspotId) {
     }
 
     const ss    = getAppSpreadsheet_();
-    const sheet = ss.getSheetByName(INFO_SHEET_NAME);
+    sheet = ss.getSheetByName(INFO_SHEET_NAME);
     if (!sheet) return { success: false, error: 'シートが見つかりません。' };
-
-    ensureInfoSheetSchema_(sheet);
-
-    const lastRow = sheet.getLastRow();
-    if (lastRow <= 1) return { success: false, error: '更新対象が見つかりません。' };
-
-    const allData = sheet.getRange(2, 1, lastRow - 1, INFO_HEADERS.length).getValues();
-    let targetRowIndex = -1;
-    for (let i = 0; i < allData.length; i++) {
-      if (String(allData[i][ID_COL_INDEX]) === hotspotId &&
-          String(allData[i][1]) === storageContext.storageFileId) {
-        targetRowIndex = i + 2;
-        break;
-      }
-    }
-
-    if (targetRowIndex < 0) {
+    const target = findEditableHotspot_(ss, sheet, actor, storageContext.storageFileId, hotspotId);
+    if (!target) {
       return { success: false, error: '更新対象が見つかりません。再読み込みしてください。' };
     }
 
-    const previousRow = allData[targetRowIndex - 2];
+    const previousRow = target.row;
     const previousPhotoId = String(previousRow[10] || '').trim();
     const previousAudioId = String(previousRow[AUDIO_ID_COL_INDEX] || '').trim();
     const relatedIds = validateHotspotRelatedIds_(data, storageContext, previousPhotoId, previousAudioId);
@@ -6658,6 +6686,7 @@ function updateHotspot(data, hotspotId) {
     const markerColor = normalizeMarkerColor_(data.markerColor);
     const markerIcon  = normalizeMarkerIcon_(data.markerIcon);
     const linkUrl     = normalizeLinkUrl_(data.linkUrl);
+    ensureInfoSheetSchema_(sheet);
     let photoId = relatedIds.photoId;
     if (normalizedUpload) {
       const createdPhoto = createHotspotPhotoFile_(normalizedUpload);
@@ -6688,11 +6717,11 @@ function updateHotspot(data, hotspotId) {
       audioId: audioId
     });
 
-    sheet.getRange(targetRowIndex, 1, 1, INFO_HEADERS.length).setValues([[
+    sheet.getRange(target.rowNumber, 1, 1, INFO_HEADERS.length).setValues([[
       Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy/MM/dd HH:mm:ss'),
       storageContext.storageFileId,
-      label,
-      description,
+      protectSceneDisplayNameForSheet_(label),
+      protectSceneDisplayNameForSheet_(description),
       linkUrl,
       coordinates.pitch,
       coordinates.yaw,
@@ -6704,6 +6733,7 @@ function updateHotspot(data, hotspotId) {
       hotspotId,
       audioId
     ]]);
+    SpreadsheetApp.flush();
     infoSaved = true;
 
     const result = {
@@ -6733,12 +6763,13 @@ function updateHotspot(data, hotspotId) {
   } catch (e) {
     const hasCreatedFiles = !!(createdPhotoFile || createdAudioFile);
     const rollbackFailed = hasCreatedFiles && !infoSaved &&
-      !rollbackCreatedHotspotAttachments_(createdPhotoFile, createdAudioFile);
+      !rollbackHotspotWrite_(sheet, createdPhotoFile, createdAudioFile);
+    rethrowHotspotAccessError_(e);
     console.error('updateHotspot エラー:', e.message);
     const failure = { success: false, error: e.message };
     if (rollbackFailed) {
       failure.cleanupRequired = true;
-      failure.warning = '更新に失敗し、作成済み添付ファイルの取り消しにも失敗しました。管理者へ連絡してください。';
+      failure.warning = '更新結果または添付の整理を確認できません。再読み込みし、管理者へ連絡してください。';
     }
     return failure;
   } finally {

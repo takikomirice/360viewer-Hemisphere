@@ -130,24 +130,24 @@
 ### E　作成者と添付ファイルを保護する
 
 - [ ] `tests/hotspot-ownership.test.js` で本人・同じ班・別班・所属なし・転班・旧スポット・一括入力・同じ添付の共用・失敗途中を検証する。`node --test tests/hotspot-ownership.test.js tests/hotspot-data-integrity.test.js tests/audio-editor-integration.test.js` を使う。
-- [ ] `src/server/hotspots.js` と新規 `src/server/ownership.js` で `info` の14列を維持する。非公開の `hotspotOwners` シートに `hotspotId, memberId, groupIdAtCreation` を記録する。`saveHotspot` でサーバーが発行したIDと本人を紐付け、移動・更新で作者を変更しない。旧データ・一括取込・所有者不明・重複IDは管理者のみ扱えるようにする。
-- [ ] `canEditHotspot_(actor, owner)` で `self` は本人、`group` は本人または同じ有効な班、`all` は作者を特定できる生徒の作品を対象にする。班判定では空の班を除外し、作成時の班と作者・操作者の現所属を照合する。管理者作成分は管理者に限定する。
-- [ ] `saveHotspot`、`updateHotspot`、`deleteHotspot` はロック内で最新の権限を再確認してからDrive・シートに書く。名簿停止と同じロックを使い、二重取得しない。所有記録と本体の片方だけが失敗した場合の回復を試験する。権限や所有者を推測して補完しない。
+- [x] `src/server/hotspots.js` と新規 `src/server/ownership.js` で `info` の14列を維持する。非公開の `hotspotOwners` シートに `hotspotId, memberId, groupIdAtCreation` を記録する。`saveHotspot` でサーバーが発行したIDと本人を紐付け、移動・更新で作者を変更しない。旧データ・一括取込・所有者不明・重複IDは管理者のみ扱えるようにする。
+- [x] `canEditHotspot_(actor, owner)` で `self` は本人、`group` は本人または同じ有効な班、`all` は作者を特定できる生徒の作品を対象にする。班判定では空の班を除外し、作成時の班と作者・操作者の現所属を照合する。管理者作成分は管理者に限定する。
+- [x] `saveHotspot`、`updateHotspot`、`deleteHotspot` はロック内で最新の権限を再確認してからDrive・シートに書く。名簿停止と同じロックを使い、二重取得しない。所有記録と本体の片方だけが失敗した場合の回復を試験する。権限や所有者を推測して補完しない。
 - [ ] `deleteImageFile` と一括入力の連携箇所を D と照合し、所有記録を孤立させない。添付の差替え・削除は他の参照があれば元ファイルを保つ。公開 `loadHotspots` の返却形式に名簿を追加しない。編集時は現在のシーンに限り操作可能なIDを一括で返す。スポットごとの追加RPCは0件。
 
 ### F　管理者が迷わず登録できる画面
 
-- [ ] 新規 `tests/browser/members.spec.js` と `tests/browser/harness-server.js` に管理者・編集者・閲覧者の模擬応答を追加。`npx playwright test tests/browser/members.spec.js` で35人の選択、取消、同姓同名、再取込、班停止・再開、権限変更、狭い画面を確認する。
-- [ ] 新規 `src/client/members.js` と `index.html`、`styles.html` のメンバー管理部分を担当。既存の端のパネルとスマホの下部シートを再利用する。編集者と閲覧者には管理項目を出さない。氏名や班名は文字列として描画する。
-- [ ] クラスとセクション → 生徒選択 → 班と範囲 → 追加予定人数と除外理由 → 確定の順に進める。同姓同名や氏名欠落は個別確認できるようにする。取消と未確定の画面離脱は登録0件、確定ボタンの連打は1回、結果不明なら名簿の再確認に誘導する。
+- [x] 新規 `tests/browser/members.spec.js` と `tests/browser/harness-server.js` に管理者・編集者・閲覧者の模擬応答を追加。`npx playwright test tests/browser/members.spec.js` で35人の選択、取消、同姓同名、再取込、班停止・再開、権限変更、狭い画面を確認する。
+- [x] 新規 `src/client/members.js` と `index.html`、`styles.html` のメンバー管理部分を担当。既存の端のパネルとスマホの下部シートを再利用する。編集者と閲覧者には管理項目を出さない。氏名や班名は文字列として描画する。
+- [x] クラスとセクション → 生徒選択 → 班と範囲 → 追加予定人数と除外理由 → 確定の順に進める。同姓同名や氏名欠落は個別確認できるようにする。取消と未確定の画面離脱は登録0件、確定ボタンの連打は1回、結果不明なら名簿の再確認に誘導する。
 - [ ] `src/client/edit.js` の編集入口と `index.html` の初期設定は D、管理パネルは F が担当。D・E・F・H の追加原本の組み立て設定、共通の要素とイベント配線は主担当が統合する。管理パネルを閉じたら候補を破棄し、元のツアー位置に戻す。
 
 ### H　既存ツアーを安全に移す
 
 - [ ] `tests/member-migration.test.js` と新規 `src/server/migration.js` に、未移行、移行中断、旧キー残存、古いタブ、コピー先、再実行の試験を作る。`node --test tests/member-migration.test.js tests/sheet-foundation.test.js` で、準備中は編集不可、既存ID・写真・音声・取込状態が不変と確認する。
-- [ ] `src/server/setup.js` と `docs/member-migration.md` に新規設置と既存移行を分けて記載。既存は設置者が親シート・配布版・旧デプロイ一覧・共有範囲を点検し、非公開のバックアップを取る。読み取り専用の事前確認で対象件数と問題だけを返す。
+- [x] `src/server/setup.js` と `docs/member-migration.md` に新規設置と既存移行を分けて記載。既存は設置者が親シート・配布版・旧デプロイ一覧・共有範囲を点検し、非公開のバックアップを取る。読み取り専用の事前確認で対象件数と問題だけを返す。
 - [ ] 試験コピーで旧版の書込を停止し、旧デプロイを無効化または更新する。`config` と Script Properties の旧キー・編集URL、旧発行メニューを無効にし、旧URL・旧トークンの両方で実際に保存できないことを確認する。時間経過だけを失効の証拠にしない。
-- [ ] `migrating` から `members` への切替は、設置者と親の一致、名簿・所有者記録、旧経路停止がすべて確認できた場合に限る。中断時は進捗を非公開で照合して再開する。復旧時に旧共有キーを自動復活させない。未移行の既存ツアーへ新コードを一括配布しない。
+- [x] `migrating` から `members` への切替は、設置者と親の一致、名簿・所有者記録、旧経路停止がすべて確認できた場合に限る。中断時は進捗を非公開で照合して再開する。復旧時に旧共有キーを自動復活させない。未移行の既存ツアーへ新コードを一括配布しない。
 
 ## 第4段階　検証・監査・引継ぎ
 
@@ -187,3 +187,4 @@
 - A　Orca `hem-class-a`、GPT-6.3 Astra xhigh、`e686b87` → `8ca0a9d`。本人・親・設置者の照合14件、生成後484件成功。主担当も単独14件とCを含む509件を確認。許可済みの隔離先と複数テストアカウントが確認できず実環境は保留。
 - B　Orca `hem-class-b`、GPT-6.3 Astra xhigh、`e686b87` → `fee6b6c`。名簿・班・停止と再開・取込19件、Node 489件成功。主担当も単独19件を確認。実際の管理者判定とCの接続は I で確認。
 - I　主担当が `2011bad` にA・B・Cの組立と共通判定を実装。生成物で結合10件と全538件成功。氏名や名簿の返却を増やさず、編集入口用の表示情報・切替識別値、6種の拒否、ロック中の変更と書込0件を検証。公開関数は従来の39件のまま。Iの入口・保存と旧再認証廃止の判定は D・E の実経路との結合時に再確認する。
+- E・F・H　Orca GPT-6.3 Astra、起点 `85f2221`。E xhigh `5bf1db4` は所有権・添付等52件、F high `f3ab40e` はメンバー画面15件と関連17件、H xhigh `3153d4c` は移行・基盤204件を各作業ツリーで確認。主担当が組立を統合し、移行と保存で所有者シートの定義・検査を共通化。画像削除・一括入力、旧認可経路、画面配線はD統合後に再確認する。隔離先での旧版停止・実保存拒否は未確認。

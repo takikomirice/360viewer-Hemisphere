@@ -34,6 +34,8 @@ function buildApp({ rootDir = path.resolve(__dirname, '..'), check = false } = {
     'members.js': source('server/members.js'),
     'classroom.js': source('server/classroom.js'),
     'setup.js': source('server/setup.js'),
+    'migration.js': source('server/migration.js'),
+    'ownership.js': source('server/ownership.js'),
     'hotspots.js': source('server/hotspots.js')
   });
 
@@ -44,7 +46,8 @@ function buildApp({ rootDir = path.resolve(__dirname, '..'), check = false } = {
     'audio-vendor': buildAudioVendorRegion(),
     'edit.js:state': state,
     'edit.js:access': access,
-    'edit.js:mode': mode
+    'edit.js:mode': mode,
+    'members.js': source('client/members.js')
   });
 
   for (const [name, output] of [['Code.js', code], ['app.html', app]]) {

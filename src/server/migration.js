@@ -1,6 +1,4 @@
 // 旧版からの切替は非公開の親メニューだけで実行する。既存の作品には所有者を推定しない。
-const MIGRATION_OWNER_COLUMNS = ['hotspotId', 'memberId', 'groupIdAtCreation'];
-
 function legacySettings_(ss) {
   const names = ['EDIT_KEY', 'EDIT_URL'];
   const config = ss.getSheetByName(CONFIG_SHEET_NAME);
@@ -24,16 +22,6 @@ function removeLegacySettings_(ss) {
   keys.forEach(key => props.deleteProperty(key));
 }
 
-function checkOwnerSheet_(ss) {
-  const sheet = ss.getSheetByName('hotspotOwners');
-  if (!sheet || sheet.getLastColumn() !== MIGRATION_OWNER_COLUMNS.length) throw new Error('ROSTER_CHANGED');
-  const range = sheet.getRange(1, 1, 1, MIGRATION_OWNER_COLUMNS.length);
-  const header = range.getValues()[0];
-  if (range.getFormulas()[0].some(Boolean) || !MIGRATION_OWNER_COLUMNS.every((name, i) => header[i] === name)) {
-    throw new Error('ROSTER_CHANGED');
-  }
-}
-
 // 切替前には登録・作品への権限付与が起こり得ない。途中に持ち込まれた行は上書きも採用もしない。
 function pendingMemberIssues_(ss, requireHeaders) {
   const issues = [];
@@ -43,7 +31,7 @@ function pendingMemberIssues_(ss, requireHeaders) {
     if (!count && !requireHeaders) continue;
     try {
       if (count !== 1) throw new Error('ROSTER_CHANGED');
-      if (name === 'hotspotOwners') checkOwnerSheet_(ss);
+      if (name === 'hotspotOwners') readHotspotOwners_(ss);
       else readRosterRows_(ss, name);
     } catch (e) {
       issues.push(name + ' の見出しまたは登録行を確認してください。');
@@ -57,7 +45,7 @@ function initializeMemberSheets_(ss, source) {
   createMemberRoster_(ss);
   const owners = ss.getSheetByName('hotspotOwners') || ss.insertSheet('hotspotOwners');
   if (!owners.getLastRow()) {
-    owners.getRange(1, 1, 1, MIGRATION_OWNER_COLUMNS.length).setValues([MIGRATION_OWNER_COLUMNS]);
+    owners.getRange(1, 1, 1, HOTSPOT_OWNER_HEADERS.length).setValues([HOTSPOT_OWNER_HEADERS]);
   }
   if (source === 'legacy') removeLegacySettings_(ss);
   SpreadsheetApp.flush();

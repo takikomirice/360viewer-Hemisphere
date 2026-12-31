@@ -2595,6 +2595,7 @@ function getOrExtractNorthOffset_(fileId, file, validatedAccess) {
 
 
 // @include setup.js
+// @include migration.js
 
 
 // ============================================================
@@ -4920,6 +4921,7 @@ function deleteImageFile(payload) {
   }
 }
 
+// @include ownership.js
 // @include hotspots.js
 
 

@@ -149,7 +149,7 @@ function setupSheets() {
     if (updating) {
       // 更新では欠落した権限情報を空で作り直したり、設置者を再登録したりしない。
       readMemberRoster_(ss);
-      checkOwnerSheet_(ss);
+      readHotspotOwners_(ss);
       removeLegacySettings_(ss);
     } else {
       checkNewTour_(ss);

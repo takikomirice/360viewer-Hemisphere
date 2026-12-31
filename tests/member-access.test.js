@@ -34,7 +34,8 @@ test('entry discloses only controls and an opaque marker, never identity or the 
   const editor = gas.getEditAccess_();
   assert.deepEqual({ ...editor }, { canEdit: true, canManage: false, actorKey: editor.actorKey });
   assert.ok(editor.actorKey && editor.actorKey !== owner.actorKey);
-  assert.doesNotMatch(JSON.stringify([owner, editor]), /@example|m1|self/);
+  // A random marker can contain "m1" as a substring.
+  assert.doesNotMatch(JSON.stringify([owner, editor]), /@example|"(?:m1|self)"/);
   for (const id of ['', 'unknown@example.test']) {
     session.activeEmail = id;
     assert.deepEqual({ ...gas.getEditAccess_() }, { canEdit: false, canManage: false, actorKey: '' });

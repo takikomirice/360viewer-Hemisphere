@@ -1,8 +1,10 @@
+const HOTSPOT_OWNER_HEADERS = ['hotspotId', 'memberId', 'groupIdAtCreation'];
+
 /** 設置・移行済みの非公開シートだけを使う。欠落時の再作成や作者の推定はしない。 */
 function readHotspotOwners_(ss) {
   try {
     const sheet = ss.getSheetByName('hotspotOwners');
-    const header = ['hotspotId', 'memberId', 'groupIdAtCreation'];
+    const header = HOTSPOT_OWNER_HEADERS;
     const height = sheet && sheet.getLastRow();
     checkMemberRoster_(height && sheet.getLastColumn() === header.length);
     const range = sheet.getRange(1, 1, height, header.length);
