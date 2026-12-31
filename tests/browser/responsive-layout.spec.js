@@ -335,6 +335,7 @@ async function readPopupGeometry(page) {
       popup: rect(popup),
       content: rect(content),
       footer: rect(footer),
+      adjust: rect(document.getElementById('hs-change-position-btn')),
       save: rect(save),
       cancel: rect(cancel),
       contentClientHeight: content.clientHeight,
@@ -373,12 +374,13 @@ test('入力位置はクリック位置によらない。回転と高さ縮小�
   for (const [width, height] of [[701, 390], [700, 390], [390, 844], [390, 300], [844, 390]]) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    const { viewport, popup, save, cancel, content } = await readPopupGeometry(page);
+    const { viewport, popup, adjust, save, cancel, content } = await readPopupGeometry(page);
     if (width > 700) expect([viewport.right - popup.right, popup.width]).toEqual([12, 340]);
     else expect([popup.bottom, popup.width]).toEqual([height, width - 16]);
     expect(content.height).toBeGreaterThan(36);
-    for (const button of [save, cancel]) {
-      expect(button.height).toBeGreaterThan(0);
+    for (const button of [adjust, save, cancel]) {
+      expect(button.height).toBeGreaterThanOrEqual(44);
+      expect(button.top).toBe(save.top);
       expect(button.bottom).toBeLessThanOrEqual(viewport.bottom);
     }
     await page.evaluate(() => stepScene(1));
@@ -546,13 +548,13 @@ for (const [width, height] of [[844, 390], [667, 375], [390, 844], [600, 800]]) 
       }, available);
       await page.waitForFunction(h => document.getElementById('ui-overlay').style
         .getPropertyValue('--hotspot-visual-height') === h + 'px', available);
-      const { popup, content, save, cancel } = await readPopupGeometry(page);
+      const { popup, content, adjust, save, cancel } = await readPopupGeometry(page);
       const input = await field.boundingBox();
       expect(popup.top).toBeGreaterThanOrEqual(0);
       expect(popup.bottom).toBeLessThanOrEqual(available);
       expect(input.y).toBeGreaterThanOrEqual(content.top);
       expect(input.y + input.height).toBeLessThanOrEqual(content.bottom);
-      for (const button of [save, cancel]) {
+      for (const button of [adjust, save, cancel]) {
         expect(button.top).toBeGreaterThanOrEqual(content.bottom);
         expect(button.bottom).toBeLessThanOrEqual(popup.bottom);
       }
@@ -572,12 +574,13 @@ for (const [width, height] of [[844, 390], [667, 375], [390, 844], [600, 800]]) 
 }
 
 for (const [width, height, available, input] of [[390, 844, 460, '#input-label'], [600, 800, 301, '#input-desc']]) {
-  test(`入力欄から位置変更まで手動でスクロールしたら表示域が変わっても巻き戻さない ${width}`, async ({ page }) => {
+  test(`入力欄から外観まで手動でスクロールしたら表示域が変わっても巻き戻さない ${width}`, async ({ page }) => {
     await openHarness(page, { width, height }, { mode: 'edit', sceneType: '360' });
     await openNewHotspotFormDirect(page);
+    await page.locator('#hs-media summary').click();
     const field = page.locator(input);
     const content = page.locator('#hotspot-popup-content');
-    const adjust = page.locator('#hs-change-position-btn');
+    const appearance = page.locator('#marker-style-toggle');
     const viewport = (height, type = 'resize') => page.evaluate(({ height, type }) => {
       Object.defineProperty(visualViewport, 'height', { configurable: true, value: height });
       Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, value: type === 'scroll' ? 12 : 0 });
@@ -594,11 +597,11 @@ for (const [width, height, available, input] of [[390, 844, 460, '#input-label']
         visualViewport.dispatchEvent(new Event('scroll'));
         return el.scrollTop;
       });
-      await expect(adjust).toBeInViewport({ ratio: 1 });
+      await expect(appearance).toBeInViewport({ ratio: 1 });
       await viewport(next, type);
       await expect(field).toBeFocused();
       if (next < height) expect.soft(await content.evaluate(el => el.scrollTop), type).toBe(before);
-      if (next >= available) await expect(adjust).toBeInViewport({ ratio: 1 });
+      if (next >= available) await expect(appearance).toBeInViewport({ ratio: 1 });
     }
   });
 }
@@ -765,6 +768,7 @@ test.describe('パネル操作', () => {
       await openHarness(page, { width, height }, { mode: 'edit', sceneType: '360' });
       await openNewHotspotFormDirect(page);
       await page.locator('#hs-form details').evaluateAll(items => items.forEach(el => { el.open = true; }));
+      if (layout) await page.locator('#marker-style-toggle').tap();
       const field = page.locator(input);
       const resize = async height => {
         if (layout) await page.setViewportSize({ width, height });
@@ -3957,7 +3961,29 @@ for (const editing of [false, true]) {
       await expectPopupIcon(page.locator('#hs-type-footer button'), 'キャンセル');
       await page.locator('.hs-type-btn').first().click();
     }
-    await expectPopupIcon(page.locator('#hs-change-position-btn'), '位置を調整');
+    const adjust = page.locator('#hs-change-position-btn');
+    await expectPopupIcon(adjust, '位置を調整');
+    await expect(adjust).toBeInViewport({ ratio: 1 });
+    const footer = page.locator('#hs-form-footer');
+    const buttons = footer.locator('button:visible');
+    const labels = ['位置を調整', 'キャンセル', action + 'する'];
+    if (!editing) labels.unshift('種類へ戻る');
+    expect(await buttons.evaluateAll(items => items.map(b => b.title))).toEqual(labels);
+    const row = await footer.boundingBox();
+    expect((await buttons.first().boundingBox()).x).toBe(row.x);
+    const position = await adjust.boundingBox();
+    expect(position.x + position.width).toBeLessThan(row.x + row.width / 2);
+    const cancel = await page.locator('#hs-back-btn').boundingBox();
+    expect(cancel.x).toBeGreaterThan(row.x + row.width / 2);
+    await adjust.click();
+    await page.locator('#hs-position-cancel').click();
+    await expect(adjust).toBeFocused();
+    await expect(page.locator('#hs-position-status')).toContainText('取り消しました');
+    expect(await footer.boundingBox()).toEqual(row);
+    for (const button of await buttons.all()) {
+      const box = await button.boundingBox();
+      expect(box.y + box.height / 2).toBe(row.y + row.height / 2);
+    }
     await expectPopupIcon(page.locator('#hs-back-btn'), 'キャンセル');
     const save = page.locator('#btn-save');
     await expectSaveIcon(save, action + 'する');

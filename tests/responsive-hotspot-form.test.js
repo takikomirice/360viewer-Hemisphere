@@ -63,8 +63,10 @@ test('hotspot popup is split into fixed header, scrollable content, and fixed fo
   const content = popup.indexOf('id="hotspot-popup-content"');
   const footer = popup.indexOf('id="hotspot-popup-footer"');
   assert.ok(header >= 0 && content > header && footer > content);
-  assert.match(popup, /id="hs-change-position-btn"[^>]*onclick="startHotspotDraftReposition\(\)"/);
-  assert.match(popup, /id="hs-position-status"[^>]*aria-live="polite"/);
+  const formFooter = popup.slice(popup.indexOf('id="hs-form-footer"'), popup.indexOf('id="hs-adjust-bar"'));
+  assert.match(formFooter, /id="hs-change-position-btn"[^>]*onclick="startHotspotDraftReposition\(\)"/);
+  assert.match(formFooter, /id="hs-position-status"[^>]*aria-live="polite"/);
+  assert.doesNotMatch(popup, /id="hs-position-controls"/);
   assert.match(popup, /id="hs-type-back-btn"[^>]*aria-label="種類へ戻る"/);
   assert.match(popup, /id="hs-back-btn"[^>]*aria-label="キャンセル"/);
 

@@ -1500,11 +1500,6 @@
       flex-direction: column;
       gap: 6px;
     }
-    .hs-position-controls {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
     .btn-position {
       border: 1.5px solid #D4D4D8;
       background: #FFFFFF;
@@ -1550,19 +1545,20 @@
       justify-content: flex-end;
       gap: 10px;
     }
-    .popup-buttons button, .btn-position {
+    .popup-buttons button {
       display: grid;
       place-items: center;
       flex: 0 0 44px;
       width: 44px; height: 44px;
       border-radius: 50%;
     }
-    .popup-buttons svg, .btn-position svg {
+    .popup-buttons svg {
       width: 22px; height: 22px;
       fill: none; stroke: currentColor; stroke-width: 2;
       stroke-linecap: round; stroke-linejoin: round;
     }
-    #hs-type-back-btn { margin-right: auto; }
+    #hs-form-footer { align-items: center; }
+    #hs-position-status { flex: 1; min-width: 0; text-align: center; }
     .btn-cancel {
       flex: 1; height: 44px; min-height: 44px;
       background: #F4F4F5;
