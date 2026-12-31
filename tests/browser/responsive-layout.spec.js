@@ -2942,10 +2942,14 @@ test.describe('位置調整中', () => {
   const writes = page => page.evaluate(() => __HARNESS_CALLS__.filter(c =>
     c.method === 'saveHotspot' || c.method === 'updateHotspot'));
 
-  async function dragMarker(page, x, y) {
+  async function startMarkerDrag(page) {
     const marker = await page.locator('.hs-marker-draft').boundingBox();
     await page.mouse.move(marker.x + marker.width / 2, marker.y + marker.height / 2);
     await page.mouse.down();
+  }
+
+  async function dragMarker(page, x, y) {
+    await startMarkerDrag(page);
     await page.mouse.move(x, y, { steps: 5 });
     await page.mouse.up();
   }
@@ -3093,6 +3097,140 @@ test.describe('位置調整中', () => {
       await page.locator('#hs-back-btn').click();
       await expect(page.locator('.hs-marker-draft')).toHaveCount(0);
       expect(await source.boundingBox()).toEqual(rect);
+    });
+
+    test(`再調整の取消で分岐前の位置と戻す・やり直すを復元する ${sceneType}`, async ({ page }) => {
+      await openHarness(page, viewports[1], { mode: 'edit', sceneType });
+      await openNewHotspotForm(page, sceneType);
+      await page.locator('#input-label').fill('保存まで位置を保持');
+      const original = await coordinates(page);
+      const adjust = page.locator('#hs-change-position-btn');
+      const undo = page.locator('#hs-position-undo');
+      const redo = page.locator('#hs-position-redo');
+      await adjust.click();
+      await dragMarker(page, 490, 320);
+      const first = await coordinates(page);
+      await dragMarker(page, 590, 420);
+      const second = await coordinates(page);
+      await undo.click();
+      await page.getByRole('button', { name: '調整を完了' }).click();
+      await adjust.click();
+      await dragMarker(page, 640, 380);
+      await expect(redo).toBeDisabled();
+      await page.locator('#hs-position-cancel').click();
+      expect(await coordinates(page)).toEqual(first);
+      await adjust.click();
+      expect(await undo.isEnabled()).toBe(true);
+      expect(await redo.isEnabled()).toBe(true);
+      await undo.click();
+      expect(await coordinates(page)).toEqual(original);
+      await page.keyboard.press('Escape');
+      expect(await coordinates(page)).toEqual(first);
+      await adjust.click();
+      await redo.click();
+      expect(await coordinates(page)).toEqual(second);
+      await page.getByRole('button', { name: '調整を完了' }).click();
+      await page.locator('#btn-save').click();
+      await expect(page.locator('#hotspot-popup')).toBeHidden();
+      expect(await writes(page)).toHaveLength(1);
+      expect(await page.evaluate(() => hotspotPositionHistory)).toEqual([]);
+    });
+
+    test(`既存の元位置で完了すると仮マーカーだけを除き履歴を残す ${sceneType}`, async ({ page }) => {
+      await openHarness(page, viewports[1], { mode: 'edit', sceneType });
+      await activateEditing(page);
+      await (await addPanelSpots(page)).first().click();
+      const adjust = page.locator('#hs-change-position-btn');
+      await adjust.click();
+      await dragMarker(page, 530, 400);
+      const moved = await coordinates(page);
+      await page.locator('#hs-position-undo').click();
+      await page.getByRole('button', { name: '調整を完了' }).click();
+      expect(await page.locator('.hs-marker-draft').count()).toBe(0);
+      await adjust.click();
+      await page.locator('#hs-position-redo').click();
+      expect(await coordinates(page)).toEqual(moved);
+      await page.keyboard.press('Escape');
+      await adjust.click();
+      await expect(page.locator('#hs-position-redo')).toBeEnabled();
+      await page.keyboard.press('Escape');
+      await page.locator('#hs-back-btn').click();
+      expect(await page.evaluate(() => hotspotPositionHistory)).toEqual([]);
+      expect(await writes(page)).toHaveLength(0);
+    });
+
+    for (const interrupt of ['blur', 'lostpointercapture', 'touchCancel']) {
+      test(`ドラッグ中断後も確定位置を戻して完了できる ${interrupt} ${sceneType}`, async ({ page }) => {
+        await openHarness(page, viewports[1], { mode: 'edit', sceneType });
+        await openNewHotspotForm(page, sceneType);
+        const original = await coordinates(page);
+        await page.locator('#hs-change-position-btn').click();
+        await dragMarker(page, 480, 350);
+        const moved = await coordinates(page);
+        if (interrupt === 'touchCancel') {
+          const client = await page.context().newCDPSession(page);
+          await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y: 380 }] });
+          await client.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+        } else if (interrupt === 'blur') {
+          await page.mouse.move(300, 380);
+          await page.mouse.down();
+          await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+        } else {
+          await startMarkerDrag(page);
+          await page.mouse.move(610, 420);
+          await expect.poll(() => coordinates(page)).not.toEqual(moved);
+          await page.evaluate(() => document.body.releasePointerCapture(hotspotDraftState.pointerDown.pointerId));
+          await page.mouse.move(611, 421);
+        }
+        expect(await page.evaluate(() => hotspotDraftState.pointerDown)).toBeNull();
+        if (interrupt !== 'touchCancel') await page.mouse.up();
+        expect(await coordinates(page)).toEqual(moved);
+        await expect(page.locator('#hs-position-undo')).toBeEnabled();
+        await page.locator('#hs-position-undo').click();
+        expect(await coordinates(page)).toEqual(original);
+        await page.getByRole('button', { name: '調整を完了' }).click();
+        await expect(page.locator('#hs-form')).toBeVisible();
+        expect(await writes(page)).toHaveLength(0);
+      });
+    }
+
+    test(`隣のマーカーのタッチ領域へ一気にドロップできる ${sceneType}`, async ({ page }) => {
+      await openHarness(page, viewports[1], { mode: 'edit', sceneType });
+      await activateEditing(page);
+      const markers = await addPanelSpots(page);
+      await markers.first().click();
+      await page.locator('#hs-change-position-btn').click();
+      const other = await markers.nth(1).boundingBox();
+      const x = Math.round(other.x + other.width / 2 + 14);
+      const y = Math.round(other.y + other.height / 2);
+      const area = await page.locator(sceneType === '360' ? '#panorama' : '#flat-map-img').boundingBox();
+      await startMarkerDrag(page);
+      await page.mouse.move(x, y);
+      await page.mouse.up();
+      const moved = await coordinates(page);
+      const u = (x - area.x) / area.width;
+      const v = (y - area.y) / area.height;
+      expect(moved.yaw).toBeCloseTo(sceneType === '360' ? 360 * u - 180 : 100 * u, 3);
+      expect(moved.pitch).toBeCloseTo(sceneType === '360' ? 90 - 180 * v : 100 * v, 3);
+      await expect(page.locator('#hs-position-undo')).toBeEnabled();
+      expect(await writes(page)).toHaveLength(0);
+    });
+
+    test(`新規の移動先を選ぶと仮マーカーの外観がすぐ変わり位置履歴を保つ ${sceneType}`, async ({ page }) => {
+      await openHarness(page, viewports[1], { mode: 'edit', sceneType });
+      await openNewHotspotForm(page, sceneType);
+      const original = await coordinates(page);
+      await page.locator('#hs-change-position-btn').click();
+      await page.mouse.click(450, 400);
+      await page.locator('#hs-type-back-btn').click();
+      await page.locator('#hs-jump-type').click();
+      expect(await page.locator('.hs-marker-draft.hs-marker-jump').count()).toBe(1);
+      await page.locator('#hs-type-back-btn').click();
+      await page.locator('.hs-type-btn').first().click();
+      await expect(page.locator('.hs-marker-draft')).not.toHaveClass(/hs-marker-jump/);
+      await page.locator('#hs-change-position-btn').click();
+      await page.locator('#hs-position-undo').click();
+      expect(await coordinates(page)).toEqual(original);
     });
   }
 });
