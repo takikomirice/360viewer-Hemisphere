@@ -1,6 +1,7 @@
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const sharp = require('sharp');
 const { test, expect } = require('@playwright/test');
 
 const output = path.resolve(__dirname, '../../output/playwright');
@@ -254,6 +255,106 @@ test('6pxのドラッグは背景クリックにならず、ピンでは位置�
   await drag(pin.x + pin.width / 2, pin.y + pin.height / 2);
   await expect(button(page, '戻す')).toBeEnabled();
 });
+
+function luminance(rgb) {
+  const [r, g, b] = Array.from(rgb, channel => {
+    const value = channel / 255;
+    return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+  });
+  return .2126 * r + .7152 * g + .0722 * b;
+}
+
+// Render the actual CSS layers over both extremes, including the gradient highlights.
+async function checkGlass(page, fallback) {
+  const surfaces = await page.evaluate(fallback => {
+    if (fallback) {
+      for (const sheet of document.styleSheets) {
+        for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+          const rule = sheet.cssRules[i];
+          if (rule instanceof CSSSupportsRule && rule.conditionText.includes('backdrop-filter')) sheet.deleteRule(i);
+        }
+      }
+    }
+    const samples = document.createElement('div');
+    samples.id = 'samples';
+    samples.style.cssText = 'position:fixed;top:0;left:0;z-index:10;width:100px';
+    document.body.append(samples);
+    const glass = ['#detail', '#editor', '#quiz', '#tip', '.waypoint span', '#menu', '#adjust'];
+    const controls = ['#move', '#finish', '#end', '#flip', '#title', '#text', '#kind', '#link'];
+    return [...glass, ...controls].map(selector => {
+      const el = document.querySelector(selector);
+      const css = getComputedStyle(el);
+      for (const base of ['black', 'white']) {
+        const row = samples.appendChild(document.createElement('div'));
+        row.style.background = base;
+        const layer = row.appendChild(document.createElement('div'));
+        layer.style.background = getComputedStyle(el.closest('.glass')).background;
+        const sample = layer.appendChild(document.createElement('div'));
+        sample.style.height = '10px';
+        if (controls.includes(selector)) sample.style.background = css.background;
+      }
+      const colors = [css.color];
+      if (selector === '#detail') colors.push(getComputedStyle(el.querySelector('a')).color);
+      return { selector, colors, glass:glass.includes(selector), filter:css.backdropFilter,
+        edge:css.borderTopWidth, solid:el.matches('input,textarea,select,.primary'), image:css.backgroundImage };
+    });
+  }, fallback);
+  const pixels = await sharp(await page.locator('#samples').screenshot()).removeAlpha().raw().toBuffer();
+  await page.locator('#samples').evaluate(el => el.remove());
+  const stride = pixels.length / surfaces.length;
+  let minimum = Infinity;
+  for (const [i, { selector, colors, glass, filter, edge, solid, image }] of surfaces.entries()) {
+    expect(filter.includes('blur('), selector).toBe(glass && !fallback);
+    if (glass && !fallback) {
+      expect(edge, selector).toBe('1px');
+      expect(image, selector).toContain('gradient');
+    }
+    if (solid) expect(image, selector).toBe('none');
+    const row = pixels.subarray(i * stride, (i + 1) * stride);
+    expect(row.subarray(0, stride / 2).equals(row.subarray(stride / 2)), selector).toBe(solid || fallback);
+    for (const color of colors) {
+      const text = luminance(color.match(/\d+/g).map(Number));
+      for (let j = 0; j < row.length; j += 3) {
+        const bg = luminance(row.subarray(j, j + 3));
+        minimum = Math.min(minimum, (Math.max(text, bg) + .05) / (Math.min(text, bg) + .05));
+      }
+      expect(minimum, selector + ' ' + color).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+  test.info().annotations.push({ type:fallback ? 'fallback contrast' : 'glass contrast', description:minimum.toFixed(2) });
+}
+
+for (const theme of ['light', 'dark']) {
+  test(`ガラス調の操作部と単色の入力欄は白黒の背景でも読める ${theme}`, async ({ page }) => {
+    const capture = state => page.screenshot({ path:path.join(output, 'tour-mock', `${theme}-${state}.png`) });
+    if (theme === 'dark') await button(page, 'ダーク表示').click();
+    await button(page, 'その他の操作').click();
+    await button(page, 'ステンドグラス').hover();
+    await capture('menu');
+    await button(page, 'ステンドグラス').click();
+    await capture('detail');
+    await checkGlass(page, false);
+    await button(page, '編集').click();
+    await button(page, '礼拝席').click();
+    await capture('edit');
+    await button(page, '位置を調整').click();
+    await capture('adjust');
+    await button(page, '調整を終了').click();
+    await page.getByLabel('種類').selectOption({ label:'クイズ' });
+    await page.getByLabel('問題').fill('この部屋は？');
+    await button(page, '保存').click();
+    await button(page, 'プレビュー').click();
+    await button(page, 'この部屋は？').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    expect(await page.locator('#quiz').evaluate(el => getComputedStyle(el, '::backdrop').backdropFilter)).toBe('none');
+    await capture('quiz');
+    await button(page, '閉じる').click();
+    await button(page, 'ステンドグラス').click();
+    await checkGlass(page, true);
+    await capture('fallback');
+    await button(page, '解説を閉じる').click();
+  });
+}
 
 test.describe('小型マーカー', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
