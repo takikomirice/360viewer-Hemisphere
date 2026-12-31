@@ -71,6 +71,64 @@ test('親一覧に戻った後も子の2D案内図から同じ子の写真にジ
   expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'navigateToFolder'))).toHaveLength(1);
 });
 
+test('子の案内図で親一覧から保存した移動先を子一覧のプレビューでも開ける', async ({ page }) => {
+  await openChildMap(page, 'edit');
+  await page.locator('#mode-toggle').click();
+  await page.locator('#scene-list-toggle').click();
+  await page.locator('#sidebar-back-btn').click();
+  await page.locator('#edit-banner').press('Enter');
+  await page.locator('#hs-jump-type').click();
+  await page.locator('#input-jump-scene').selectOption('fixture-scene-360');
+  await page.locator('#btn-save').click();
+  await expect(page.locator('#hotspot-popup')).toBeHidden();
+  const saved = await page.evaluate(() => __HARNESS_CALLS__.find(c => c.method === 'saveHotspot').args[0]);
+  expect(saved).toMatchObject({ fileId: 'child-2D', jumpSceneId: 'fixture-scene-360' });
+  await page.locator('#mode-toggle').click();
+  await page.locator('#scene-list-toggle').click();
+  await page.locator('.scene-folder-item').click();
+  await waitForFolderCalls(page, 2);
+  await page.locator('.hs-marker-jump').click();
+  expect(await page.evaluate(() => [currentFileId, folderStack.length])).toEqual(['fixture-scene-360', 1]);
+});
+
+test('二階層下から取得済みの親とルートへ再ジャンプし、一覧を変えずに画質を切り替える', async ({ page }) => {
+  await openFolders(page);
+  await page.evaluate(() => {
+    const parent = { ...getSceneImageById('fixture-scene-360'), id: 'parent', name: '別館入口.jpg',
+      isHome: false, isRootScene: false, parentFolderId: 'fixture-subfolder' };
+    const child = { ...getSceneImageById('fixture-scene-2d'), id: 'child', isRootScene: false, parentFolderId: 'floor' };
+    __HARNESS_BEHAVIOR__.navigateToFolder = { queue: [
+      { response: { images: [parent, { id: 'floor', name: '二階', type: 'folder' }] } },
+      { response: { images: [child] } }
+    ] };
+  });
+  await page.locator('.scene-folder-item').click();
+  await page.getByRole('button', { name: '二階' }).click();
+  await page.locator('[data-id="child"] .scene-item-name').click();
+  await page.waitForFunction(() => is2DMode && !isSwitching);
+  const marker = await addJump(page, 'parent');
+  await marker.hover();
+  const tooltip = await page.locator('.jump-hover-tooltip').textContent();
+  await marker.click();
+  expect(await page.evaluate(() => currentFileId)).toBe('parent');
+  expect(tooltip).toContain('別館入口');
+  await page.waitForFunction(() => !isSwitching);
+  const rootMarker = await addJump(page, 'fixture-scene-2d');
+  await rootMarker.click();
+  expect(await page.evaluate(() => currentFileId)).toBe('fixture-scene-2d');
+  await page.waitForFunction(() => !isSwitching);
+  const before = await page.evaluate(() => sceneLoadGeneration);
+  await page.locator('#quality-toggle-btn').click();
+  await page.waitForFunction(() => !isSwitching);
+  expect(await page.evaluate(() => [sceneLoadGeneration, imageQualityMode, currentFileId, getCurrentFolderId(), folderStack.length]))
+    .toEqual([before + 1, 'high', 'fixture-scene-2d', 'floor', 2]);
+  await expect(page.locator('#scene-prev')).toBeDisabled();
+  await expect(page.locator('#scene-next')).toBeDisabled();
+  expect(await page.evaluate(() => __HARNESS_CALLS__.filter(c => c.method === 'navigateToFolder'))).toHaveLength(2);
+  await page.locator('#btn-home').click();
+  expect(await page.evaluate(() => [currentFileId, folderStack.length])).toEqual(['fixture-scene-360', 0]);
+});
+
 test('親一覧に戻った後の画質変更と一括取込が表示中の子の写真に反映される', async ({ page }) => {
   await openChildMap(page, 'edit');
   await page.locator('#mode-toggle').click();

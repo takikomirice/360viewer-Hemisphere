@@ -3190,11 +3190,17 @@ function getSceneImageById(fileId) {
   return null;
 }
 
-// 現在の一覧を優先し、再表示とジャンプに限り、表示元の一覧も参照する。
+// 再表示とジャンプに限り、現在の一覧、表示元、取得済みの親階層の順に探す。
 function getKnownSceneImageById(id) {
   var scene = getRootSceneImageById(allImages, id);
-  if (scene || displayedSceneImages === allImages) return scene;
-  return getRootSceneImageById(displayedSceneImages, id);
+  if (!scene && displayedSceneImages !== allImages) {
+    scene = getRootSceneImageById(displayedSceneImages, id);
+  }
+  for (var i = folderStack.length - 1; !scene && i >= 0; i--) {
+    var items = folderStack[i].items;
+    if (items !== displayedSceneImages) scene = getRootSceneImageById(items, id);
+  }
+  return scene;
 }
 
 function isCurrentSceneSettingsRequest(generation, fileId) {

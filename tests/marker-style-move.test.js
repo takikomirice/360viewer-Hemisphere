@@ -827,12 +827,20 @@ test('jump tooltips use the latest extensionless scene name then saved label and
 
   const context = {
     allImages: [{ id: 'target', name: '校内.体育館.PNG' }],
-    displayedSceneImages: [{ id: 'target', name: '旧体育館.PNG' }, { id: 'map', name: '校舎図.png' }]
+    displayedSceneImages: [{ id: 'target', name: '旧体育館.PNG' }, { id: 'map', name: '校舎図.png' }],
+    folderStack: [
+      { items: [{ id: 'root', name: '玄関.jpg' }, { id: 'folder', type: 'folder' }] },
+      { items: [{ id: 'map', name: '旧校舎図.png' }, { id: 'parent', name: '教室.jpg' }] }
+    ]
   };
   const names = ['getRootSceneImageById', 'getKnownSceneImageById', 'getSceneDisplayName', 'getJumpSceneDisplayName'];
   vm.runInNewContext(names.map(name => getFunctionSource(app, name)).join('\n'), context);
   assert.equal(context.getJumpSceneDisplayName('target', '古い保存名'), '校内.体育館');
   assert.equal(context.getJumpSceneDisplayName('map', '古い保存名'), '校舎図');
+  assert.equal(context.getJumpSceneDisplayName('parent'), '教室');
+  context.displayedSceneImages = context.allImages;
+  assert.equal(context.getJumpSceneDisplayName('root'), '玄関');
+  assert.equal(context.getKnownSceneImageById('folder'), null);
   assert.equal(context.getJumpSceneDisplayName('missing', '保存済みラベル'), '保存済みラベル');
   assert.equal(context.getJumpSceneDisplayName('missing', ''), 'missing');
 });
