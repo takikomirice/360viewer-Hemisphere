@@ -1132,31 +1132,36 @@
     #hotspot-popup.is-repositioning {
       top: auto;
       bottom: calc(var(--hotspot-visual-bottom) + var(--tour-foot));
-      left: var(--hotspot-visual-left);
-      right: var(--hotspot-visual-right);
+      left: calc(var(--hotspot-visual-left) + var(--tour-left));
+      right: calc(var(--hotspot-visual-right) + var(--tour-right));
       margin-inline: auto;
       width: fit-content;
       border-radius: 28px;
     }
     #hotspot-popup.is-repositioning #hs-adjust-bar {
-      display: flex;
+      display: grid;
+      grid-template-columns: auto repeat(4, 52px);
       align-items: center;
-      gap: 5px;
-      padding: 5px 6px;
+      gap: 10px;
+      padding: 9px 10px;
       font-size: 13px;
       font-weight: 600;
     }
-    #hs-adjust-bar span { padding-inline: 10px; }
-    #hs-adjust-bar button { flex: none; padding: 0 12px; white-space: nowrap; border-radius: 22px; }
+    #hs-adjust-bar span { padding-inline: 8px; }
+    #hs-adjust-bar button { display: grid; place-items: center; border-radius: 22px; }
+    #hs-adjust-bar svg {
+      width: 22px; height: 22px;
+      fill: none; stroke: currentColor; stroke-width: 2.2;
+      stroke-linecap: round; stroke-linejoin: round;
+    }
     #hs-adjust-bar button:focus-visible { outline: 3px solid var(--theme-focus-ring); outline-offset: -4px; }
     @media (max-width: 640px) {
+      #hotspot-popup.is-repositioning { width: auto; max-width: 360px; }
       #hotspot-popup.is-repositioning #hs-adjust-bar {
-        display: grid;
-        grid-template-columns: repeat(4, max-content);
-        justify-content: center;
+        grid-template-columns: repeat(4, 1fr);
+        padding-top: 12px;
       }
-      #hs-adjust-bar span { grid-column: 1 / -1; padding: 0; text-align: center; font-size: 12px; }
-      #hs-adjust-bar button { padding: 0 9px; }
+      #hs-adjust-bar span { grid-column: 1 / -1; padding: 0; text-align: center; }
     }
     #hs-info-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
     #hs-info-fields details { border-top: 1px solid #8094ab80; }

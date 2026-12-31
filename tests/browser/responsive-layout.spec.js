@@ -3838,3 +3838,76 @@ test('新規の種類を移動から解説に戻すと題名と添付を復元�
   expect(data).toMatchObject({ jumpSceneId, label: '', description: '', photoId: '' });
   expect(data).not.toHaveProperty('photoUpload');
 });
+
+test('位置調整バーの余白を保ち、案内は1行、4ボタンは均等幅にする', async ({ page }) => {
+  await openHarness(page, viewports[2], { mode: 'edit', sceneType: '360' });
+  await openNewHotspotFormDirect(page);
+  await page.locator('#hs-change-position-btn').click();
+  const popup = page.locator('#hotspot-popup');
+  await expect(popup).toHaveCSS('backdrop-filter', /blur/);
+  for (const [width, height] of [[320, 640], [360, 800], [390, 844], [641, 360], [800, 360], [1360, 810]]) {
+    await page.setViewportSize({ width, height });
+    await expect(popup).toBeInViewport({ ratio: 1 });
+    const layout = await popup.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const [hint, ...buttons] = el.querySelector('#hs-adjust-bar').children;
+      const line = hint.getBoundingClientRect();
+      const rects = buttons.map(button => button.getBoundingClientRect());
+      const text = document.createRange();
+      text.selectNodeContents(hint);
+      const label = text.getBoundingClientRect();
+      return {
+        width: box.width, height: box.height, margin: Math.min(box.left, innerWidth - box.right),
+        font: parseFloat(getComputedStyle(hint).fontSize),
+        top: line.top - box.top, side: Math.min(label.left - box.left, box.right - label.right),
+        rowGap: rects[0].top - line.bottom, inlineGap: rects[0].left - label.right,
+        edge: Math.min(rects[0].left - box.left, box.right - rects[3].right),
+        gap: Math.min(...rects.slice(1).map((r, i) => r.left - rects[i].right)),
+        widths: rects.map(r => r.width), minHeight: Math.min(...rects.map(r => r.height)),
+        oneLine: text.getClientRects().length === 1 && hint.scrollWidth <= hint.clientWidth
+      };
+    });
+    const atWidth = expect.configure({ message: width + 'px' });
+    atWidth(layout.oneLine).toBe(true);
+    atWidth(Math.max(...layout.widths) - Math.min(...layout.widths)).toBeLessThan(1);
+    atWidth(Math.min(layout.minHeight, ...layout.widths)).toBeGreaterThanOrEqual(44);
+    atWidth(Math.min(layout.gap, layout.edge, layout.top)).toBeGreaterThanOrEqual(8);
+    atWidth(layout.font).toBeGreaterThanOrEqual(13);
+    if (width <= 390) {
+      atWidth(layout.width).toBeGreaterThanOrEqual(Math.min(350, width - 26));
+      atWidth(layout.width).toBeLessThanOrEqual(360);
+      atWidth(layout.margin).toBeGreaterThanOrEqual(12);
+      atWidth(layout.edge).toBeLessThanOrEqual(16);
+      atWidth(layout.side).toBeGreaterThanOrEqual(10);
+      atWidth(layout.rowGap).toBeGreaterThanOrEqual(8);
+    } else {
+      atWidth(layout.inlineGap).toBeGreaterThanOrEqual(8);
+      atWidth(layout.height).toBeLessThan(90);
+    }
+  }
+});
+
+test('位置調整バーの4アイコンに操作名とツールチップがあり、完了は青地に白のチェック', async ({ page }) => {
+  await openHarness(page, viewports[3], { mode: 'edit', sceneType: '2D' });
+  await openNewHotspotFormDirect(page);
+  await page.locator('#hs-change-position-btn').click();
+  const actions = page.locator('#hs-adjust-bar button');
+  const names = ['位置を戻す', '位置をやり直す', '調整を取消', '調整を完了'];
+  await expect(actions).toHaveText(['', '', '', '']);
+  for (const [i, name] of names.entries()) {
+    const button = actions.nth(i);
+    await expect(button).toHaveAccessibleName(name);
+    await expect(button).toHaveAttribute('title', name);
+    const icon = button.locator('svg[aria-hidden="true"]');
+    await expect(icon.locator('path')).toBeVisible();
+    await expect(icon).toHaveCSS('width', /^(20|21|22)px$/);
+    await expect(icon).toHaveCSS('height', /^(20|21|22)px$/);
+    await expect(icon).toHaveCSS('stroke-width', /^2(\.\d)?px$/);
+  }
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(value => applyTheme(value, true), theme);
+    await expect(actions.last().locator('svg')).toHaveCSS('stroke', 'rgb(255, 255, 255)');
+    const [r, g, b] = parseRgb(await actions.last().evaluate(el => getComputedStyle(el).backgroundColor));
+    expect(b).toBeGreaterThan(Math.max(r, g));
+  }
+});
