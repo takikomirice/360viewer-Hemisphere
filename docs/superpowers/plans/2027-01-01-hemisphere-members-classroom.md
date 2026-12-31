@@ -66,9 +66,9 @@
 
 ### 0　現状を固定する
 
-- [ ] `npm ci` 後に `node --test "tests/*.test.js"`、`npm run vendor:check`、`npm run test:browser` を実行する。`docs/tour-editor-results.md` の条件で公開初期表示・写真移動・編集への往復を記録する。
-- [ ] `scripts/verify-gas-source.js` が比較する7本の控えを作る。`Code.js` の外部から呼べる関数と `app.html` の呼出先を一覧にし、公開読取・編集・管理者・設置時専用に分類する。引数形式、共有キャッシュ、Driveとシートの副作用を記録する。
-- [ ] P1 はビルド処理と原本、P2 はテスト起動とポート設定を担当。`package.json` と `.claspignore` の統合は P3 に集約する。
+- [x] `npm ci` 後に `node --test "tests/*.test.js"`、`npm run vendor:check`、`npm run test:browser` を実行する。`docs/tour-editor-results.md` の条件で公開初期表示・写真移動・編集への往復を記録する。
+- [x] `scripts/verify-gas-source.js` が比較する7本の控えを作る。`Code.js` の外部から呼べる関数と `app.html` の呼出先を一覧にし、公開読取・編集・管理者・設置時専用に分類する。引数形式、共有キャッシュ、Driveとシートの副作用を記録する。
+- [x] P1 はビルド処理と原本、P2 はテスト起動とポート設定を担当。`package.json` と `.claspignore` の統合は P3 に集約する。
 
 ### P1　原本を分け、配布ファイルを維持する
 
@@ -172,3 +172,10 @@
 - [ ] 主担当が指摘を再現する試験を追加し、独立修正を元の担当に並列で戻す。新しい同一SHAに対して `npm run validate`、`git diff --check` と影響範囲の再監査を実施する。
 - [ ] `docs/reviews/members-classroom.md` に監査結果と未確認事項を残す。本人識別が未確認の環境は学校導入不可と明示する。旧経路が有効なまま、または停止後に保存できる状態で移行を完了扱いにしない。
 - [ ] 主担当が検証済みのチェックと今回の変更だけをコミットし、作業ブランチへ通常プッシュする。SHA、試験、実機確認の範囲、監査、README変更、次の英語化で参照する原本を報告する。
+
+## 実行記録
+
+詳細は[担当・試験・監査記録](../../reviews/members-classroom.md)を参照。上の着手状況は起案時のもの。
+
+- 2027-01-01　主担当は grampus の Orca 予約 run 8（Codex GPT-6.3 Astra xhigh 指定）。先行の統合検証・最終監査・プッシュを含む `e5f02fd` が origin と一致。別の担当が不在であることと、自分の予約の停止を確認。工程0で配布7本、外部39関数、アプリの呼出箇所26件を照合。
+- 工程0　Node 464件、vendor、ブラウザ通常602件と別途撮影10件が成功。実画像5組の中央値は初回199.6 ms、移動165.2 ms、再訪151.5 ms。編集とプレビュー間で画像再取得・追加RPCなし。

@@ -1,0 +1,54 @@
+# メンバー管理と Classroom の検証記録
+
+## 実行条件
+
+2027-01-01、Orca grampus、`takikomirice/feat-streamline-360-tour`。主担当は予約 run 8 の Codex（起動設定 GPT-6.3 Astra xhigh）。先行計画は全項目済み、完了記録 `e5f02fd5bfa5d8abe5afa6f7ebbce659911e0c35` と origin の先頭が一致した。既存の担当・実装はなく、今回の予約だけ停止を再確認した。
+
+**学校導入は未承認。** 実在の名簿を扱わず、本番と旧デプロイには手を加えない。複数アカウントを識別できること、移行先で旧経路が停止したことは隔離環境で別途確認する。
+
+## 0　分割前の入口
+
+基準は上記コミットの配布7本。控えをローカルに作成し `node scripts/verify-gas-source.js <控え>` で7本一致。同じ控えは基準コミットの `Code.js`、`app.html`、`appsscript.json`、`delivery-lab.html`、`index.html`、`progressive-client.html`、`styles.html` から復元できる。
+
+以下は基準版の外部関数と、移行時に守る操作の区分。行番号は基準版 `app.html` の呼出位置。引数の payload と data はオブジェクトで、旧編集 RPC は第1引数に `__editToken` を含める。旧キーの発行・更新は廃止対象。共有キャッシュは Script Cache。明記のない関数では利用者別の認証結果を共有しない。
+
+| 区分 | 基準版の関数と引数 | 呼出行または経路 | 主なデータと副作用 |
+|---|---|---|---|
+| 公開読取 | `doGet(e)` | HTTP | テンプレート。旧編集入口は例外でキー照合、トークンを共有キャッシュに発行。旧版は全画面で埋込可 |
+| 公開読取 | `include(filename)` | テンプレート | HTML 部品を返す。app は音声ライブラリを除く |
+| 公開読取 | `getConfig(mode, forceRefresh)` | 2143, 3182 | config 読取。Drive 一覧を scenes に同期、フォルダ別共有キャッシュを読書き |
+| 公開読取 | `navigateToFolder(folderId, forceRefresh)` | 3070 | ルート配下で同じ同期とキャッシュ更新 |
+| 公開読取 | `getSceneThumbnail(fileId)` | 2786 | 対象確認後に既存縮小画像または Drive から取得。永続生成なし |
+| 公開読取 | `getSceneProgressiveImage(fileId, kind)`、`getSceneTileBatch(request)` | 配信診断 | Drive の画像・タイル。ルート、ファイル、版別にメタデータのみ共有キャッシュ。request は fileId、checksum、tiles |
+| 公開読取 | `getImageDeliveryProfile(fileId, nativeEncoding)`、`getImageDataUri(fileId, mode, quality)` | 診断、4563 と診断 | 対象の Drive 読出しと変換 |
+| 公開読取 | `getHotspotPhotoDataUri(request)`、`getHotspotAudioData(request)` | 7401、7324, 9246 | fileId、hotspotId、photoId または audioId で info と管理対象添付を照合し読出し |
+| 公開読取 | `loadHotspots(request)` | 4755 | ID または fileId、hotspotFileId。info 読取と対象 JPEG の方位を scenes に記録、一覧キャッシュ無効化あり |
+| 編集 | `refreshEditToken(payload)` | 1352 | mode と editKey による共有キャッシュへの再発行。廃止 |
+| 編集 | `getAudioVendorBundle(payload)` | 9265 | 編集用音声コードの遅延読込 |
+| 編集 | `saveHotspot(data)`、`updateHotspot(data, hotspotId)`、`deleteHotspot(payload)` | 8440、6702, 8401、3805 | info の行追加・更新・削除。添付作成、フォルダ設定同期、差替え・削除時に未参照媒体を整理 |
+| 管理者 | `getSceneSettings(payload)`、`getImageFileProperties(payload)` | 4061、4240 | fileId からシーンと Drive メタデータを読取。後者は方位キャッシュも更新し得る |
+| 管理者 | `updateSceneSettings(payload)`、`setHomeScene(payload)`、`reorderScenes(payload)` | 4180、4219、2708 | ファイル名と scenes の設定・初期位置・順序を書込み、一覧キャッシュ無効化 |
+| 管理者 | `prepareSceneThumbnail(payload)` | 2785 | fileId の縮小画像を版ごとに Drive へ保存し得る |
+| 管理者 | `getHotspotFolderUrlForEdit(payload)`、`getHotspotPhotoFolderUrlForEdit(payload)`、`getHotspotAudioFolderUrlForEdit(payload)` | 9846、後二者は旧互換 | Drive フォルダ作成・移行、プロパティと config の同期、URL 返却 |
+| 管理者 | `uploadImageToDrive(payload, fileName, mimeType, is2D)`、`deleteImageFile(payload)` | 10012、3870 | 原画像の追加・共有設定、ゴミ箱移動。scenes、info、添付整理と一覧キャッシュ更新。現行送信はオブジェクト |
+| 管理者 | `updateStudentSheetDropdowns(payload)`、`updateStudentSheetDropdownsFromMenu()` | 10216、親メニュー | 一括入力シートの入力規則等を更新 |
+| 管理者 | `createStudentSheetFromMenu()` | 親メニュー | 一括入力シートの作成、参照 ID と URL の保存 |
+| 管理者 | `bulkImportStudentSheet(payload)`、`bulkImportStudentSheetFromMenu()`、`importDataFromStudentSheet(payload)` | 10242、親メニュー、旧互換 | 一括入力から info と取込状態を書込み |
+| 設置時専用 | `onOpen()`、`onEdit(e)` | 親シートのトリガー | メニュー生成、設定変更時に旧編集 URL を消去 |
+| 設置時専用 | `setupSheets()` | 親メニュー | シート初期化・修復、設定と素材フォルダ・既存データの移行 |
+| 設置時専用 | `generateOrUpdateEditUrlFromMenu()`、`regenerateEditKey()` | 親メニュー | config とプロパティの旧キー・URL 更新。廃止 |
+
+設置時専用の区分には、設置後も親シート内からだけ動作するトリガーを含めた。従来の共有キーで許可されていた管理者操作を D・H で分離し、E で作成者と添付を照合する。公開のフォルダ同期・方位記録を通じて名簿や所有者記録を書き換えない。
+
+### 基準試験と計測
+
+主担当が `npm ci`、Node 464/464、`npm run vendor:check`、`npm run test:browser` を実行。通常602件成功、条件付き撮影10件は `UI_CAPTURE_PHASE` を切り替えて別途5件ずつ成功。PowerShell で npm の引数が落ちた撮影用の試行だけを打ち切り、Playwright CLI に直接指定した。インストール時に既存依存の脆弱性警告2件（中1、高1）。この時点で依存バージョンは変更していない。
+
+[先行計測](../tour-editor-results.md)と同じ Windows、Ryzen 7 5825U、Node 24.22.1、Chromium 149.0.7827.55、模擬 GAS、ローカル WebP、4281番。ブラウザ試験終了後に実行。1360×810、初回 A → 初移動 B → 再訪 A の各5組中央値。転送量はブラウザの推定ヘッダー込み。
+
+| 基準版 | 初回 / 移動 / 再訪の時間（ms） | 起動込み初回（ms） | 原画像 HTTP | 縮小画像 HTTP | 模擬 GAS | 画像転送量（バイト） |
+|---|---|---:|---|---|---|---|
+| 模擬 | 62.9 / 30.5 / 24.6 | 107.0 | 1 / 1 / 0 | 0 / 0 / 0 | 3 / 0 / 0 | 374748 / 435328 / 0 |
+| Pannellum 2.5.6 | 199.6 / 165.2 / 151.5 | 210.6 | 1 / 1 / 0 | 0 / 0 / 0 | 3 / 0 / 0 | 374748 / 435328 / 0 |
+
+100枚の公開初期表示は390×844で閉じた一覧の縮小画像0件、1360×810でカード挿入100件。いずれも原画像1件、模擬 GAS 4件。通信節約・ジャンプ20件の原画像 HTTP 0件、模擬 GAS 3件。2枚の編集→プレビュー→編集で画像再取得と追加 RPC はともに0件。基準版の Git 上のサイズは Code.js 294705、app.html 839286、音声領域除外後の app.html 452485 バイト。app.html・index.html・styles.html の順に連結して1017243バイト、gzip 289326バイト。
