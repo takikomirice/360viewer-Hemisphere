@@ -2453,6 +2453,7 @@
       /* Put the mode below the globe and keep the whole pill clickable. */
       body:not(.public-view, .preview-mode, .is-fullscreen) .topbar-left:has(#language-trigger) {
         display: grid;
+        border-radius: 14px;
         padding: 0;
         gap: 0;
         min-width: 44px;
@@ -2469,7 +2470,7 @@
           grid-area: 1 / 1;
           align-self: end;
           justify-content: center;
-          padding: 1px 5px;
+          padding: 1px 3px;
           margin-bottom: 2px;
           line-height: 14px;
           pointer-events: none;
@@ -2480,7 +2481,9 @@
     @media (max-width: 440px) {
       #tour-header { gap: 4px; }
       .topbar-left { padding: 0 4px; }
-      #mode-badge { padding: 5px 4px; }
+      body:not(.public-view, .preview-mode, .is-fullscreen) .topbar-left { padding: 0; }
+      #mode-badge { padding: 5px 3px; }
+      #mode-label:lang(en) { font-family: "Segoe UI", sans-serif; }
       #mode-badge .dot { display: none; }
     }
     /* 2段になるときは4個分の幅に収め、左の追加・取消用の場所を残す。 */

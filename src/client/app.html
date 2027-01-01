@@ -3478,6 +3478,8 @@ function initLanguageMenu() {
 function placeLanguageControl(inOwnerMenu) {
   const control = document.getElementById('language-control');
   if (!control) return;
+  // A keyboard click on More actions doesn't light-dismiss the globe's popover.
+  if (inOwnerMenu) document.getElementById('language-menu').hidePopover?.();
   const menu = document.getElementById(inOwnerMenu ? 'bulk-input-dropdown' : 'language-menu');
   if (menu !== control.parentElement) menu.prepend(control);
 }

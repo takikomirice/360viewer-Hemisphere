@@ -99,6 +99,23 @@ test('the owner menu and preview use a single language control with no duplicate
   expect(await page.evaluate(() => __HARNESS_ERRORS__)).toEqual([]);
 });
 
+test('keyboard opening More actions closes the language popover before moving its control', async ({page}) => {
+  await open(page, 'mode=edit&pack=ja');
+  await page.locator('#mode-toggle').click();
+  const globe = page.locator('#language-trigger');
+  const more = page.locator('#bulk-input-trigger');
+  await globe.press('Enter');
+  await expect(page.locator('#language-menu')).toBeVisible();
+  await more.press('Enter');
+  await expect(page.locator('#bulk-input-dropdown #language-select')).toBeVisible();
+  expect.soft(await page.locator('#language-menu').isVisible()).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(more).toBeFocused();
+  await globe.press('Enter');
+  await expect(page.locator('#language-menu #language-select')).toBeVisible();
+});
+
 test('a declined edit entry keeps the globe centered when the mode badge is hidden', async ({page}) => {
   await page.setViewportSize({width:360, height:640});
   await open(page, 'mode=edit&role=viewer&pack=ja');
@@ -111,6 +128,27 @@ test('a declined edit entry keeps the globe centered when the mode badge is hidd
   await page.locator('#language-select').selectOption('ja');
   await expect(page.locator('#edit-access-warning')).toContainText('閲覧専用');
 });
+
+for (const pack of ['none', 'ja']) {
+  test('English mode badge leaves room for one row of controls with pack=' + pack, async ({page}) => {
+    await open(page, 'mode=edit&pack=' + pack);
+    await page.evaluate(() => {
+      window.DeviceOrientationEvent = function () {};
+      viewer.isOrientationSupported = () => true;
+      syncSceneActionButtons();
+    });
+    await expect(page.locator('#gyro-toggle-btn')).toBeVisible();
+    for (const width of [409, 412, 414, 420, 375]) {
+      await page.setViewportSize({width, height:700});
+      if (width === 375) await page.locator('#mode-toggle').click();
+      await expect(page.locator('#mode-label')).toHaveText(width === 375 ? 'Editing' : 'Viewing');
+      const controls = await page.locator('.topbar-right button:visible').evaluateAll(buttons =>
+        buttons.map(button => button.getBoundingClientRect().y));
+      expect(controls.length).toBe(width === 375 ? 7 : 8);
+      expect.soft(new Set(controls).size, 'width ' + width).toBe(1);
+    }
+  });
+}
 
 test('narrow editing keeps the language globe, current mode and toolbar usable together', async ({page}) => {
   await page.setViewportSize({width:430, height:810});
