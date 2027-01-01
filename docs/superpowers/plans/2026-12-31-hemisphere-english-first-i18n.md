@@ -150,19 +150,19 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 
 ### L1　英語を表紙にして日本語版を整備する
 
-- [ ] 現在の日本語 `README.md` と英語 `README.en.md` の章・画像・リンクを照合し、片方だけにある注意事項を洗い出す。`git grep -n -i 'readme.*md' -- tests docs` で参照元を確認。先に `tests/marker-style-move.test.js` の英語参照先を `README.md`、日本語を `README.ja.md` に変え、移行前に失敗することを確認する。
-- [ ] 現行の日本語版を `README.ja.md` に移し、既存の英語版を `README.md` に統合する。旧 `README.en.md` は旧リンクから英語版へ案内する短いリンクだけにする。両版の冒頭に `[English](README.md) | [日本語](README.ja.md)` を置く。目次、ファイル構成、現行ドキュメント内のリンクを修正する。
-- [ ] 冒頭を「何ができるかを示す短い紹介 → 閲覧画面の写真 → 最短の導入手順」の順にする。続けて写真の切替、解説・写真・音声・クイズの追加、プレビュー、共有と埋め込みを実際のボタン名で案内する。詳細なシート仕様、トラブル対応、ライセンスは後半にまとめ、重複説明を削る。共有手順に公開閲覧と編集入口の違いを示す。設置者によるClassroom取込、個別追加・停止、登録に期限がないこととGoogle再ログインの違いを両言語で説明する。
-- [ ] 「UIは日本語のみ」「自分でソースを翻訳」の旧案内を削除する。両README、`docs/codex-gas-workflow.md`、新規 `docs/localization/README.md` で英語7本・日本語対応8本、`Ja.js` と GAS 上の `Ja.gs`、初回の英語表示、Webとシートの個別設定、既存日本語シートの扱いを統一する。翻訳追加の詳細は手引きへのリンクに集約する。
-- [ ] `tests/{audio-editor-integration,edit-token,marker-style-move,mobile-public-ui,performance-cache}.test.js` の参照先と文言を言語別に更新する。既存の権限・互換性・ライセンス等の検査を保ち、両版の相互リンクと導入手順を確認する。L2 と先に画像パスを共有し、本文に画像を組み込む。画像ファイルは L2 だけが変更する。
-- [ ] GitHub リポジトリの About にある Description の現在値を控え、README冒頭と整合する短い英文を監査に出す。文案は “Create and share interactive 360° tours and 2D maps with photos, audio, and quizzes. Built with Google Apps Script and Pannellum.” とする。反映は Z で主担当が行う。
-- [ ] 新しい一時ディレクトリで `npm run verify:gas -- <dir> --pack=none` と `npm run verify:gas -- <dir> --pack=ja` をそれぞれ再現する。パックだけを外して再配布する復旧手順、保存済み日本語指定の英語への復帰を確認する。旧コードへ戻す場合は英語見出し・`done` を読める版か事前確認し、非対応版を新形式のシートに直接接続しない。
+- [x] 現在の日本語 `README.md` と英語 `README.en.md` の章・画像・リンクを照合し、片方だけにある注意事項を洗い出す。`git grep -n -i 'readme.*md' -- tests docs` で参照元を確認。先に `tests/marker-style-move.test.js` の英語参照先を `README.md`、日本語を `README.ja.md` に変え、移行前に失敗することを確認する。
+- [x] 現行の日本語版を `README.ja.md` に移し、既存の英語版を `README.md` に統合する。旧 `README.en.md` は旧リンクから英語版へ案内する短いリンクだけにする。両版の冒頭に `[English](README.md) | [日本語](README.ja.md)` を置く。目次、ファイル構成、現行ドキュメント内のリンクを修正する。
+- [x] 冒頭を「何ができるかを示す短い紹介 → 閲覧画面の写真 → 最短の導入手順」の順にする。続けて写真の切替、解説・写真・音声・クイズの追加、プレビュー、共有と埋め込みを実際のボタン名で案内する。詳細なシート仕様、トラブル対応、ライセンスは後半にまとめ、重複説明を削る。共有手順に公開閲覧と編集入口の違いを示す。設置者によるClassroom取込、個別追加・停止、登録に期限がないこととGoogle再ログインの違いを両言語で説明する。
+- [x] 「UIは日本語のみ」「自分でソースを翻訳」の旧案内を削除する。両README、`docs/codex-gas-workflow.md`、新規 `docs/localization/README.md` で英語7本・日本語対応8本、`Ja.js` と GAS 上の `Ja.gs`、初回の英語表示、Webとシートの個別設定、既存日本語シートの扱いを統一する。翻訳追加の詳細は手引きへのリンクに集約する。
+- [x] `tests/{audio-editor-integration,edit-token,marker-style-move,mobile-public-ui,performance-cache}.test.js` の参照先と文言を言語別に更新する。既存の権限・互換性・ライセンス等の検査を保ち、両版の相互リンクと導入手順を確認する。L2 と先に画像パスを共有し、本文に画像を組み込む。画像ファイルは L2 だけが変更する。
+- [x] GitHub リポジトリの About にある Description の現在値を控え、README冒頭と整合する短い英文を監査に出す。文案は “Create and share interactive 360° tours and 2D maps with photos, audio, and quizzes. Built with Google Apps Script and Pannellum.” とする。反映は Z で主担当が行う。
+- [x] 新しい一時ディレクトリで `npm run verify:gas -- <dir> --pack=none` と `npm run verify:gas -- <dir> --pack=ja` をそれぞれ再現する。パックだけを外して再配布する復旧手順、保存済み日本語指定の英語への復帰を確認する。旧コードへ戻す場合は英語見出し・`done` を読める版か事前確認し、非対応版を新形式のシートに直接接続しない。
 
 ### L2　実際の操作が分かるスクリーンショットを用意する
 
 - [x] J の同じSHAからローカルのブラウザ試験環境を起動し、K と別の `UI_HARNESS_PORT` を使う。実装済みのUIを Playwright で撮影する。公開利用できる架空のツアーを使い、編集キー・実URL・QR・個人や学校を識別できる情報を写さない。
 - [x] `docs/images/readme/en/` と `docs/images/readme/ja/` に、同じ構図で `viewer.webp`（PCの全面表示と写真一覧）、`editor.webp`（解説と添付を編集するパネル）、`mobile.webp`（スマホで解説を開いた様子）を保存する。文字が読める画質で圧縮し、元の大画像や撮影途中のファイルは含めない。
-- [ ] 撮影条件、言語、操作順を L3 に渡す。各READMEでは該当する手順の直近に同じ言語の画像を相対パスで表示し、操作内容が分かる代替テキストと短い説明を添える。画像が読み込めなくても手順をたどれる本文にする。
+- [x] 撮影条件、言語、操作順を L3 に渡す。各READMEでは該当する手順の直近に同じ言語の画像を相対パスで表示し、操作内容が分かる代替テキストと短い説明を添える。画像が読み込めなくても手順をたどれる本文にする。
 
 ### L3　日英の表示と導入手順を検証する
 
@@ -198,3 +198,5 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 - G・J　G（GPT-6.3 Astra high、実行時一致）が同じ作業ツリーを 30f5347 に進め、既存試験と補助13本を調整（ebb79d8）。全Node 739件、ブラウザ223件成功。主担当も引き継いだ差分を確認し、統合後に全Node 739件と権限別の表示・部分成功のブラウザ10件を再検証した。
 - L2　Orca hem-lang-l2（GPT-6.3 Astra medium、実行時一致）、963e53f → b801870。4433番のPlaywright Chromiumで実画面を撮影。ローカルのPannellum 2.5.7と既存のPoly Haven CC0素材を使用。日英別に作成した架空の回廊ツアーで、PCは1260×920・倍率1.5、向き19°・仰角6°で一覧を開く。編集では水色の解説の「写真・音声」を展開。スマホは410×840・倍率2で同じ解説を開いた。主担当もWebP 6枚を復号し、PC 1890×1380、スマホ820×1680、合計1,525,218バイト、EXIF・XMPなしを確認。全画面を目視し言語・構図・写り込みを点検した。両READMEの説明と代替テキストはL3で照合する。
 - Kの途中経過　主担当が移動マーカーの読み上げ名の回帰4件を再現。作者ラベルを優先し、なければ行き先の写真名を使用する従来の「を開く」を復元した。吹き出しには現在の写真名と「へ」を使用する。特殊文字を含む作者ラベルとラベルなしの両方を日英で検査し、閲覧15件と既存の移動4件、全Node 739件、辞書検査と配布物の再生成一致を確認した。Kの最終判定は修正後の全回帰と性能測定を待つ。
+- L1　Orca hem-lang-l1（GPT-6.3 Astra high、実行時一致）、963e53f → 23cdae8。参照先の変更で README.ja.md がない失敗を確認後、更新した5試験の91件、全Node 740件、切替の画面44件、メニュー・シート・配布43件が成功。主担当も5試験、日英の本文のリンクから選んだ7本→8本→7本のローカル照合、保存済み日本語から英語への復帰、画像と手順を確認。読み上げ名と吹き出しの違いを追記し、編集画像の説明を実際の音声選択ボタンに合わせた。
+- L1　GitHub About の元の説明は “Embeddable 360° panorama viewer for Google Sites, built with Google Apps Script and Pannellum.”。監査用の案は “Create and share interactive 360° tours and 2D maps with photos, audio, and quizzes. Built with Google Apps Script and Pannellum.”。主担当が再取得して元の説明、Website 空欄、Topics 7件を確認。About はZまで変更しない。

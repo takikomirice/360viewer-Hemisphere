@@ -1,280 +1,183 @@
-# 360° Viewer - Hemisphere
+# Hemisphere
 
-Googleサイトに埋め込み可能な360度パノラマビューア（自作Thinglink風・GAS + Pannellum）。  
-360度画像（または2D平面マップ）にホットスポット（解説マーカー）を追加し、閲覧できます。
-探究学習向けの**はてなモード（フリップカード型クイズ）**にも対応しています。
-**コンテナバインド型**（スプレッドシートに紐づいた GAS）で動作します。
+[English](README.md) | [日本語](README.ja.md)
 
----
+Create and share interactive 360° tours and 2D maps with photos, audio, and quizzes. Hemisphere runs on Google Apps Script and Pannellum. Keep your images in Drive, place hotspots on them and embed the tour in Google Sites.
 
-## 目次
+![A panorama fills the desktop viewer with the photo list open along the bottom](docs/images/readme/en/viewer.webp)
 
-- [セットアップ手順](#セットアップ手順)
-- [編集者の登録と停止](#編集者の登録と停止)
-- [使い方](#使い方)
-- [一括入力用シート連携](#一括入力用シート連携)
-- [技術スタック](#技術スタック)
-- [ファイル構成](#ファイル構成)
-- [リリース](#リリース)
-- [ライセンス](#ライセンス)
-- [スプレッドシートのシート構成](#スプレッドシートのシート構成)
-- [トラブルシューティング](#トラブルシューティング)
+*Choose a thumbnail to explore another part of the building or garden. The English and Japanese examples use separately written tour content.*
 
----
+## Quick start
 
-## セットアップ手順
+Use a new, isolated test project with sample images and test accounts. **School rollout is on hold** pending verification of visitor identity, authorization, retirement of old deployments and rejection of unauthorized saves. Keep real rosters out of tests. For an existing tour, follow [migration and recovery](#existing-tours) first.
 
-> **学校への導入は保留中です。** 実際の学校での本人識別、Google の承認画面、旧デプロイの停止、旧経路や停止済みアカウントからの保存拒否は未検証です。許可を得た隔離環境で合成データと試験アカウントだけを使ってください。本人を識別できると確認するまでは公開閲覧に限り、実在の名簿を登録しないでください。
+1. **Prepare a scene.** Put an equirectangular panorama in a dedicated Google Drive folder. Copy the folder link for multiple scenes, 2D maps or uploads. A file link works for a single panorama. Limit access to your test audience. Anonymous direct display requires viewer access for anyone with the link to the approved images or their dedicated folder.
+2. **Create a private [spreadsheet](https://sheets.google.com)** outside shared drives and image folders. Keep the parent spreadsheet, bound script and backups accessible only to the installer who owns them. Open **Extensions → Apps Script**.
+3. **Copy the seven English files** from the same release. Save the project after adding the files.
+   - Script — paste [`Code.js`](Code.js) into `Code.gs`.
+   - HTML — create [`index.html`](index.html), [`styles.html`](styles.html), [`app.html`](app.html), [`delivery-lab.html`](delivery-lab.html), [`progressive-client.html`](progressive-client.html) and paste the corresponding contents. Enter only the base name if the editor supplies the extension.
+   - Manifest — in **Project Settings**, show the manifest and replace its contents with [`appsscript.json`](appsscript.json).
+   - Optional Japanese pack — add [`Ja.js`](Ja.js) as `Ja.gs` for a total of eight files.
+4. **Reload the spreadsheet** and choose **Hemisphere → Set up or update**. Authorize as the installer, initially the only editor. Check for `config`, `info`, `scenes` and three header-only sheets (`members`, `groups`, `hotspotOwners`). In `config` paste the Drive link next to `IMAGE_DRIVE_URL` (B2). If setup fails, [check the installation](docs/member-migration.md) before entering data.
+5. **Deploy → New deployment → Web app** in Apps Script. Execute as the installer (**Me**) and restrict access to the approved audience. The supplied `ANYONE_ANONYMOUS` setting allows anonymous visitors. Deploy and paste the HTTPS address ending in `/exec` into `WEB_APP_URL` in `config`, without query parameters.
+6. **Open the tour.** Append `?mode=public` to view it or `?mode=edit` to open the editor directly while signed in as the installer. Check [editor access](#register-and-suspend-editors) before distributing links. If the deployment cannot identify visitors, allow public viewing only.
 
-**既存ツアー**は以下の新規設置を行わず、[移行・復旧手順](docs/member-migration.md)に従ってください。書き込みを止め、非公開のバックアップを取ってから「設定 → 移行前の点検（読取のみ）」で件数と問題を確認します。全旧デプロイを停止または更新し、旧URLと開いたままの旧タブの両方で保存できないことを確認してから「既存ツアーを移行・再開」を実行します。中断時は同じ設置者・親シート・スクリプトで再点検し、旧版を再公開しません。移行の確認が済むまで本番への切替はできません。
+Both interfaces start in English, even on a Japanese device. With the pack, open the **globe at the top left → Language → 日本語** on the web. In Sheets choose **Hemisphere → Switch to 日本語** separately. [Language settings and pack removal](#languages-and-updates)
 
-### ① Googleドライブに360度画像を準備
+**Contents** · [Explore](#explore-the-tour) · [Edit and preview](#edit-and-preview) · [Share](#share-and-embed) · [Editors](#register-and-suspend-editors) · [Updates](#languages-and-updates) · [Photos and audio](#photos-and-audio) · [Bulk input](#bulk-input) · [Sheets](#spreadsheet-reference) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Licenses](#licenses)
 
-1. Googleドライブに正距円筒図法（equirectangular）形式の360度画像をアップロード  
-   （または、後述の**写真アップロード機能**で編集モードから直接アップロード可能）
-2. 公開を許可された試験画像だけを専用の場所に置き、配布範囲に合わせて閲覧権限を設定する。匿名で直接表示する場合は画像または画像フォルダだけを「リンクを知っている全員」の「閲覧者」にする
-3. 「リンクをコピー」でURLを控えておく
-   - **単一画像**: ファイルの共有リンク
-   - **複数画像**: フォルダの共有リンク（直下の画像を一覧表示）
-   - **写真アップロード機能を使う場合**: config の IMAGE_DRIVE_URL には**フォルダ**のURLを設定すること（ファイルURLは不可）
+## Explore the tour
 
----
+Drag to look around a panorama or pan and zoom on a 2D map. In folder mode use **Previous photo**, **Next photo** or **Photo list** at the bottom. Select a thumbnail, or open a folder and use **Back** to return. **Go home** takes you to the starting photo.
 
-### ② Googleスプレッドシートを作成
+Select a marker by clicking, tapping or pressing Enter or Space. Read the information, enlarge a photo or play the audio. Esc closes the enlarged photo first, then the panel. On a quiz, choose **Show answer** and **Back to question**. A jump takes you straight to another scene.
 
-1. 設置者本人が[Google スプレッドシート](https://sheets.google.com)で空の親スプレッドシートを作成する。本人だけが所有・利用し、共有ドライブや公開画像のフォルダには置かない。親シート、紐付くスクリプト、バックアップは編集者にも共有しない
+The top-right toolbar includes **Full screen** and a quality switch. Select the speedometer for **High quality** or HD for **Fast loading**. Use the chevron to hide the toolbar and the three dots to reopen it.
 
----
+### Mobile viewing
 
-### ③ スプレッドシートに Apps Script を追加
+Use the public viewing link (`/exec?mode=public`) on a phone. Swipe through the photo list, tap a marker and scroll inside the bottom panel. On supported devices, **Turn on gyroscope** lets you look around by tilting the phone. We recommend a PC for editing.
 
-1. スプレッドシートのメニュー **「拡張機能」** → **「Apps Script」** をクリック
-2. [開発手順](docs/DEVELOPMENT.md)の配布用7ファイルを揃えます。直下の `Code.js` はスクリプトの「コード.gs」または「Code.gs」に、`index.html`、`styles.html`、`app.html`、`delivery-lab.html`、`progressive-client.html` は同名のHTMLファイルに貼り付けます。プロジェクトの設定でマニフェストを表示し、`appsscript.json` も反映します。[clasp](#ローカル開発clasp)も利用できます。
-3. 標準構成の高度なサービスは Drive v3 だけです。Classroom を使う場合だけ、[任意の連携設定](docs/classroom-setup.md)に従い、既存のサービスと権限を残して Classroom v1 と指定の3スコープを追加し、設置者が承認します。
+<img src="docs/images/readme/en/mobile.webp" width="320" alt="A marker opens a scrollable information panel below the panorama on a phone">
 
----
+*Drag the background to keep exploring with the information panel open.*
 
-### ④ 設置者を登録し、画像URLを設定
+## Edit and preview
 
-1. 設置者本人が親シートを開き直し、**「設定」→「初期設定・更新」** を実行して必要な権限を承認します。この操作で親シートとスクリプトに唯一の管理者が登録されます。失敗した場合は値を入れず、[中断時の手順](docs/member-migration.md)を確認してください。
-2. `config`、`info`、`scenes` と見出しだけの `members`、`groups`、`hotspotOwners` を確認し、`config` の `IMAGE_DRIVE_URL`（新規ではB2）に①のURLを入力します。
+1. Open `/exec?mode=edit` with the registered account. Select the pen (**Switch to editing**), then **+** (**Add hotspot**) and click the location. Activating + with the keyboard starts at the center.
+2. Choose **Information**. Enter a **Label (display name)** and **Description**. You can add a URL under **Link** and change the marker under **Appearance**.
+3. Open **Photos and audio**. Choose **Upload a photo…** for a JPEG, PNG or WebP, or choose a photo from the same folder in folder mode.
+4. For narration, select **Choose audio to edit** and open a prerecorded M4A, MP3 or WAV file. Adjust the selection on the waveform, **Play selection**, then **Create MP3**. Listen to the result and select **Attach audio**. The attachment is still pending.
+5. Select the blue check (**Save**) to save the hotspot and attachments. Close with × to cancel. For a new hotspot the back arrow returns to the type choices.
 
----
+![The information editor shows the label, description, photo and audio attachment controls beside the scene](docs/images/readme/en/editor.webp)
 
-### ⑤ Webアプリとしてデプロイ
+*To add narration to an existing hotspot, open it in editing mode and select **Choose audio to edit** under **Photos and audio**.*
 
-1. Apps Script エディタに戻り、右上の **「デプロイ」** → **「新しいデプロイ」** をクリック
-2. 設定:
-   - **種類**: ウェブアプリ
-   - **次のユーザーとして実行**は自分（設置者本人）
-   - **アクセスできるユーザー**は許可された試験範囲に限定します。配布版の `ANYONE_ANONYMOUS` は匿名閲覧を含みます。校内限定の場合は組織の公開範囲を確認してください。
-3. **「デプロイ」** をクリック → 表示された **ウェブアプリURL**（末尾が `/exec` のURL）を控えておく
-4. スプレッドシートに戻り、`config` シートの `WEB_APP_URL` へ、控えた `/exec` URLを直接入力する
+- **Quiz** — Choose + and a location again, select **Quiz**, then fill in the label, **Question** and **Answer** separately. Save to create a flip card. An optional link appears under **Learn more** on the answer side.
+- **Jump** — In folder mode, choose **Jump** and a **Destination scene**. In jump mode the label field is hidden and disabled. New jumps save a blank label and existing labels are kept. The tooltip shows the destination’s current name, falling back to the saved label and then its ID if the destination is missing. Screen readers use the saved label when available.
+- **Preview** — Save or cancel the form and select the eye (**Preview**). Open the hotspot and test its attachments or flip the quiz card. Use the pen (**Return to editing**) to continue at the current photo, angle and zoom.
 
----
+### Move or change a hotspot
 
-### ⑥ 編集URL・公開URLを用意
+Select a marker you can edit, or right-click, long-press or press **Shift+F10** on it for **Edit**, **Move** or **Delete**. Confirm the target before deleting.
 
-WebアプリURLの正式な参照元は `config` シートの `WEB_APP_URL` だけです。デプロイ済みWebアプリの `https://` で始まり `/exec` で終わるURLを直接貼り付けてください。空欄時の仮URLやサービスURLのfallbackは使用しません。
+Inside the form, choose **Adjust position** and drag the marker. Undo or redo with the curved arrows. Apply the position with the check or tap the image to return to the form. **Update** saves the change. The × cancels the adjustment.
 
-- **編集URL例**　`https://script.google.com/macros/s/xxxxx/exec?mode=edit`
-- **公開URL例**: `https://script.google.com/macros/s/xxxxx/exec?mode=public&delivery=direct`
+The menu’s **Move** command saves immediately when you click or tap a destination. A preview marker follows the pointer or touch position. Choose **Cancel move** or press Esc before placing it to cancel. Dragging the panorama or tapping outside a 2D image does not commit a move. Wait for the save to finish before switching scenes or editing again.
 
-登録済みの Google アカウントで編集URLを直接開いてください。設置直後に編集できるのは設置者だけです。[編集者の登録と停止](#編集者の登録と停止)を試験し、同じデプロイを別ブラウザで開いて、設置者・登録者・未登録者・停止中・匿名を区別できることを確かめてから配布します。設置者として実行する構成では訪問者を識別できない場合があります。設置者単独の成功や開発用プレビューでは学校導入の判断はできません。
+## Share and embed
 
-同じデプロイの編集URLと登録に有効期限はありません。Google のログインが切れたら同じアカウントで再ログインし、同じ入口を開き直します。旧共有キー付きURL、本人不明、未登録、停止中は閲覧専用です。
+Choose the link icon (**Share**) at the top right. Set **Image loading** (start with **Auto**) and **Start at** (**Home**, **Photo** or **View** for the current angle). Choose a **Format**.
 
-保存時にも本人と権限を確認します。同じ本人で親シートの読み取り、共有状態の確認、名簿の読み取りに一時的に失敗した場合は、書き込まずにフォームの入力を保ちます。少し待ってから再度操作してください。対象のスポットが削除済み・範囲外の場合も入力は残り、移動中なら移動だけを中止して通常の編集に戻ります。対象と編集範囲を確認してください。
+| Format | What to do |
+| --- | --- |
+| URL | Select **Copy**. Paste the link into a message or use **Embed → By URL** in Google Sites. |
+| Embed | Select **Copy** and paste the iframe into **Embed → Embed code** in Google Sites. Insert it and resize the frame. |
+| QR | Scan the code or select **Copy URL**. QR codes are generated in the browser and never include the edit URL. |
 
-本人の変更・識別不能や停止で編集権限を失うと、保存の応答待ちに入力していた別の下書きも含め、未送信の内容を破棄します。送信済みの保存は完了している可能性があります。自動再送はありません。通信が途切れた場合も[保存結果を確認](docs/hotspot-edit-session-recovery.md)してから次の操作を決めてください。
+Sharing always uses `WEB_APP_URL` and `/exec?mode=public`. Links carry neither editing rights nor a language preference. Open `/exec?mode=edit` directly for editing. The editor cannot be embedded.
 
-- 共有URL、iframe、QRも `WEB_APP_URL` を元に作ります。`WEB_APP_URL` を変更したら、共有URL・QRもそのURLを元に更新されます。
-- 通常のWebアプリURLでは編集ボタンは表示されず、閲覧専用として開きます。
-- Google サイトや QR には閲覧用の公開URLを使ってください。編集画面は埋め込めません。
+Home omits `scene`, `yaw` and `pitch`. Photo selects a root image by `scene` ID. View also includes `yaw` and `pitch` for a panorama. Subfolder images cannot be resolved at startup and fall back to home. Change quality in the viewer after opening the link.
 
-画像配信方式は `delivery` パラメータで指定できます。未指定時は `auto` です。
+## Register and suspend editors
 
-- `delivery=direct`: Drive直リンクだけで表示するモード。直接表示できる環境では最速ですが、共有設定によっては画像を取得できません。
-- `delivery=auto`: 標準設定。まずDrive直リンクで試し、失敗時はBase64による互換表示へ自動で切り替えます。
-- `delivery=base64`: 最初から互換表示を使います。初回の画像転送には時間がかかります。
-- 互換画像は直近3件・合計32Mi文字以内・有効期限5分のメモリキャッシュで再利用します。同時取得をまとめ、失敗は保存しません。「シーン一覧を更新」でキャッシュを破棄します。
+As the installer, open `/exec?mode=edit`, select the pen, then **More actions (…) → Manage members**. To create a group first, use **Create group**.
 
-Base64は権限突破ではありません。GAS実行者が画像にアクセスできない場合は、Base64でも表示できません。
+The standard manifest uses Drive v3. To enable [Classroom](docs/classroom-setup.md), keep Drive and all existing scopes, add Classroom v1 and the three listed scopes and authorize as the installer.
 
-- **標準の公開URL例**: `https://script.google.com/macros/s/xxxxx/exec?mode=public&delivery=auto`
-- **互換用公開URL例**: `https://script.google.com/macros/s/xxxxx/exec?mode=public&delivery=auto`
-- **強制Base64公開URL例**: `https://script.google.com/macros/s/xxxxx/exec?mode=public&delivery=base64`
+1. Select **Add by email** and enter one test address or paste several addresses separated by spaces, commas or line breaks. Alternatively, select **Add from Classroom**, choose an active class and section you teach, check names with **Show email**, then select individuals or **Select all**. If Classroom is unavailable, use the email option.
+2. Select **Choose group and scope** and set both options. Use **Review additions** to review new, existing, duplicate and invalid entries. Confirm with **Register 2 editors** (for two new accounts). Imports preserve existing groups, scopes and suspensions. Use **Settings** on the individual row to change group or scope. This manual import sends no invitations, writes nothing to Classroom and never syncs withdrawals or transfers.
+3. Use **Suspend** on an individual or group row to suspend editing, including saves from tabs that were already open. Use **Resume** separately for each suspension. When both are cleared, reopen the edit URL.
 
-ビューア右上の共有用リンクアイコンから、公開用のURL、iframeコード、またはQRコードを作成できます。共有モーダルで生成されるURLは常に `mode=public` になり、編集用の情報は含まれません。
+Editors can create hotspots, explanations, quizzes and photo or audio attachments. By default, they can move, change or delete only their own work (**Only my hotspots**). **My group** also covers work created in a group if the author and the person editing it both currently belong to that same active group. **All editors** covers work with an identifiable editor.
 
-- **URL共有**: Classroom、Googleスライド、チャットなどにURLをそのまま貼る場合に使います。
-- **iframe共有**: GoogleサイトなどでHTML埋め込みを使う場合に使います。
-- **QR共有**: スマホ閲覧用に、public URL のQRコードを画面内に表示します。編集URLはQRコードに含めません。
-- **画像配信**: 自動（`auto`）を初期選択にし、直接表示（`direct`）・互換表示固定（`base64`）も選択できます。
-- **画質**: 共有時には選択しません。共有URLは短く保ち、閲覧後に画質切替ボタンで速度優先/高画質を変更できます。共有URLのデフォルトは速度優先です。
-- **共有対象**:
-  - **ホームから**: `scene`、`yaw`、`pitch` を含めず、`scenes` でホーム設定された画像から開始します。
-  - **現在のシーンから**: フォルダモードで現在の `scene=<fileId>` を含めます。
-  - **現在の視点から**: 360度ビューで現在の `scene=<fileId>`、`yaw`、`pitch` を含めます。2Dモードでは `yaw` / `pitch` は基本的に省略・無視されます。
+Only the installer can change hotspots created by the installer, carried over from a previous version, imported in bulk, missing an author or sharing a duplicate ID. The installer also manages source images and maps, scene order, the home scene, sharing settings, media folders, bulk imports and membership.
 
-QRコードは、共有モーダルの `delivery` と共有対象の設定に連動して更新されます。QRコードの下にはURL文字列を長く表示せず、public URLを内部的にQR化します。QRコード生成は外部QR生成APIに共有URLを送らず、ブラウザ内のSVG生成で完結します。
+### Access and sign-in
 
-`scene=<fileId>` はルートのシーン一覧にある画像だけを初期表示対象にします。サブフォルダ内の画像IDは、今回の共有URL初期表示では探索せず、見つからない場合は従来どおりホーム画像に戻ります。
+Test registration and suspension on this same deployment in separate browsers with the installer, registered, unregistered, suspended and anonymous users. Running as the installer can leave visitor identity unavailable. The installer’s own session or a development preview alone cannot establish readiness for school use.
 
-### 表示速度・キャッシュ
+Editor registration has no expiration date. The edit link stays valid for the life of the deployment. If Google signs you out, sign back in with the same account and reopen the link. Legacy links with a shared key open read-only. Unidentified, unregistered or suspended users can only view the tour.
 
-- フォルダ一覧は `scenes` 情報を結合した状態でサーバー側に最大5分の短時間キャッシュとして保存されます。public閲覧の初期表示・サブフォルダ移動では有効なキャッシュを利用し、キャッシュがない場合だけ対象フォルダを同期します。編集時と「シーン一覧を更新」は再同期し、明示的な一覧更新後は子フォルダも次に開いた際に一度再同期します。全サブフォルダを再帰走査しません。比較用の `folderCache=0` ではサブフォルダを毎回同期します。[計測と採用判断](docs/loading-performance-followup.md)
-- 画像アップロード、設定の変更、写真削除などの編集後と、自動登録、ホーム正規化、northOffset保存後は、関連するフォルダ一覧キャッシュを無効化します。
-- public閲覧では、同一ページ内で一度取得したホットスポット取得結果をキャッシュし、同じシーンに戻ったときの再取得を減らします。
-- `delivery=auto` は直リンク失敗時、または一定時間読み込みできない場合にBase64 fallbackを試します。`delivery=direct` は自動切り替えを行わず、エラー画面のボタンから互換表示を再試行できます。
-- Driveへ直接追加した画像は、対象フォルダの同期時に `scenes` へ自動登録されます。すぐに反映したい場合は「シーン一覧を更新」を押し、子フォルダならその後で開き直してください。ページの再読み込みだけでは有効なサーバーキャッシュを再利用することがあります。
+### Transfers and roster deletion
 
----
+When a student transfers or leaves, normally suspend the individual. Suspension keeps the roster entry. Only the installer should remove it, and only when a retention deadline or school policy requires deletion. Test the procedure on an isolated copy with synthetic data. Never use a real roster for testing.
 
-### ⑦ Googleサイトに埋め込む
+1. Suspend the individual first. Stop all writes, wait for pending saves and imports to finish, then make a private backup of the parent spreadsheet and related data.
+2. In the parent spreadsheet’s `members` sheet, match both `memberId` and `email`. If exactly one row matches, **delete the entire row**. Clearing cells leaves a blank row that can make the roster unreadable. Preserve the header, other rows and author IDs in `hotspotOwners`.
+3. Reload the roster. Before allowing writes again, verify that only the intended entry is gone and only the installer can change work whose author is now unknown. Never reassign ownership. Registering the same email again creates a new ID without restoring access to the old work.
 
-#### 方法A（URL埋め込み）
+Deleting the roster entry leaves the work, attachments and backups intact. Apply the school’s retention policy separately to the parent spreadsheet, work, attachments and backups. Remove data due for deletion and keep deleted entries out of any restored roster.
 
-1. Googleサイトのページを編集モードで開く
-2. ビューア右上の共有用リンクアイコンで **URL** を選択し、必要に応じて `delivery` と共有対象を選んでコピー
-3. 右パネルの **「埋め込む」** → **「URLを埋め込む」** にURLを貼り付け
-4. **「挿入」** → サイズを調整して保存
+## Languages and updates
 
-#### 方法B（iframe 埋め込み）
+The web preference is local to your browser (`hemisphere.language`). If an embed blocks storage, your choice lasts only for that page. The spreadsheet menu uses a separate per-user setting in Apps Script. During editing, the installer can also access **Language** under **More actions**. Switch back with **English** on the web and **Hemisphere → English に切り替える** in Sheets.
 
-1. ビューアを開き、右上の共有用リンクアイコンをクリック
-2. 形式で **iframe** を選択し、必要に応じて `delivery` と共有対象を選ぶ
-3. 表示された iframe コードをコピー
-4. Googleサイトで **「埋め込む」** → **「HTMLを埋め込む」** にコードを貼り付け
+Only the interface changes. Tour names, labels, descriptions, links, quiz questions and answers, photos, file names and recordings stay as the author supplied them. For a bilingual tour, write both versions yourself. Switching languages leaves the view, drafts, playback and shared cells intact.
 
-#### 方法C（QRコード）
+- **Add Japanese** by copying `Ja.js` from the matching release into `Ja.gs` in the same project. **Remove Japanese** by deleting only `Ja.gs` from that project. Keep the seven base files.
+- **After either change**, save, reopen the spreadsheet and update the existing web app under **Deploy → Manage deployments → Edit → New version → Deploy**. Reload the web app. Without a valid pack both interfaces open in English, even with a saved `ja` preference. No language selector appears. Reinstalling the pack can restore the saved choice.
+- **Verify a fresh local copy** containing the seven or eight files with `npm run verify:gas -- <dir> --pack=none` or `npm run verify:gas -- <dir> --pack=ja`. Replace `<dir>` with the copy’s directory, using `.js` for script files. If PowerShell’s `npm.ps1` drops `--`, use `npm.cmd run verify:gas -- <dir> --pack=none` or `npm.cmd run verify:gas -- <dir> --pack=ja`. See the [pack and translation guide](docs/localization/README.md).
 
-1. ビューアを開き、右上の共有用リンクアイコンをクリック
-2. 形式で **QR** を選択し、必要に応じて `delivery` と共有対象を選ぶ
-3. 表示されたQRコードをスマホで読み取るか、**「URLをコピー」** ボタンでpublic URLをコピーして配布する
-4. QRコードは `mode=public` の閲覧URL用です。編集URLは含めません。
+### Existing tours
 
----
+For tours predating member-based editing, [stop writes and make a private backup](docs/member-migration.md). Choose **Hemisphere → Inspect before migration (read only)**. Verify the counts, retire or update every old deployment and confirm that neither old links nor previously opened tabs can save. Only then choose **Migrate an existing tour or resume migration**. Resume with the same installer, parent and script. Keep old deployments offline and do not switch over until verified.
 
-## 編集者の登録と停止
+New `config`, `info` and bulk input sheets have English headers. Existing Japanese sheets can coexist with them. Keep headers, column order, IDs and tab names (including `シート1`) intact. The `scenes` headers stay unchanged. Before reverting code, verify on an isolated copy that it understands English headers, `done` and member permissions. Never connect incompatible code to a new-format sheet. Restore matching data and code privately if necessary.
 
-設置者が `/exec?mode=edit` で右上のペンを押し、**その他の操作（…）→ メンバー管理** を開きます。班を使う場合は先に「班を作成」を押します。
+## Photos and audio
 
-1. **メールで追加** では試験用のアドレスを改行・空白・カンマで区切って貼り付けます。**Classroomから追加** では設置者が担当する有効なクラスとセクションを選び、「メールを表示」で氏名を照合して個別選択または全選択します。未設定や取得失敗時はメールで追加できます。
-2. **班と範囲へ → 追加内容を確認** で所属と編集範囲、追加人数、登録済み・重複・無効の内訳を確認し、**「○人を登録」** を押します。既存の班・範囲・停止状態は変わりません。変更は個人の「設定」から行います。Classroom への書き込みや招待メール送信はなく、退会・転校も自動反映されません。
-3. 授業後や転校時は個人または班の **停止** を押します。停止後は開いたままのタブでも保存できません。**再開** は個人と班で独立しており、両方の停止が解除されたら編集URLを開き直します。
+### Manage scenes
 
-登録者はスポット、解説、写真・音声添付、クイズを作成できます。移動・更新・削除は「自分のみ」が初期値です。「自分と同じ班」では自分の作品に加え、作成時の班と作者・操作者の現在の班が同じ有効な班の作品を扱えます。「編集者全員」は作者を特定できる編集者の作品が対象です。
+In folder mode the installer can choose **Upload photos** in the photo list. For a map choose **2D map**. If access ends during a batch, compare the completed count with Drive and the list before retrying only missing files.
 
-管理者作成分、旧作品、一括取込、作者不明・ID重複の作品は管理者だけが変更できます。原画像・案内図の管理、並び順、ホーム、共有設定、素材フォルダ、一括入力、名簿管理も管理者専用です。
+Right-click a photo in the list for **Scene settings** to save **Name**, **Type** and **North offset** together. You can also choose **Set as home**, **View properties** or **Delete photo**. A scene with saved hotspots cannot change between 360° and 2D because the coordinates differ. Renaming preserves the original extension.
 
-### 転校時の停止と名簿からの削除
+Supported image extensions (jpg/jpeg/png/gif/webp) are hidden in the scene list, settings dialog, photo and jump selectors, and jump tooltips. The formal Drive name and the `scenes` value keep their extension, and "View properties" displays that formal name.
 
-転校・退会時は通常、本人の編集を「停止」します。停止しても名簿の情報は残ります。保持期限や学校の方針で削除が必要な場合だけ、設置者本人が次の手順を行います。検証には隔離したコピーと合成データだけを使い、実在の名簿は使いません。
+A Drive name beginning with `=` is stored in `scenes` as literal display-name text, never as a spreadsheet formula.
 
-1. 本人を先に停止します。全経路からの書き込みを止め、処理中の保存・取込が終わってから、親シートと関連データの非公開バックアップを取ります。
-2. 親の `members` シートで `memberId` と `email` の両方を照合し、一意に特定できた本人の**行全体を削除**します。セルの内容だけを消して空行を残すと名簿を読み込めなくなります。見出しや他の行、`hotspotOwners` の作者IDは変更しません。
-3. 名簿を読み直し、対象者だけが消え、作者不明になった作品は管理者だけが変更できることを確認してから書き込みを再開します。所有者を他人に付け替えません。同じメールアドレスを再登録しても新しいIDが発行され、以前の作品の権限は引き継ぎません。
+### 2D maps
 
-名簿の行を削除しても作品・添付・バックアップは残ります。親シート本体、作品・添付、バックアップをそれぞれ学校の方針に沿って管理し、保持期限が来た削除対象を処分します。復元時に削除済みの登録を戻さないでください。
+- The `2D` / `360` type in `scenes` is the authoritative display setting.
+- Only an unregistered Drive image uses `[2D]` in its filename during first sync. Adding or removing the tag later does not change its stored type, and existing tags are not removed.
+- Selecting **2D map** during upload writes `2D` directly to `scenes`. It no longer adds a `[2D]` filename prefix.
+- Hotspots (labels, descriptions, links, jump targets, etc.) work the same way in 2D mode.
 
-## 使い方
+### Home scene
 
-### 写真一覧とシーンの移動
+- The home flag in `scenes` is authoritative and is normalized to at most one root-folder image.
+- Only an unregistered image uses `[HOME]` as a first-sync migration candidate. Renaming an already registered file does not change its home flag or remove the tag.
+- Selection priority is an existing valid home, the first newly registered `[HOME]` image, then the first image by scene order.
 
-- フォルダでは画面下の前後ボタンで移動できます。場所名と番号の横にある「写真一覧」を押すと、写真に重ねて横スクロールできる一覧が開きます。開閉しても表示中の写真の大きさは変わりません。
-- カード幅は画面幅の9%（94〜124px）です。公開閲覧での幅×高さは画面幅390pxで約94×86px、1360pxで約122×105pxです。編集時は操作ボタン用に高さを最低88px確保します。一覧を開くと表示範囲付近からサムネイルを読み込みます。[測定条件と制約](docs/tour-editor-results.md)
-- 管理者が編集用URLから開くと、不足するサムネイルを既存の `Hemisphere Hotspot/thumbnail` に保存します。元画像IDと内容チェックサムで再利用し、画像の共有権限は変更しません。閲覧用URLは保存済み画像を読み、不足時にはDriveの小さなプレビューを取得するだけです。
-- 速度優先では、写真一覧のカードや閲覧専用画面の移動マーカーにマウスを重ねるか、フォーカスを合わせて180ms経つと、移動先の原画像を同時に最大1件先読みします。`direct` と `auto` は直接URL、`base64` はGASを使います。編集中・高画質・通信量節約設定・2G回線では原画像を先読みしません。
-- 閲覧専用画面では原画像と一緒にマーカー・方位情報も取得します。`hotspotPrefetch=0` は移動マーカーからの先読みとジャンプ先の優先処理を、`metadataPrefetch=0` はマーカー・方位情報の自動巡回を止めます。どちらも一覧カードにマウスやフォーカスを合わせたときの先読みは止めません。
-- シーン切り替え中もテーマ変更を利用できます。一度表示された全画面・ホーム・画質などのボタンは位置を保ち、次の画像の準備ができるまで無効になります。読み込み失敗時も配置を保ち、再試行の成功後に操作可能になります。編集モードや2Dなど、その場面で使わないボタンは表示しません。
-- Google内での段階配信を比較する画面を `?deliveryLab=1` に追加しました。現在の一枚画像、軽い全景からの更新、分割画像を同じ画角で比較できます。段階配信には派生画像の準備が必要です。[比較手順と検証範囲](docs/google-progressive-delivery.md)
-- 一枚画像の高速モードでは、画質を変えずにBase64変換の処理時間を短縮しました。比較画面の「変換の改善前後を3回比較」でGAS内の処理時間も確認できます。この計測には派生画像の準備は不要です。[計測手順と結果](docs/image-delivery-profile.md)
+### Marker compatibility
 
-### 閲覧モード（生徒向け）
+- Shape IDs: circle / square / diamond (legacy `star` values are read as `circle`)
+- Color IDs: blue / cyan / teal / green / lime / yellow / orange / red / pink / purple / gray / white
+- Icon IDs (new selections): info / photo / audio / link / wifi / quiz / eye / warning / flag / animal / leaf / flower / historic
 
-- シーン表示後、写真・音声添付（クイズを含む）を最大2件まで並行して先読みします。閲覧中は取得途中の添付もシーンをまたいで再利用し、取得済み写真4件・音声2件を最大5分保持します。編集・保存・一覧更新時には対象のキャッシュを破棄します。ジャンプ先のマーカー・方位情報は最大4シーンまで優先して準備し、サムネイル切替と同じキャッシュを利用します。3Gと判定された回線では自動先読みを同時1件に抑えます。通信量節約設定・2G・編集モードでは自動先読みしません。比較用に `hotspotPrefetch=0` で添付の自動先読み、`mediaWarmup=0` で添付のシーン間再利用・並行先読みを無効化できます。[ジャンプの検証](docs/hotspot-prefetch-performance.md)・[シーン切替後の添付の検証](docs/hotspot-media-revisit-performance.md)
-- 画面をドラッグして360度ビューを操作（2D平面マップはスクロール・ズームで操作）
-- 初期表示では自動回転しません。マーカーの位置を保ったまま、必要なときにドラッグで視点を移動できます。
-- クイズは「答えを見る／問題に戻る」ボタンでも操作でき、Escで閉じられます。
-- 画像の通常配信が失敗したときは「互換表示で再試行」で同じ画像を読み直せます。URLの手編集は不要です。
-- マーカーは表示が22px、操作領域が44pxです。ポインターを重ねるかキーボードでフォーカスすると名前が表示されます。解説はクリック、タップ、Enter、Spaceで開きます。
-- 解説は右端、幅700px以下では下部に開きます。背景をドラッグして見回しながら、別のマーカーを選べます。写真は選ぶと拡大し、音声は手動で再生します。Escで拡大写真を閉じ、もう一度押すと解説が閉じます。
-- 移動マーカーを選ぶと行き先の写真に切り替わります。解説や編集パネル、クイズ、吹き出しには背景が透けるリキッドガラス調の表示を使い、常設の操作案内バーはありません。
-- **ビューアの操作ボタン**は右上のガラス調のツールバーにまとまっています。初期状態は展開済みで、右端の山形（›）で畳み、横三点（…）で開きます。
-  - **全画面**: フルスクリーン表示
-  - **ホーム**: `scenes` でホーム設定されたシーンへジャンプ（フォルダモード時のみ表示）
-  - **画質切り替え**は現在の設定をメーター（速度優先）またはHD（高画質）で示します。押すと画質が切り替わります。
-  - **ジャイロ**（モバイルのみ）: スマホを傾けて視点を操作
-- **共有**: 右上のリンクアイコンで、公開用URL、Googleサイト等に貼る iframe コード、スマホ閲覧用QRコードを生成できる。共有URLとQRコードには編集用の情報を含めない
-- **URLパラメータ**: `?mode=internal` / `?mode=public` で閲覧専用、`?quality=high` / `?quality=fast` で初期画質、`?delivery=direct|auto|base64` で画像配信方式、`?scene=<fileId>` で初期シーン、`?yaw=...&pitch=...` で360度ビューの初期視点を指定可能
-- 編集用の `?mode=edit` 以外は閲覧専用です。編集できない場合は Google アカウントと登録・停止状況を確認してください。
+Legacy `star` data falls back only while reading and restoring the editor. Loading does not rewrite the sheet automatically or replace localStorage values. Saving an edited legacy marker may store `circle`. Legacy `video` values are hidden from new selections, but existing markers keep their original value and SVG while viewing, editing, and saving. `audio` is available as a normal new selection, but audio attachments remain independent and never overwrite the icon selected by the user. The `video` and `audio` icons do not add media behavior by themselves. `quiz` remains the only icon with special flip-card behavior.
 
-### スマホ閲覧
+### Hotspot audio
 
-スマホやタブレットでは `mode=public` の共有URLを使う public閲覧モードを想定しています。編集はPC推奨です。
+- Each hotspot has zero or one audio attachment. Selecting a new source replaces the previous clip. You can combine audio with photos, descriptions and links. Jump hotspots cannot carry audio.
+- Inputs may be M4A, MP3, or WAV. Five minutes / 50 MB or less is recommended. Files over ten minutes or 200 MB and audio with three or more channels are rejected.
+- The trim range is 0.5–120 seconds (up to 30 seconds initially). Gain may be AUTO with a -20 / -18 / -16 dBFS target, or manual within ±6 dB.
+- Output is `audio/mpeg`, 48 kHz, 192 kbps CBR. An encoded MP3 over 4 MiB cannot be attached.
+- Loading, waveform display, preview, editing, and MP3 encoding happen only in the browser. The result panel’s **Attach audio** button returns the MP3 to the hotspot form, where it remains client-only until Save. Hemisphere does not show an MP3 download action.
+- Closing the audio editor with its top-right button or Escape discards only the unconfirmed audio edit and preserves an attachment already pending in the form. Existing audio can be kept, replaced or removed explicitly. A connection failure leaves the open form and pending attachment intact. Losing editing access discards unsaved input and pending audio.
+- The form shows “Attached audio” for saved media and “Audio ready to attach” for pending media. Internal Drive names containing timestamps or UUIDs are never shown in the public details panel or editor form.
+- The public details panel renders a `preload="none"` player and “Preparing audio…” immediately, then lazily requests an association-validated Base64 Data URI through GAS. Playback never starts automatically.
+- On PCs, a short sustained hover or keyboard focus starts prefetching. Requests for the same identity share one in-flight operation and a small bounded cache. Scene changes stop playback, close the details panel, and invalidate stale responses.
+- Audio is stored in `Hemisphere Hotspot/audio`. Replacement, removal, and hotspot deletion clean up only unreferenced files inside that authoritative folder.
+- Large or long sources are constrained by device memory, GAS request/execution limits, and Drive capacity. Trim more aggressively or convert to a smaller source before retrying.
+- Mediabunny and `@mediabunny/mp3-encoder` are pinned to 1.50.8. See [Third-party software](#third-party-software) for licenses.
 
-- 下部の「写真一覧」をタップし、左右にスワイプして写真を選びます。
-- ホットスポットの詳細は下から出るカードとして表示され、長い説明文や写真はカード内でスクロールできます。
-- ジャイロ操作に対応しており、初回表示時に短い案内を表示します。
-- 2D平面マップもスマホ幅で表示できるよう、下部シーンUIと重なりすぎない配置にしています。
-- 共有モーダルのQR形式で、スマホ閲覧用の `mode=public` URLをQRコードとして表示できます。編集URLのQR化は想定していません。
+### Hotspot attachment folder
 
-### 編集モード（管理者と登録済み編集者）
-
-1. 登録済みの Google アカウントで `/exec?mode=edit` の編集URLを直接開く
-2. 右上のペンのアイコンを押して編集モードに入ります。編集権限がある場合だけ表示されます。
-3. 左上に「編集中」と表示されたら、左の＋を押して写真上の位置をクリックします。キーボードで＋を押すと中央から始められます。
-4. 「解説」「クイズ」「移動」から種類を選択。単一画像では移動先を指定できないため、「移動」は表示されません。フォームを開くと一覧は閉じ、下部の移動ボタンと左のツールは隠れます。
-5. 入力後、フォームの青地に白いチェックのボタンで保存・更新します。×でキャンセルできます。新規追加時は左矢印で種類の選択に戻れます。
-   - **ラベル**（通常マーカーは必須。ジャンプモードではラベル欄を非表示・無効化し、新規は空欄のまま保存。既存ジャンプの保存済みラベルは削除しない）
-   - **詳細説明**
-   - **リンク**: 外部URL（https://...）
-   - **マーカー見た目**: 形（丸/四角/菱形）、12色、13アイコン（情報/写真/**音声**/リンク/Wi-Fi/**クイズ**/観察/注意/目的地/動物/葉っぱ/花/史跡）
-   - **写真**は「写真・音声」からJPEG・PNG・WebPをアップロードできます。フォルダでは同じフォルダの写真も選べます。
-   - **音声**（任意・1件まで）: ブラウザ内で選択・トリミング・音量調整・MP3変換し、ホットスポットへ添付
-   - **ジャンプ先シーン**（フォルダモード時のみ・必須）: クリックで別のシーンへ移動。閲覧時は最新のジャンプ先シーン名を表示し、対象が見つからない場合だけ保存済みラベル、IDの順に表示する
-6. 編集範囲内のマーカーを選ぶと編集できます。右クリック、タッチで長押し、またはフォーカスして **Shift+F10** を押すと、操作メニューに鉛筆（編集）、四方向矢印（移動）、ごみ箱（削除）が横一列に並びます。削除前に確認画面が開きます。
-   - フォームの**十字矢印**で位置調整を開始し、仮マーカーをドラッグします。左右の曲がり矢印で未保存の位置変更を取り消したり、やり直したりできます。×で調整前の位置に戻ります。調整中のチェックを押すと、保存せずにフォームに戻ります。写真上をクリックまたはタップすると、その位置を選んでフォームに戻ります。背景をドラッグしても位置は変わりません。
-   - フォームを保存またはキャンセルし、右上の**目のアイコン**で保存済みの状態をプレビューします。ペンで編集に戻ると、プレビュー中に移動した場合も、現在の写真・向き・ズームを保って編集を続けられます。
-7. **管理者のみ・フォルダモード時**: シーン一覧の画像を**右クリック** → 「設定の変更」（名前・種別・北方向補正を1回で保存）、「ホームに設定」、「プロパティを表示」、「写真を削除」。名前変更では元の画像拡張子を維持する。保存済みホットスポットがある場合、座標形式が異なるため360↔2Dの種別変更は、先にホットスポットを削除するまで拒否される
-8. **写真をアップロード（管理者のみ）**: シーン一覧上の **「⬆ 写真をアップロード」** ボタンから、360°パノラマまたは2D平面マップを直接Googleドライブに追加できる（config でフォルダURLを設定済みであること）
-   - 複数枚の追加中に権限を失ったら、表示された完了件数と Drive の保存先、シーン一覧を照合し、未保存の写真だけを追加してください。
-9. **シーン一覧の更新**: フォルダモード時、写真一覧の **更新ボタン（↻）** で画像一覧を再取得できる
-10. **一括入力用シート連携**（管理者のみ・フォルダモード時）: 「入力用スプシのリストを更新」「入力用スプシを一括取り込み」で、一括入力用シートからホットスポットを登録できる（[詳細](#一括入力用シート連携)）
-
-シーン一覧、設定モーダル、写真・ジャンプ先選択肢、ジャンプツールチップでは対応する画像拡張子（jpg/jpeg/png/gif/webp）を表示しません。Drive上の正式名と `scenes` の保存値は拡張子付きのまま維持し、「プロパティを表示」では正式名を確認できます。
-
-Drive名が `=` で始まる場合も、`scenes` で数式に変換せず表示名の文字列として保存します。
-
-マーカー値の一覧:
-
-- 形状ID: circle/square/diamond（旧 `star` は読込時に `circle` へフォールバック）
-- 色ID: blue/cyan/teal/green/lime/yellow/orange/red/pink/purple/gray/white
-- アイコンID（新規選択）: info/photo/audio/link/wifi/quiz/eye/warning/flag/animal/leaf/flower/historic
-
-旧 `star` は読み込み表示と編集フォーム復元時だけ `circle` として扱い、既存の `info` シートやlocalStorageを読み込みだけで自動変更しません。旧 `video` は新規選択肢には表示しませんが、既存マーカーの表示・編集・保存では元の値とSVGを維持します。`audio` は通常の新規選択肢として利用できますが、音声添付とは独立しており、添付しても利用者が選んだアイコンを自動変更しません。`video` / `audio` アイコン自体に専用のメディア動作はなく、既存の `quiz` だけがフリップカードを開きます。
-
-操作メニューの「移動」では、位置をクリックまたはタップするとすぐに保存を要求します。指定前なら「移動を取り消す」またはEscで中止できます。移動中は元マーカーが半透明になり、同じ形・色・アイコンの仮マーカーがカーソルまたはタッチ位置へ追従します。360画像は単純クリック／短いタップをYaw・Pitchへ変換し、2D画像は画像内のX・Y百分率へ変換します。パノラマのドラッグ、画像外の操作、Esc、シーン変更、編集モード終了では確定せず、保存成功時だけ実マーカーが移動します。ホットスポットの保存・更新・削除要求中は同一シーンの「設定の変更」を待機し、送信後に種別が変わった場合はサーバーも座標保存を拒否します。移動の保存要求を送信した後は、シートと画面の競合を避けるため、応答が返るまで同じマーカーの編集・削除・再移動とシーン切替を待機します。
-
-### ホットスポット音声
-
-- 1ホットスポットにつき音声は0件または1件です。新しい音声は追加ではなく差し替えとなり、写真・説明・リンクとは共存できます。ジャンプスポットには添付できません
-- 入力は M4A / MP3 / WAV。5分以下・50MB以下を推奨し、10分超または200MB超、3チャンネル以上は読み込みを拒否します
-- 切り出し範囲は0.5～120秒（初期値は最大30秒）。音量はAUTO（目標 -20 / -18 / -16 dBFS）または手動 ±6 dBです
-- 出力は `audio/mpeg`、48 kHz、192 kbps CBR。生成後のMP3が4 MiBを超える場合は添付できません
-- 読み込み、波形表示、試聴、編集、MP3変換はブラウザ内だけで行い、元音声はサーバーへ送信しません。生成後は結果欄の「この音声を添付」でフォームへ戻り、MP3はフォームの保存用チェックを押すまでクライアント内に保持します。Hemisphere UIにはMP3ダウンロード操作を表示しません
-- 編集画面の右上×またはEscで閉じると今回の未確定結果を破棄し、すでに添付待ちの音声があれば維持します。既存音声は維持・差し替え・解除を明示して保存できます。通信失敗時は開いているフォームの入力と添付待ち状態を残しますが、編集権限を失うと未保存の内容を破棄します
-- フォームでは保存済みを「添付済み音声」、未保存を「添付予定の音声」と表示します。Drive内部の日時・UUID入りファイル名は公開画面の解説パネルにも編集フォームにも表示しません
-- 公開画面の解説パネルはクリック直後に `preload="none"` のプレーヤー枠と「音声を準備しています…」を表示し、関連付け検証済みの音声をGAS経由のBase64 Data URIで遅延取得します。取得後も自動再生しません
-- PCでは音声付きマーカーへの短いホバー待機またはキーボードフォーカスで先行取得します。同一音声の通信はin-flight要求へ合流し、小さい上限付きキャッシュを再利用します。シーン変更時は再生を止めて解説パネルを閉じ、古い世代の応答を表示しません
-- 音声ファイルは `Hemisphere Hotspot/audio` へ保存します。置換・解除・削除時も、正式フォルダ内で他のホットスポットから参照されないファイルだけを削除します
-- 大きい／長い元音声は端末メモリ、GASの要求サイズ・実行時間、Drive容量の影響を受けます。失敗時は短く切り出すか小さい入力へ変換して再試行してください
-- 変換ライブラリは Mediabunny / `@mediabunny/mp3-encoder` 1.50.8 に固定しています。ライセンスは [サードパーティソフトウェア](#サードパーティソフトウェア) を参照してください
-
-### ホットスポット添付フォルダ
-
-管理者の編集モードにある「Hotspotフォルダ」ボタンは、本体スプレッドシートと同じ親にある次の正式ルートを開きます。添付フォルダは `IMAGE_DRIVE_URL` 配下へ置かず、シーン一覧・公開サブフォルダ走査・シーン削除の対象から除外します。
+The installer’s **Hotspot folder** button in edit mode opens the following root beside the container spreadsheet. Attachment folders are kept outside `IMAGE_DRIVE_URL` and excluded from scene listing, public subfolder traversal, scene registration, and scene deletion.
 
 ```text
 Hemisphere Hotspot
@@ -282,289 +185,170 @@ Hemisphere Hotspot
 └── audio
 ```
 
-初期設定・更新、最初の写真／音声保存、または「Hotspotフォルダ」を開く操作は同じ管理処理を使います。旧写真・音声フォルダの正式IDがある場合は、フォルダ自体を移動・改名するため、子フォルダID、内部ファイルID、`info` の写真ID・音声IDは変わりません。途中失敗時は今回の改名・移動を元の名前と親へ戻し、新規作成した空フォルダだけを可能な範囲でゴミ箱へ移します。完全に戻せない場合は管理者確認が必要な構造不整合として停止します。同名フォルダを名前だけで採用・統合することはありません。
+Setup/update, the first photo or audio save, and opening the folder all use the same structure manager. When the saved IDs identify legacy photo or audio folders, the folders themselves are moved and renamed, preserving child-folder IDs, file IDs, and all photo/audio IDs in `info`. A failed transaction restores prior names and parents and trashes only newly created empty folders where possible. If full rollback fails, processing stops with an administrator-review structure error. Same-name folders are never adopted or merged by name alone.
 
-### はてなモード（フリップカード型クイズ）
+## Bulk input
 
-マーカーのアイコンを **「クイズ」** に設定すると、クリック時に通常の解説パネルではなくフリップカードが表示されます。
-探究学習や現地調査で「問い→答え」を対話的に確認するシーンに活用できます。
+In folder mode the installer can create hotspots from a separate spreadsheet. Only the installer can edit imported hotspots.
 
-**設定方法:**
+1. In the parent, choose **Hemisphere → Create a bulk input spreadsheet**. It creates a spreadsheet only if `STUDENT_SHEET_ID` is unset in Script Properties. An existing valid ID is reused. `STUDENT_SHEET_URL` in `config` is a display copy and cannot redirect imports.
+2. Choose **Refresh bulk input dropdowns** (or **More actions → Refresh spreadsheet lists** in the editor) to refresh B, F and G. Enter one hotspot per row under the headers in `シート1`.
+3. Choose **Import bulk input rows** (or **More actions → Import from spreadsheet**). Check imported and skipped counts. Missing or ambiguous image names and missing ordinary labels leave rows pending. A jump may have a blank label. Reposition imported markers from their initial pitch and yaw of zero.
 
-1. 編集モードでホットスポットを追加・編集
-2. 「マーカー見た目」パネルで **アイコン = クイズ** を選択
-3. **詳細説明** に `問題文|答え` の形式で入力（`|` でパイプ区切り）
-   - 例: `この橋が架けられたのは何年ですか？|1954年（昭和29年）`
-   - `|` 以降を省略した場合は「答えが設定されていません」と表示される
-4. （任意）**リンク** に URL を設定すると、答え面に「さらに詳しく」リンクが表示される
+| Column | Content |
+| ------ | ------- |
+| A | No. (row number, optional) |
+| B | Target scene (image name) |
+| C | Label |
+| D | Description |
+| E | Link URL |
+| F | Photo (image name in the same folder) |
+| G | Jump to (image name) |
+| H | Status. Both `done` and `済` mean imported. New imports use the sheet’s own marker. Completed rows are skipped. |
 
-**生徒の操作:**
+## Spreadsheet reference
 
-- マーカーをクリック → 問題面のカードが開く
-- カードをクリック → 裏返って答えが表示される（再クリックで問題面に戻る）
-- `×` ボタン、またはカード外の暗転エリアをクリックで閉じる
+The private `members` sheet stores editor IDs, emails, groups, scopes and suspensions. `groups` stores group IDs, names and suspensions. `hotspotOwners` records the hotspot ID, author ID and group at creation. Use member management for routine changes and leave ownership records intact. Only the installer may [delete a roster entry](#transfers-and-roster-deletion) or [repair a damaged roster](docs/hotspot-edit-session-recovery.md#設置者もメンバー管理を開けないとき).
 
----
+### config sheet (settings)
 
-### 2D平面マップについて
+| Column | Content |
+| ------ | ------- |
+| A | Setting key (e.g. `IMAGE_DRIVE_URL`) |
+| B | Value (Google Drive file or folder URL. Folders support subfolders and multiple images) |
+| C | Description |
 
-- 画像種別は `scenes` の `2D` / `360` を正式な参照元とする
-- Driveへ直接追加した未登録画像だけ、ファイル名内の `[2D]` を初回同期時に `2D` へ移行する。登録後にタグを追加・削除しても種別は変わらず、既存タグも自動削除しない
-- 写真アップロード時の「2D平面マップ」選択は `scenes` へ直接保存され、ファイル名へ `[2D]` を自動付与しない
-- 2Dモードでもホットスポット（ラベル・説明・リンク・ジャンプ先など）は同様に利用可能
-
-### ホームシーン
-
-- ホーム設定は `scenes` を正式な参照元とし、ルートフォルダ直下で最大1件へ正規化する
-- 未登録画像だけ、ファイル名内の `[HOME]` を初回同期時のホーム候補として扱う。登録後の名前変更ではホーム設定を変えず、タグも自動削除しない
-- 既存の有効なホーム、今回の新規 `[HOME]` 画像、表示順が最初の画像、の順で選ぶ
-
-### フォルダモードのサブフォルダ
-
-- config にフォルダURLを設定した場合、サブフォルダ内の画像も階層的に表示される
-- 写真一覧でフォルダをクリックすると、configで設定したルート配下であることを親方向だけに確認し、そのフォルダ直下だけをDriveと `scenes` で同期して表示する。「← 戻る」で上位フォルダに戻れ、全サブフォルダは再帰走査しない
-
-### Driveとscenesの同期・部分成功
-
-- 同期でDrive一覧に見つからないだけの画像は、`scenes` や `info` から削除しない。画像とホットスポットを削除するのは、編集画面で明示削除し、Driveのゴミ箱移動が成功した場合だけ
-- アップロード後に `scenes` 登録だけ失敗してもDriveファイルは削除せず、画面へ部分成功を表示する。次の一覧同期で未登録画像として再登録できる
-- 名前変更はDrive成功後に `scenes` の表示名を更新する。後段だけ失敗した場合は部分成功を表示し、Drive更新日時を基に次回同期で表示名を修復する
-- 明示削除でDrive成功後の `info` / `scenes` 整理に失敗した場合も、残った状態を警告として表示する
-- Drive・シート更新後にキャッシュ無効化だけ失敗した場合も、成功済みの状態を隠さず部分成功として警告する
-- 同じDriveファイルをフォルダ間で移動した場合は、ファイルIDが同じ `scenes` 行の親IDを更新し、移動前と移動後の両フォルダのキャッシュを重複排除して無効化する。無効化だけ失敗してもscenes更新は維持し、対象フォルダIDをログと警告へ残す
-
----
-
-## 一括入力用シート連携
-
-設置後、管理者が別のスプレッドシートからホットスポット情報を一括で取り込めます。取り込んだスポットの変更は管理者専用です。
-
-### 準備
-
-1. 一括入力用スプレッドシートを用意
-   - **メニューから作成**: **「設定」** → **「一括入力用スプシを作成」** を実行すると、正式IDが未設定の場合だけコンテナスプレッドシートと同じフォルダ内に作成される。ヘッダー行・列幅・入力規則（フォルダ設定済みなら）も自動設定される
-   - 正式な紐づけ情報は ScriptProperties の `STUDENT_SHEET_ID` だけ。作成済みの有効なIDがあれば重複作成せず、同じスプシを検証・更新する
-   - `config` の `STUDENT_SHEET_URL` は正式IDから取得したURLの表示欄。ここを書き換えても紐づき先は変わらず、作成・更新・取込時に正式URLへ修復される
-2. 一括入力用シートに次の列構成でテンプレートを用意（1行目はヘッダー）:
-
-| 列 | 内容 |
-| -- | -- |
-| A | No（行番号など、任意） |
-| B | 対象シーン（画像名） |
-| C | ラベル |
-| D | 説明 |
-| E | リンクURL |
-| F | 写真（同フォルダ内の画像名） |
-| G | ジャンプ先（画像名） |
-| H | 状態（取り込み済みは「済」） |
-
-### 編集モードでの操作
-
-- **入力用スプシのリストを更新**: 編集モードの「その他の操作」から実行。B列・F列・G列に config のフォルダ内画像名のプルダウンを設定する（スプレッドシートの **「設定」** → **「一括入力用スプシを更新」** からも実行可能）
-- **入力用スプシを一括取り込み**: H列が「済」でない行のうち、対象・写真・ジャンプ先の画像名が一意に解決できる行だけをinfoシートへ追加し、H列を「済」に更新。通常マーカーはラベル必須、ジャンプ先がある行は空ラベルをそのまま保持する。画像名が存在しない／同名で曖昧／通常ラベルが空の行は取り込まず、H列も未処理のまま残す
-
-### 設定メニュー（一括入力用）
-
-| メニュー項目 | 内容 |
-| -- | -- |
-| 一括入力用スプシを作成 | 正式IDがなければ新規作成し、あれば既存スプシを検証する |
-| 一括入力用スプシを更新 | 正式IDのURL、空ヘッダー、B・F・G列のプルダウンを更新する |
-| 一括入力データを取り込む | 正式IDの未処理データを取り込み、件数とスキップ件数をtoast表示する |
-
-※ フォルダモードかつ `IMAGE_DRIVE_URL` にフォルダURLが設定されている場合のみ利用可能。  
-※ 一括取り込み時は Pitch/Yaw が 0 になるため、必要に応じて編集モードでホットスポットの位置を調整してください。
-
----
-
-## 技術スタック
-
-- **Pannellum** 2.5.6 — 360度パノラマビューア（CDN: jsDelivr）
-- **Google Apps Script（GAS）** — バックエンド・データ保存（V8 ランタイム）
-- **Google スプレッドシート** — 設定とホットスポットデータの保存先
-- **Google Drive** — 360度画像・写真の保存先（DriveApp・Drive API v3 でアクセス）
-- **Mediabunny / @mediabunny/mp3-encoder** 1.50.8 — ブラウザ内の音声デコード・MP3エンコード（固定版をGAS HTMLへ同梱）
-
----
-
-## ファイル構成
-
-```text
-360viewer/
-├── src/                ← server と client の編集用原本
-├── Code.js             ← 生成した GAS バックエンド
-├── delivery-lab.html   ← 配信比較画面
-├── progressive-client.html ← 段階配信用クライアント
-├── index.html          ← メインHTML（骨格。styles / app を include）
-├── styles.html         ← CSS（index.html から <?!= include("styles") ?> で読み込み）
-├── app.html            ← 生成した音声ベンダー、音声エディタ、ビューアJavaScript
-├── vendor/             ← サードパーティーライセンス原文
-├── scripts/            ← 固定版ベンダー資産の同期・整合性確認
-├── appsscript.json     ← GAS プロジェクト設定（タイムゾーン Asia/Tokyo、V8、Webアプリ設定等）
-├── package.json        ← Playwright確認環境の依存関係とコマンド
-├── playwright.config.js← レスポンシブUIのブラウザテスト設定
-├── tests/              ← Node.js回帰テストとブラウザ確認用ハーネス
-├── .clasp.json.example ← clasp 用設定例（.clasp.json はコミットしない）
-├── .claspignore        ← clasp push 時の除外設定
-├── LICENSE             ← 本プロジェクトのMITライセンス
-├── README.md           ← 日本語 README
-└── README.en.md        ← English README
-```
-
-### ローカル画面確認（Playwright）
-
-GASのHTMLテンプレートをローカルで確認するため、実際の `index.html` / `styles.html` / `app.html` を読み込むブラウザ確認用ハーネスを用意しています。ハーネスが置き換えるのは `google.script.run`、Pannellum、確認用画像データだけで、本番コードからハーネスを参照することはありません。
-
-```powershell
-npm ci
-npm run check
-npx playwright install chromium  # 利用できるChrome/Chromiumがない場合のみ
-npm run preview:ui
-```
-
-起動後、たとえば `http://127.0.0.1:4173/?mode=public&sceneType=360` を開きます。`mode` は `public` / `internal` / `edit`、`sceneType` は `360` / `2D` を指定できます。
-
-レスポンシブ座標・はみ出し・シーン一覧開閉を自動確認するには次を実行します。
-
-```powershell
-npm run test:browser
-```
-
-修正後の確認用スクリーンショットと座標JSONを `output/playwright/after/` に生成する場合は、PowerShellで `$env:UI_CAPTURE_PHASE='after'; npx playwright test --grep "after screenshots"` を実行します。`output/playwright/` はGitおよびclaspの対象外です。
-
-### ローカル開発（clasp）
-
-[clasp](https://github.com/google/clasp) を使う場合:
-
-1. `npm install -g @google/clasp` で clasp をインストール
-2. `clasp login` で Google アカウントにログイン
-3. `.clasp.json.example` を `.clasp.json` にコピーし、`scriptId` を隔離した親シートに紐付くスクリプトIDに合わせる
-4. [GAS更新手順](docs/codex-gas-workflow.md)に従い、原本の変更後は生成・試験し、送信先と7ファイル、環境固有の設定を確認する。ソース反映と公開版の更新は別操作です
-
----
-
-## リリース
-
-[v3.0.0 の変更内容](docs/releases/v3.0.0.md)と[過去のリリース](https://github.com/takikomirice/360viewer-Hemisphere/releases)は各版の記録です。メンバー方式への更新には[既存ツアーの移行手順](docs/member-migration.md)を使ってください。
-
----
-
-## ライセンス
-
-本プロジェクトは [MIT License](LICENSE) で提供しています。
-
-### サードパーティソフトウェア
-
-#### Mediabunny 1.50.8
-
-- パッケージ: `mediabunny`
-- ライセンス: Mozilla Public License 2.0（MPL-2.0）
-- ソース: <https://github.com/Vanilagy/mediabunny>
-- ドキュメント: <https://mediabunny.dev/>
-
-#### Mediabunny MP3 Encoder 1.50.8
-
-- パッケージ: `@mediabunny/mp3-encoder`
-- ライセンス: Mozilla Public License 2.0（MPL-2.0）
-- ソース: <https://github.com/Vanilagy/mediabunny/tree/main/packages/mp3-encoder>
-- ドキュメント: <https://mediabunny.dev/guide/extensions/mp3-encoder>
-
-#### LAME 3.100
-
-MP3拡張には、GNU Lesser General Public License（LGPL）で提供されるLAME MP3 EncoderのWebAssemblyビルドが含まれます。プロジェクト情報は <https://lame.sourceforge.io/> を参照してください。
-
-`app.html` 内の音声ベンダーバンドルと `vendor/` 内のライセンス原文は、公式パッケージから `scripts/sync-audio-vendor.js` で同期します。MPL-2.0のライセンス原文は `vendor/` に保持しています。
-
----
-
-## スプレッドシートのシート構成
-
-非公開の `members` は編集者のID・メール・班・範囲・個人停止、`groups` は班ID・班名・班停止、`hotspotOwners` はスポットID・作者ID・作成時の班IDを保持します。通常の変更はメンバー管理から行い、所有者記録を手で補わないでください。[名簿からの削除](#転校時の停止と名簿からの削除)と[名簿破損時の復旧](docs/hotspot-edit-session-recovery.md#設置者もメンバー管理を開けないとき)は設置者本人が行います。
-
-### config シート（設定）
-
-| 列 | 内容 |
-| -- | -- |
-| A | 設定項目（IMAGE_DRIVE_URL など） |
-| B | 値（GoogleドライブのURL：単一ファイルまたはフォルダ。フォルダ指定でサブフォルダ・複数画像対応） |
-| C | 説明 |
-
-基本項目は次の順で配置されます。既存のその他設定はこの後ろに保持されます。
+Other existing settings follow these four keys.
 
 1. `IMAGE_DRIVE_URL`
 2. `HOTSPOT_FOLDER_URL`
 3. `STUDENT_SHEET_URL`
 4. `WEB_APP_URL`
 
-`HOTSPOT_FOLDER_URL` は正式ルートの表示用URLです。参照元はScript Propertiesの `HOTSPOT_FOLDER_ID`（`Hemisphere Hotspot`）、`HOTSPOT_PHOTO_FOLDER_ID`（直下の `photos`）、`HOTSPOT_AUDIO_FOLDER_ID`（直下の `audio`）です。3フォルダが存在しない場合は最初の添付保存またはフォルダを開く操作でまとめて遅延作成します。旧 `HOTSPOT_PHOTO_FOLDER_URL` / `HOTSPOT_AUDIO_FOLDER_URL` 行は、検証済みの正式子フォルダを指すか空である場合に限り、移行成功後に削除します。想定外の値は警告付きで保持します。
+`HOTSPOT_FOLDER_URL` is the display-only URL of the authoritative root. The script reads these IDs from Script Properties. `HOTSPOT_FOLDER_ID` identifies `Hemisphere Hotspot`, `HOTSPOT_PHOTO_FOLDER_ID` identifies its direct `photos` child, and `HOTSPOT_AUDIO_FOLDER_ID` identifies its direct `audio` child. If absent, all three folders are created lazily on the first attachment save or folder-open action. Legacy `HOTSPOT_PHOTO_FOLDER_URL` and `HOTSPOT_AUDIO_FOLDER_URL` rows are removed only after a successful migration and only when blank or verified to reference the authoritative child. Unexpected values remain with a warning.
 
-### scenes シート（画像単位設定）
+### scenes sheet (per-image settings)
 
-| 列 | 内容 |
-| -- | -- |
-| A | DriveファイルID（主キー） |
-| B | 表示名 |
-| C | 親フォルダID |
-| D | 種別 |
-| E | ホーム設定 |
-| F | 表示順 |
+| Column | Content |
+| ------ | ------- |
+| A | Drive file ID (primary key) |
+| B | Display name |
+| C | Parent folder ID |
+| D | Type |
+| E | Home flag |
+| F | Display order |
 | G | northOffset |
-| H | northOffset取得元（`xmp` / `none` / `manual`） |
-| I | Drive更新日時 |
-| J | scenes行の更新日時 |
+| H | northOffset source (`xmp`, `none`, or `manual`) |
+| I | Drive updated timestamp |
+| J | scenes row updated timestamp |
 
-旧 `config` の `NORTH_<DriveファイルID>` は初期設定の再実行時に `scenes` へ移行されます。数値と `NONE` は保存結果を確認できた行だけ削除し、不正値・移行失敗・manual値との衝突は `config` に残します。
+Legacy `NORTH_<Drive file ID>` config rows are migrated when setup is re-run. Numeric values and `NONE` rows are removed only after equivalent scenes values are verified. Invalid values, failed migrations, and conflicts with manual values remain in config.
 
-フォルダモードでは、表示対象フォルダのDrive画像をファイルIDで照合し、未登録画像だけを `scenes` の末尾へ一括登録します。既存行の種別・ホーム・表示順・northOffsetはファイル名タグで上書きしません。Drive一覧の欠落は削除扱いにせず、`info` を同期処理から変更しません。
+In folder mode, images in the folder currently being viewed are matched to `scenes` by Drive file ID. Only unregistered images are batch-added at the end of that folder's order. Filename tags never overwrite type, home, order, or northOffset on existing rows. A missing Drive listing entry is not treated as deletion, and sync never changes `info`.
 
-公開画面のnorthOffset取得は、登録済み `scenes` 行・設定ルート配下の親フォルダ・種別 `360`・JPEGの全条件を満たす画像だけを対象とします。未登録、ルート外、`2D`、JPEG以外ではDrive BlobやXMPを読まず `null` とし、`scenes` 行も作成しません。単一画像モードではconfigで明示指定したファイルIDとの一致時だけ取得し、`2D` 表示では既存値があっても使いません。
+Public northOffset extraction is allowed only for an existing `scenes` row whose parent is under the configured root, whose type is explicitly `360`, and whose Drive MIME type is JPEG. Unregistered, root-outside, `2D`, and non-JPEG targets return `null` without reading the Drive Blob/XMP or creating a scene row. Single-image mode allows only the exact file configured in `IMAGE_DRIVE_URL`. `2D` display never consumes a stored northOffset.
 
-### info シート（ホットスポット）
+### info sheet (hotspots)
 
-| 列 | 内容 |
-| -- | -- |
-| A | 保存日時 |
-| B | 画像ID |
-| C | ラベル |
-| D | 説明 |
-| E | リンクURL |
-| F | Pitch（上下角度） |
-| G | Yaw（左右角度） |
-| H | 形状（circle/square/diamond） |
-| I | 色（blue/cyan/teal/green/lime/yellow/orange/red/pink/purple/gray/white） |
-| J | アイコン（新規13種。audioを含む。videoは旧データ互換） |
-| K | 写真ID（GoogleドライブのファイルID、任意） |
-| L | ジャンプ先ID（別シーンへの遷移先画像ID、任意） |
-| M | ホットスポットID |
-| N | 音声ID（`Hemisphere Hotspot/audio` 内のMP3ファイルID、任意・1件） |
+| Column | Content |
+| ------ | ------- |
+| A | Saved timestamp |
+| B | Image ID |
+| C | Label |
+| D | Description |
+| E | Link URL |
+| F | Pitch (vertical angle) |
+| G | Yaw (horizontal angle) |
+| H | Shape (circle / square / diamond) |
+| I | Color (blue / cyan / teal / green / lime / yellow / orange / red / pink / purple / gray / white) |
+| J | Icon (one of thirteen current values, including `audio`, with `video` supported for legacy data) |
+| K | Photo ID (Google Drive file ID, optional) |
+| L | Jump-to ID (target scene image ID for scene transitions, optional) |
+| M | Hotspot ID |
+| N | Audio ID (one optional MP3 file ID in `Hemisphere Hotspot/audio`) |
 
-新規設置時は **「設定」→「初期設定・更新」** で `config`、`info`、`scenes` を作成します。既存ツアーは先にメンバー方式への移行が必要です。
-`info` は `saveHotspot` 初回実行時にも自動作成されます。  
-旧13列スキーマの補修ではN列だけを追加し、既存M列のホットスポットIDは移動・再採番しません。メンバー方式への移行自体はこの補修を行いません。未知の列構成ではデータを推測せず処理を停止します。一括入力は音声なしで登録し、既存行の音声IDを上書きしません。
-旧データの形状 `star` は表示時に `circle` へ正規化しますが、読み込みだけでシートを自動更新しません。編集して保存した場合は `circle` として保存されます。
+The `info` sheet is also auto-created on the first run of `saveHotspot`.
+Repairing the exact legacy 13-column schema adds only column N. Existing hotspot IDs in column M stay in place and are never regenerated. Migration to membership-based editing does not perform this repair. Processing stops on unknown column layouts. Bulk input creates hotspots without audio and does not overwrite audio IDs on existing rows.
 
----
+## Troubleshooting
 
-## トラブルシューティング
+| Symptom | What to check |
+| ------- | ------------- |
+| Panorama image not showing | Check `IMAGE_DRIVE_URL` and the installer’s access to the image. Direct delivery also requires viewer access to the image. |
+| Cannot save | Follow the [recovery guide](docs/hotspot-edit-session-recovery.md) to check the account, individual and group suspensions, scope and saved result. |
+| Even the installer cannot open member management | Confirm that the app runs as the installer and the original parent spreadsheet is private. Check `members` and `groups` directly for missing headers, blank rows or duplicate IDs. Stop writes and back up the spreadsheet privately before repairing it. |
+| Cannot embed in Google Sites | Check the "Who has access" setting in your deployment |
+| Hotspots not showing | Check that the sheet name is `info` |
+| Photo upload fails | Check that `IMAGE_DRIVE_URL` in config is set to a **folder** URL (not a file URL) |
+| Audio encoding or attachment fails | Check the input format, duration, channel count and the 4 MiB MP3 limit. Check GAS request and execution limits, Drive capacity, account permissions and the saved result before retrying. |
+| Public audio cannot be loaded | Check deployment and migration status, then verify that the `info` scene ID, hotspot ID and audio ID match a file inside the managed audio folder. |
+| Bulk input sheet not working | Check that ScriptProperties `STUDENT_SHEET_ID` is valid, `IMAGE_DRIVE_URL` is a folder URL, and the script can edit the official input sheet. The create menu command reuses a valid existing ID. |
+| Gyro not working / not shown | Supported on smartphones and tablets only. Requires HTTPS, browser support for DeviceOrientation, and may require user permission |
+| Home button not shown | Must be in folder mode (folder URL in `IMAGE_DRIVE_URL`). Check that at least one image exists |
 
-| 症状 | 確認事項 |
-| -- | -- |
-| パノラマ画像が表示されない | `IMAGE_DRIVE_URL` と設置者の画像へのアクセス権を確認。直リンクでは画像の閲覧範囲も確認 |
-| 保存できない | [復旧手順](docs/hotspot-edit-session-recovery.md)に沿って本人・個人と班の停止・編集範囲・保存結果を確認 |
-| 設置者もメンバー管理を開けない | [親シートでの復旧手順](docs/hotspot-edit-session-recovery.md#設置者もメンバー管理を開けないとき)に沿って実行者・共有状態・名簿の欠落や破損を確認 |
-| Googleサイトに埋め込めない | デプロイ時の「アクセスできるユーザー」設定を確認 |
-| ホットスポットが表示されない | スプレッドシートのシート名が `info` か確認 |
-| 写真アップロードが失敗する | config の IMAGE_DRIVE_URL に**フォルダ**のURLを設定しているか確認（ファイルURLは不可） |
-| 音声の変換・添付が失敗する | 入力形式・長さ・チャンネル数、生成MP3が4 MiB以下かを確認。GASの要求サイズ・実行時間、Drive容量、本人の編集権限と保存結果を確認してから再試行 |
-| 公開画面で音声を取得できない | 配布版と移行状態、`info` の画像ID・ホットスポットID・音声IDの組み合わせと正式音声フォルダ内のファイルを確認 |
-| 一括入力用シート連携が使えない | ScriptProperties の `STUDENT_SHEET_ID` が有効か、IMAGE_DRIVE_URL がフォルダ URL か、一括入力用シートに編集権限があるか確認。「設定」→「一括入力用スプシを作成」は有効な既存IDを再利用する |
-| ジャイロが使えない／表示されない | スマートフォン・タブレットのみ対応。HTTPS 環境であること、ブラウザが DeviceOrientation をサポートしていること、ユーザー許可が必要な場合あり |
-| ホームボタンが表示されない | フォルダモード（IMAGE_DRIVE_URL にフォルダURLを設定）であること、画像が1件以上あることを確認 |
+### If a save fails
 
-### 画像配信方式について
+The server checks access again on each write. If it recognizes the same account but a check of the parent spreadsheet, its sharing settings or the roster fails temporarily, the server rejects the write and the open form keeps your input. Wait briefly and try again. If the hotspot was deleted or is outside your scope, the form also keeps your input. Any move in progress is canceled and you return to normal editing. Check the hotspot and your editing scope.
 
-標準の `delivery=auto` は、まず `https://lh3.googleusercontent.com/d/{fileId}=w4096` または `=s0` の直接URLで画像を取得します。
-これは軽量で高速ですが、Google の非公式エンドポイントのため、Googleの仕様変更や埋め込み先・ブラウザ相性により表示できない可能性があります。
+If your account changes, your identity becomes unavailable or your access is suspended, the editor discards unsent input, including a separate draft started while another save was pending. A save already sent may have succeeded. Saves are never retried automatically. [Check the saved result](docs/hotspot-edit-session-recovery.md) before retrying, including after a connection failure.
 
-直リンクで失敗した場合は、GASが画像をBase64 Data URIに変換して再表示を試みます。`delivery=base64` は最初から互換表示を使う設定です。
+### Image delivery and caching
 
-Base64は権限突破ではありません。GAS実行者が対象画像にアクセスできない場合、`delivery=auto` や `delivery=base64` でも表示できません。
+- `delivery=auto` tries Drive first and falls back to Base64 on failure or timeout. `delivery=direct` is fastest when viewers have access and the browser supports the unofficial Drive image endpoint. If it fails, select **Retry in compatibility mode**. `delivery=base64` starts in compatibility mode. Apps Script still needs access to the image.
+- Folder listings joined with `scenes` are cached on the server for up to five minutes. Edits, new registrations, home normalization and north offset changes invalidate the affected cache. The public viewer can also cache hotspots for repeat visits on the same page.
+- Reloading the page may reuse the server cache. To see files added directly in Drive, select **Refresh photo list** and reopen the subfolder if applicable. This refreshes one folder at a time. [Cache behavior](docs/loading-performance-followup.md)
+- In **Fast loading**, hovering over or focusing a photo card or a read-only jump for 180 ms can prefetch one image. Editing, **High quality**, data saver and 2G disable that prefetch. Only the installer’s edit view saves missing thumbnails to `Hemisphere Hotspot/thumbnail`. [Photo list measurements](docs/tour-editor-results.md)
+- For comparisons, `hotspotPrefetch=0` disables jump and automatic attachment prefetching, `metadataPrefetch=0` disables background metadata scans and `mediaWarmup=0` disables cross-scene attachment reuse and parallel prefetching. See [jump destinations](docs/hotspot-prefetch-performance.md) and [attachments](docs/hotspot-media-revisit-performance.md).
+
+### Drive changes and partial saves
+
+- A file missing from a Drive listing is never enough to delete its `scenes` row or `info` hotspots. Those rows are removed only after an explicit edit-mode delete successfully trashes the Drive file.
+- If Drive upload succeeds but `scenes` registration fails, the Drive file is retained and the UI reports partial success. A later folder sync can register it.
+- Rename updates Drive before `scenes`. A post-Drive failure is reported and a later sync repairs the display name using the Drive update timestamp.
+- If cleanup after a successful explicit Drive delete fails, the UI reports which downstream data may remain.
+- If only cache invalidation fails after Drive and sheet updates, the completed stages remain successful and the UI reports partial success.
+- When a Drive file moves between folders, sync updates the parent ID on the same `scenes` row and invalidates both the previous and current parent caches without duplicates. Cache-only failures keep the completed sheet update and return a warning with the affected folder IDs in logs.
+- Scene properties require installer access because the API returns Drive URLs and media metadata. Direct calls from normal, public, or internal views are rejected.
+
+## Development
+
+- **Pannellum** 2.5.6 — 360° panorama viewer (CDN: jsDelivr)
+- **Google Apps Script (GAS)** — backend & data storage (V8 runtime)
+- **Google Sheets** — stores config and hotspot data
+- **Google Drive** — stores 360° images and photos (accessed via DriveApp & Drive API v3)
+- **Mediabunny / @mediabunny/mp3-encoder** 1.50.8 — in-browser audio decoding and MP3 encoding, bundled as pinned GAS HTML
+
+- `README.md` is the English guide, `README.ja.md` the Japanese guide and `README.en.md` a link for old bookmarks.
+- Edit `src/server/`, `src/client/` and `src/i18n/`. The build generates `Code.js`, `app.html` and the optional `Ja.js`. The other four HTML files and `appsscript.json` live at the root. Keep `docs/`, `tests/`, `scripts/`, `src/` and `vendor/` out of uploads.
+- Run `npm ci` and `npm run check`. For the local harness run `npm run preview:ui`, then open `http://127.0.0.1:4173/?mode=public&pack=ja` or use `pack=none`. Stop the preview before browser tests. These pack parameters are for local tests only.
+- See [development and tests](docs/DEVELOPMENT.md), the [GAS workflow](docs/codex-gas-workflow.md) for [clasp](https://github.com/google/clasp), [delivery comparisons](docs/google-progressive-delivery.md) and [profiling](docs/image-delivery-profile.md).
+
+The [v3.0.0 notes](docs/releases/v3.0.0.md) and [GitHub Releases](https://github.com/takikomirice/360viewer-Hemisphere/releases) describe earlier versions. Use the [migration guide](docs/member-migration.md) to switch existing tours to membership-based editing.
+
+## Licenses
+
+This project is distributed under the [MIT License](LICENSE).
+
+The example tour uses [Poly Haven](https://polyhaven.com/) CC0 panoramas, including [Bellapais Abbey Cloister](https://polyhaven.com/a/bellapais_abbey_cloister). The [bundled source list](docs/mockups/tour/preview.htm#L286-L295) identifies each panorama by filename.
+
+### Third-party software
+
+#### Mediabunny 1.50.8
+
+- Package: `mediabunny`
+- License: Mozilla Public License 2.0 (MPL-2.0)
+- Source: <https://github.com/Vanilagy/mediabunny>
+- Documentation: <https://mediabunny.dev/>
+
+#### Mediabunny MP3 Encoder 1.50.8
+
+- Package: `@mediabunny/mp3-encoder`
+- License: Mozilla Public License 2.0 (MPL-2.0)
+- Source: <https://github.com/Vanilagy/mediabunny/tree/main/packages/mp3-encoder>
+- Documentation: <https://mediabunny.dev/guide/extensions/mp3-encoder>
+
+#### LAME 3.100
+
+The MP3 extension bundles a WebAssembly build of the LAME MP3 Encoder. LAME is licensed under the GNU Lesser General Public License (LGPL). Project information is available at <https://lame.sourceforge.io/>.
+
+The audio vendor bundle in `app.html` and the license texts in `vendor/` are synchronized from the official packages by `scripts/sync-audio-vendor.js`. The package MPL-2.0 license texts are retained in `vendor/`.

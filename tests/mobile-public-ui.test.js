@@ -6,7 +6,7 @@ const test = require('node:test');
 const rootDir = path.resolve(__dirname, '..');
 const appPath = path.join(rootDir, 'app.html');
 const stylesPath = path.join(rootDir, 'styles.html');
-const readmePath = path.join(rootDir, 'README.md');
+const readmePath = path.join(rootDir, 'README.ja.md');
 
 function readApp() {
   return fs.readFileSync(appPath, 'utf8');
@@ -100,4 +100,9 @@ test('README documents mobile public viewing assumptions', () => {
   assert.match(readme, /QR形式/);
   assert.match(readme, /編集URLのQR化は想定していません/);
   assert.match(readme, /mode=public/);
+  const english = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
+  assert.match(english, /mobile viewing/i);
+  assert.match(english, /public viewing.*mode=public/i);
+  assert.match(english, /recommend a PC for editing/i);
+  assert.match(english, /QR codes.*never include the edit URL/i);
 });
