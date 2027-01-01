@@ -155,3 +155,16 @@ npx playwright test tests/browser/responsive-layout.spec.js:100 tests/browser/re
 8本で次シーンの先読み完了（604ms）を待ち、英日20往復。同期処理の中央値は1.1ms、次のアニメーションフレームのコールバックまでは9.75ms。変更イベント、切替処理、言語属性更新、言語設定の保存は各40回。切替前後で写真1件、RPC 3件、ビューア生成1回のまま、追加の画像・辞書通信、ツアー保存、再読込、ハンドラー追加・重複実行は各0件。
 
 実GASのメニュー・権限別表示、実際の埋め込み先での保存拒否、学校環境、実機のIME・音声操作は引き続き未確認。
+
+## 日英の手順と実画面
+
+L1・L2・K は `963e53f12a7238f8d200c71cdb302433344879eb` から別の作業ツリーで並列に開始した。Orca の実行記録で3名とも GPT-6.3 Astra、L1 と K は high、L2 は medium と確認した。K の再検証も同じ担当・強度。
+
+- L1（`23cdae8`）で英語を `README.md`、日本語を `README.ja.md` に移し、旧 `README.en.md` から英語版に案内した。対象の5試験は参照先を先に変えて失敗を確認後、91件成功。主担当が移動マーカーの読み上げと吹き出しの違い、編集画像の音声選択ボタン名を整えた。
+- L2（`b801870`）は4433番のローカル環境でPlaywrightとPannellum 2.5.7を使用。既存のPoly HavenのCC0画像と日英別に書いた架空の回廊ツアーで、一覧、解説編集の写真・音声欄、スマホの解説を撮影した。PCは1260×920・倍率1.5、スマホは410×840・倍率2。6枚のWebPは計1,525,218バイト。EXIFとXMPなし。主担当が6枚を復号して言語、操作、写り込みを確認した。
+- L3 は主担当が `ea368d9dad313becb682208713f67ba2be49d6db` で実施。主担当の起動設定は GPT-6.3 Astra xhigh。工程単位で切り替えられることを確認できず、L3 の計画値 high に対して同じ設定を継続した。
+- Pandoc の GitHub Flavored Markdown と Chromium でローカル表示。幅1440px・390pxで冒頭、目次、言語切替、各34見出し、内部リンク（英語45、日本語46）のパスと参照先、旧英語版からの案内、画像の表示と代替テキストを確認。横方向のページあふれなし。閲覧・編集・添付・共有・登録の操作名を日英辞書と照合した。
+- 両READMEの導入部のリンクから別々の一時ディレクトリにファイルを集め、`verify:gas` でそれぞれ7本、パック追加後8本、撤去後7本が一致。`clasp -P .clasp.json.example status` で8本だけが対象になり、画像を含む `docs/` は対象外。実際のデプロイは行っていない。
+- 辞書の同期・検査、再ビルド後の差分なし。Code.js と Ja.js の構文、音声ベンダー、代表120 ID、`npm run check`、全Node 740件、`git diff --check` が成功。K の再試験と同数。修正後の初期HTMLは基準比で英語のみ+14,640バイト、日英+22,196バイト。
+
+監査前の GitHub About の説明は “Embeddable 360° panorama viewer for Google Sites, built with Google Apps Script and Pannellum.”。Website は空欄、Topics は7件。反映予定の英文は “Create and share interactive 360° tours and 2D maps with photos, audio, and quizzes. Built with Google Apps Script and Pannellum.”。
