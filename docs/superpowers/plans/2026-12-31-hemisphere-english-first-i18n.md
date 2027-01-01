@@ -123,7 +123,8 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 
 - [x] 新規 `tests/browser/i18n-edit.spec.js` に解説AとBを用意。Bの削除確認中に言語を切り替え、取消で0件、再確認でBだけ1件の削除要求を検証。モーダルで切替操作ができない場合は共通の `setLanguage` をテストから呼び、フォーカス制御を維持する。
 - [x] `src/i18n/edit.*.json` と `index.html`、`app.html`、`styles.html` の編集部を担当。写真管理、ホットスポット、位置、リンク、音声編集・録音、クイズ作成、プレビュー、権限変更、保存、メンバー・班管理、Classroomの選択と確認、停止・再開を翻訳する。氏名・メール・班名・クラス名を翻訳したり、言語変更で選択した人を変えたりしない。フォームや波形を作り直さず、確認対象はIDで保持する。非同期完了時にはその時点の選択言語で通知する。
-- [ ] `npx playwright test tests/browser/i18n-edit.spec.js tests/browser/audio-hotspot.spec.js` と `node --test tests/audio-editor-integration.test.js tests/hotspot-edit-session.test.js` を実行。IME変換中の入力・カーソル、未保存の添付と範囲、録音、保存失敗後の再編集、二重送信なしを確認。実機IMEを自動化できない分は手動試験に残す。
+- [x] `npx playwright test tests/browser/i18n-edit.spec.js tests/browser/audio-hotspot.spec.js` と `node --test tests/audio-editor-integration.test.js tests/hotspot-edit-session.test.js` を実行。IME変換中の入力・カーソル、未保存の添付と範囲、録音、保存失敗後の再編集、二重送信なしを確認。実機IMEを自動化できない分は手動試験に残す。
+  - 2027-01-01 再検証でブラウザー37件、Node 38件が成功。録音は既存機能の音声ファイル操作（WAVの範囲選択・再生、MP3生成・添付）を確認。直接録音は基準版にも機能がなく対象外。変換中の入力と選択範囲は合成イベントで確認し、実機IMEは工程Kに残す。
 
 ### F　GASとシートの操作案内
 
@@ -147,6 +148,7 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 - [x] `node --test "tests/*.test.js"` と `npm run test:browser` を実行。PC・スマホ縦横、明暗テーマ、長い英語と日本語で、一覧・端の編集パネル・下部シートの重なり、文字切れ、キーボード操作、音声操作を確認する。
 - [x] 同じ端末・架空データ・キャッシュ条件で変更前、英語のみ、日英併用の各構成を5回ずつ測る。初期HTMLバイト数、操作可能になるまでの中央値、写真リクエスト・RPC件数と切替所要時間を `docs/reviews/english-first-i18n.md` に比較記録。起動時の追加通信0件、切替20往復で追加の画像・辞書通信、保存、ビューア再生成、イベント多重実行が各0件。初期表示に継続的な悪化があれば原因と再測定結果を残す。
 - [ ] 実際のGASでのみ確認できるメニュー再構築、権限別表示、埋め込み保存拒否、端末IMEは隔離した試験用コピーで確認する。試験環境がない項目は未確認と記録し、ローカル合格と区別する。実データ、本番デプロイ、実際の共有URLは使わない。
+  - 2027-01-01 [個人テスト用の開発版で再検証](../../reviews/english-first-i18n.md#個人テスト用の開発版で再検証)。メニューの再構築・再読込、同じ所有者での編集入口と閲覧入口の表示差、通常の埋め込み、未保存の日本語入力の保持を確認。別アカウントの権限差、実GASの埋め込みで保存を拒否された場合の言語切替、端末IMEの変換中の操作は未確認。
 
 ### L1　英語を表紙にして日本語版を整備する
 
