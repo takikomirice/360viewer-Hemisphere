@@ -1,6 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const { buildAudioVendorRegion } = require('./sync-audio-vendor');
+const { buildI18n } = require('./sync-i18n');
 
 function read(file) {
   return fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
@@ -27,9 +29,8 @@ function assemble(template, parts) {
   return output;
 }
 
-function buildApp({ rootDir = path.resolve(__dirname, '..'), check = false } = {}) {
-  const source = name => read(path.join(rootDir, 'src', name));
-  const code = assemble(source('server/main.js'), {
+function buildServer(source) {
+  return assemble(source('server/main.js'), {
     'access.js': source('server/access.js'),
     'members.js': source('server/members.js'),
     'classroom.js': source('server/classroom.js'),
@@ -38,24 +39,35 @@ function buildApp({ rootDir = path.resolve(__dirname, '..'), check = false } = {
     'ownership.js': source('server/ownership.js'),
     'hotspots.js': source('server/hotspots.js')
   });
+}
 
+function buildClient(source) {
   // State, request handling and mode switching occupy separate positions in app.html.
   const [prefix, state, access, mode] = splitAtMarkers(source('client/edit.js'), 'section', ['state', 'access', 'mode']);
   if (prefix.trim()) throw new Error('Unexpected content before first @section in edit.js');
-  const app = assemble(source('client/app.html'), {
+  return assemble(source('client/app.html'), {
     'audio-vendor': buildAudioVendorRegion(),
     'edit.js:state': state,
     'edit.js:access': access,
     'edit.js:mode': mode,
     'members.js': source('client/members.js')
   });
+}
 
-  for (const [name, output] of [['Code.js', code], ['app.html', app]]) {
+function buildApp({ rootDir = path.resolve(__dirname, '..'), check = false, i18nOnly = false } = {}) {
+  const source = name => read(path.join(rootDir, 'src', name));
+  const { server, pack } = buildI18n(rootDir);
+  const code = buildServer(source) + '\n' + server;
+  const outputs = [['Code.js', code], ['Ja.js', pack]];
+  for (const [filename, output] of outputs) new vm.Script(output, { filename });
+  if (!i18nOnly) outputs.push(['app.html', buildClient(source)]);
+
+  for (const [name, output] of outputs) {
     const file = path.join(rootDir, name);
     if (fs.existsSync(file)) {
-      // app.html is pinned to LF for vendor:check. Git may check out Code.js with CRLF.
-      const current = name === 'app.html' ? fs.readFileSync(file, 'utf8') : read(file);
+      const current = fs.readFileSync(file, 'utf8');
       if (current === output) continue;
+      if (check && name.endsWith('.js')) new vm.Script(current, { filename: name });
     }
     if (check) throw new Error(name + ' is missing or stale. Run node scripts/build-app.js');
     fs.writeFileSync(file, output);

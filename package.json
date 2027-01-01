@@ -5,6 +5,8 @@
   "description": "Local browser harness and responsive layout checks for 360Viewer Hemisphere",
   "scripts": {
     "build:app": "node scripts/build-app.js",
+    "i18n:sync": "node scripts/sync-i18n.js",
+    "i18n:check": "node scripts/sync-i18n.js --check",
     "check": "node scripts/validate.js --check",
     "validate": "node scripts/validate.js",
     "verify:gas": "node scripts/verify-gas-source.js",

@@ -1,0 +1,3 @@
+[
+  ["view.sceneCount", {"one": "{count}件", "other": "{count}件"}]
+]
