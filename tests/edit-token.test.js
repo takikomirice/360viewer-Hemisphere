@@ -5,6 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { createMemberApp } = require('./helpers/member-app');
 const { createClock } = require('./helpers/access-fixtures');
+const { createI18n, localizedText } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const codePath = path.join(rootDir, 'Code.js');
@@ -360,9 +361,11 @@ test('toggleMode checks canEdit before entering edit mode', () => {
 
 const student = 'student@example.test';
 const seed = { members: [['m1', student, '', 'self', false]] };
+const legacyKey = 'legacy-key-fixture-47';
+const oldToken = 'old-token-fixture-89';
 
 for (const params of [{}, { mode: 'public' }, { mode: 'internal' }, { mode: 'edit', deliveryLab: '1' },
-  { mode: 'edit', editKey: 'legacy' }, { mode: 'edit', editKey: '' }, { mode: 'edit', __editToken: 'old' }]) {
+  { mode: 'edit', editKey: legacyKey }, { mode: 'edit', editKey: '' }, { mode: 'edit', __editToken: oldToken }]) {
   test('view-only HTML skips identity, roster and cache for ' + JSON.stringify(params), () => {
     const { gas, state } = createMemberApp(seed);
     const html = loadCode();
@@ -374,7 +377,10 @@ for (const params of [{}, { mode: 'public' }, { mode: 'internal' }, { mode: 'edi
     assert.deepEqual(state.reads, []);
     assert.equal(html.__createdTemplate.editAccess, null);
     assert.equal(output.xFrameOptionsMode, params.mode === 'edit' ? undefined : 'ALLOWALL');
-    assert.doesNotMatch(JSON.stringify(html.__createdTemplate), /legacy|old|@example|m1/);
+    const template = JSON.stringify(html.__createdTemplate);
+    assert.equal(template.includes(legacyKey), false);
+    assert.equal(template.includes(oldToken), false);
+    assert.doesNotMatch(template, /@example|m1|editKey|__editToken/);
   });
 }
 
@@ -456,9 +462,21 @@ test('language preferences and a next-day visit preserve the actor, roster selec
 });
 
 test('both guides and the page use the keyless edit entrance', () => {
-  for (const name of [readmePath, path.join(rootDir, 'README.en.md'), indexPath]) {
+  const forbidden = /EDIT_KEY|EDIT_URL|editKey=|__EDIT_TOKEN__|refreshEditToken/;
+  for (const name of [readmePath, path.join(rootDir, 'README.en.md')]) {
     const text = fs.readFileSync(name, 'utf8');
     assert.match(text, /\?mode=edit/);
-    assert.doesNotMatch(text, /EDIT_KEY|EDIT_URL|editKey=|__EDIT_TOKEN__|refreshEditToken/);
+    assert.doesNotMatch(text, forbidden);
+  }
+  const index = fs.readFileSync(indexPath, 'utf8');
+  assert.doesNotMatch(index, forbidden);
+  for (const language of ['en', 'ja']) {
+    const i18n = createI18n(language);
+    for (const id of ['view-only-notice', 'edit-access-warning']) {
+      const notice = index.match(new RegExp('<div[^>]*id="' + id + '"[\\s\\S]*?</div>'))[0];
+      const text = localizedText(notice, i18n);
+      assert.match(text, /\/exec\?mode=edit\b/);
+      assert.doesNotMatch(text, forbidden);
+    }
   }
 });

@@ -126,7 +126,8 @@ test('single-image auto fallback keeps internal trigger reasons out of user-faci
     }
   });
   assert.equal(errors.length, 1);
-  assert.match(errors[0], /Base64 fallback用のファイルIDも見つかりませんでした/);
+  assert.equal(errors[0], '互換表示でも画像を読み込めませんでした。Driveの共有設定を確認してください。');
+  assert.doesNotMatch(errors[0], /Base64|fallback|fileId|ファイルID/);
 });
 
 test('delivery=base64 uses Base64 before starting the viewer', () => {

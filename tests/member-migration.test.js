@@ -4,6 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const { createSession } = require('./helpers/access-fixtures');
+const { installMenuPack } = require('./helpers/i18n');
 
 const code = fs.readFileSync(path.resolve(__dirname, '../Code.js'), 'utf8');
 const installer = 'installer@example.test';
@@ -131,6 +132,7 @@ test('inspection counts actual rows, duplicate legacy keys and properties withou
 test('only explicit confirmation of backup, target and retirement of old deployments starts migration', () => {
   for (const answer of ['NO', 'CLOSE', undefined]) {
     const { gas, state, alerts, events } = legacyTour();
+    installMenuPack(gas, 'ja');
     state.answer = answer;
     gas.migrateMembers_({ confirmed: true });
     for (const term of ['親', '配布版', '共有', 'バックアップ', '旧デプロイ', '旧URL', '旧トークン']) {
@@ -174,7 +176,7 @@ test('migration preserves tour data, import and media references and never attri
 test('the installer must review changed counts after confirmation and before any write', () => {
   const { gas, state, rows, events } = legacyTour();
   state.onLock = () => { rows.config.push(['EDIT_URL', 'new-old-url', '']); };
-  assert.throws(() => gas.migrateMembers_(), /点検/);
+  assert.throws(() => gas.migrateMembers_(), /^Error: MIGRATION_REQUIRED: .*Inspect before migration/);
   assert.deepEqual(events, []);
   assert.equal(state.locked, false);
 });
