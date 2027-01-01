@@ -4,6 +4,78 @@ let server;
 test.beforeAll(async () => { server = await startHarnessServer(); });
 test.afterAll(async () => { if (server) await server.close(); });
 
+for (const { setting, saveData = false, query = '' } of [
+  { setting: 'saveData', saveData: true },
+  { setting: 'saveData+off', saveData: true, query: '&hotspotPrefetch=0' },
+  { setting: '2g' },
+  { setting: 'off', query: '&hotspotPrefetch=0' },
+  { setting: 'high', query: '&quality=high' },
+  { setting: 'enabled' }
+]) {
+  test(`ジャンプ20件の原画像は操作まで取得しない ${setting}`, async ({ page }) => {
+    const originals = [], thumbnails = [];
+    await page.route('https://lh3.googleusercontent.com/d/**', route => {
+      const url = route.request().url();
+      (url.endsWith('=w320') ? thumbnails : originals).push(url);
+      return route.fulfill({ contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' },
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"/>' });
+    });
+    await page.addInitScript(({ setting, saveData }) => {
+      Object.defineProperty(navigator, 'connection', { value: {
+        saveData, effectiveType: setting === '2g' ? '2g' : '4g'
+      } });
+      document.addEventListener('DOMContentLoaded', () => {
+        const images = Array.from({ length: 21 }, (_, i) => ({
+          id: 'scene-' + i, name: '写真' + i, type: '360', displayOrder: i + 1
+        }));
+        const hotspots = images.slice(1).reverse().map((img, i) => ({
+          fileId: 'scene-0', id: 'jump-' + i, label: img.name, jumpSceneId: img.id, pitch: 0, yaw: i * 15
+        }));
+        __HARNESS_BEHAVIOR__.getConfig = { response: { images } };
+        __HARNESS_BEHAVIOR__.loadHotspots = { queue: [{ response: { hotspots } }] };
+      });
+    }, { setting, saveData });
+    await page.goto('/?mode=public&delivery=base64&perf=1' + query);
+    await expect(page.locator('#loading')).toBeHidden();
+    await expect(page.locator('.hs-marker')).toHaveCount(20);
+    await page.waitForTimeout(1000);
+    const reads = method => page.evaluate(method => __HARNESS_CALLS__.filter(c => c.method === method).map(c => c.args[0]), method);
+    expect(originals).toHaveLength(0);
+    expect(thumbnails).toHaveLength(0);
+    expect(await reads('getImageDataUri')).toEqual(['scene-0']);
+    const marker = page.locator('.hs-marker').first();
+    if (setting === 'enabled') {
+      await expect.poll(async () => (await reads('loadHotspots')).slice(0, 6)).toEqual([
+        'scene-0', 'scene-20', 'scene-19', 'scene-18', 'scene-17', 'scene-1'
+      ]);
+      await marker.evaluate(el => {
+        el.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+        el.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+        el.focus();
+        el.blur();
+      });
+      await page.waitForTimeout(400);
+      expect(await reads('getImageDataUri')).toEqual(['scene-0']);
+      await marker.focus();
+      await expect.poll(() => reads('getImageDataUri')).toEqual(['scene-0', 'scene-20']);
+      await page.waitForFunction(() => !scenePrefetchActive);
+      await page.clock.install({ time: new Date('2026-12-31T00:00:00Z') });
+      await page.clock.pauseAt(new Date('2026-12-31T00:01:00Z'));
+      await page.locator('.hs-marker').nth(1).dispatchEvent('pointerenter', { pointerType: 'mouse' });
+      await page.clock.runFor(179);
+      expect(await reads('getImageDataUri')).toEqual(['scene-0', 'scene-20']);
+      await page.clock.runFor(1);
+      expect(await reads('getImageDataUri')).toEqual(['scene-0', 'scene-20', 'scene-19']);
+    } else {
+      if (setting === '2g' || saveData) expect(await reads('loadHotspots')).toEqual(['scene-0']);
+      await marker.focus();
+      await page.waitForTimeout(400);
+      expect(await reads('getImageDataUri')).toEqual(['scene-0']);
+    }
+    expect(originals).toHaveLength(0);
+  });
+}
+
 for (const enabled of [false, true]) test(`idle photo/audio preparation shares popup reads (${enabled})`, async ({ page }) => {
   await page.goto(`/?mode=public&sceneType=360&storageMode=folder&delivery=direct&hotspotPrefetch=${enabled ? 1 : 0}`);
   await expect(page.locator('#loading')).toBeHidden();

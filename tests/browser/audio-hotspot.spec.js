@@ -1,3 +1,4 @@
+const { openJapaneseTour } = require('./language');
 const { test, expect } = require('@playwright/test');
 const { startHarnessServer } = require('./harness-server');
 const { createWavBuffer } = require('../helpers/create-wav-fixture');
@@ -5,19 +6,11 @@ const { createWavBuffer } = require('../helpers/create-wav-fixture');
 let harnessServer;
 
 for (const editing of [false, true]) {
-  test(`renews expired editor and ${editing ? 'update' : 'save'} tokens without losing photo or audio`, async ({ page }) => {
+  test(`makes a single authenticated ${editing ? 'update' : 'save'} request without losing photo or audio`, async ({ page }) => {
     await openHarness(page);
-    if (editing) await openExistingAudioForm(page, 'renewal');
+    if (editing) await openExistingAudioForm(page, 'attachment');
     else await openInfoForm(page);
     await page.locator('#input-label').fill('添付保持の検証');
-    await page.evaluate(() => {
-      google.script.url = { getLocation(callback) { callback({ parameter: { mode: 'edit', editKey: 'fixture-key' } }); } };
-      window.__HARNESS_BEHAVIOR__.refreshEditToken = { response: { editToken: 'renewed-token' } };
-      window.__HARNESS_BEHAVIOR__.getAudioVendorBundle = { queue: [
-        { outcome: 'failure', message: 'Error: 編集権限が確認できません。通常の編集画面を開き直してください。' },
-        { outcome: 'success' }
-      ] };
-    });
     await chooseAudio(page, page.locator(editing ? '#hotspot-audio-change-btn' : '#hotspot-audio-open-editor-btn'));
     await expect(page.locator('[data-hae-editor]')).toBeVisible();
     await page.locator('[data-hae-confirm]').click();
@@ -27,22 +20,27 @@ for (const editing of [false, true]) {
     const png = await require('sharp')({ create: { width: 16, height: 16, channels: 3, background: '#3977cc' } }).png().toBuffer();
     await page.locator('#hotspot-photo-file-input').setInputFiles({ name: 'guide.png', mimeType: 'image/png', buffer: png });
     await expect(page.locator('#hotspot-photo-upload-card')).toBeVisible();
+    const attachment = () => page.evaluate(() => ({
+      photo: hotspotPhotoUploadState.base64, audio: hotspotAudioAttachmentState.base64,
+      pitch: pendingPitch, yaw: pendingYaw, label: document.getElementById('input-label').value
+    }));
+    const before = await attachment();
+    for (const [width, height] of [[390, 844], [844, 390], [390, 300]]) {
+      await page.setViewportSize({ width, height });
+      await expect(page.locator('#btn-save')).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('#hs-back-btn')).toBeInViewport({ ratio: 1 });
+      expect(await attachment()).toEqual(before);
+    }
     const method = editing ? 'updateHotspot' : 'saveHotspot';
-    await page.evaluate((method) => {
-      window.__HARNESS_BEHAVIOR__[method] = { queue: [
-        { outcome: 'failure', message: '編集権限が確認できません。通常の編集画面を開き直してください。' },
-        { outcome: 'success' }
-      ] };
-    }, method);
     await page.locator('#btn-save').click();
     await expect(page.locator('#hotspot-popup')).not.toHaveClass(/visible/);
     const calls = await page.evaluate(method => window.__HARNESS_CALLS__.filter(call => call.method === method), method);
-    expect(calls).toHaveLength(2);
-    expect(calls[1].args[0]).toMatchObject({ label: '添付保持の検証', __editToken: 'renewed-token',
+    expect(calls).toHaveLength(1);
+    expect(calls[0].args[0]).toMatchObject({ label: '添付保持の検証', __actor: 'playwright-owner',
       photoUpload: { mimeType: 'image/png' }, audioUpload: { mimeType: 'audio/mpeg' } });
-    expect(calls[1].args[0].photoUpload.base64).toBe(calls[0].args[0].photoUpload.base64);
-    expect(calls[1].args[0].audioUpload.base64).toBe(calls[0].args[0].audioUpload.base64);
-    if (editing) expect(calls[1].args[1]).toBe('existing-audio-renewal');
+    expect(calls[0].args[0].photoUpload.base64).toBe(before.photo);
+    expect(calls[0].args[0].audioUpload.base64).toBe(before.audio);
+    if (editing) expect(calls[0].args[1]).toBe('existing-audio-attachment');
     expect(await page.evaluate(() => window.__HARNESS_ERRORS__)).toEqual([]);
   });
 }
@@ -114,7 +112,7 @@ async function openHarness(page, options = {}) {
     sceneType: options.sceneType || '2D',
     storageMode: options.storageMode || 'single'
   });
-  await page.goto(`/?${params.toString()}`, { waitUntil: 'load' });
+  await openJapaneseTour(page, `/?${params.toString()}`, { waitUntil: 'load' });
   await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
 }
 
@@ -129,6 +127,7 @@ async function openInfoForm(page) {
   });
   expect(opened).toBe(true);
   await expect(page.locator('#hs-form')).toBeVisible();
+  await page.locator('#hs-media summary').click();
 }
 
 async function openExistingAudioForm(page, suffix) {
@@ -179,12 +178,12 @@ test('edits real WAV audio to MP3, keeps it client-only, and sends it with hotsp
     mediabunny: typeof window.Mediabunny,
     mp3Encoder: typeof window.MediabunnyMp3Encoder,
     vendorRequests: window.__HARNESS_CALLS__.filter((call) => call.method === 'getAudioVendorBundle').length,
-    token: window.__HARNESS_CALLS__.find((call) => call.method === 'getAudioVendorBundle').args[0].__editToken
+    actor: window.__HARNESS_CALLS__.find((call) => call.method === 'getAudioVendorBundle').args[0].__actor
   }))).toEqual({
     mediabunny: 'object',
     mp3Encoder: 'object',
     vendorRequests: 1,
-    token: 'playwright-edit-token'
+    actor: 'playwright-owner'
   });
   await expect(dialog.locator('.hae-modal-footer')).toHaveCount(0);
   await expect(dialog.locator('[data-hae-download]')).toHaveCount(0);
@@ -256,6 +255,7 @@ test('edits real WAV audio to MP3, keeps it client-only, and sends it with hotsp
   await expect(page.locator('#hotspot-audio-file-name')).toHaveText('添付予定の音声');
   await expect(page.locator('#hotspot-audio-file-meta')).toContainText('/');
   await page.waitForFunction(() => !hotspotAudioAttachmentState.base64Converting && !!hotspotAudioAttachmentState.base64);
+  await expect(page.locator('#hotspot-audio-status')).toContainText('チェック');
   expect(await page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'saveHotspot').length)).toBe(0);
 
   const pendingBeforeCancel = await page.evaluate(() => ({
@@ -298,7 +298,7 @@ test('edits real WAV audio to MP3, keeps it client-only, and sends it with hotsp
       durationSeconds: payload.audioUpload && payload.audioUpload.durationSeconds,
       hasBase64: Boolean(payload.audioUpload && payload.audioUpload.base64),
       hasBlob: Boolean(payload.audioUpload && payload.audioUpload.blob),
-      hasEditToken: Boolean(payload.__editToken)
+      hasActor: Boolean(payload.__actor)
     };
   });
   expect(submitted).toMatchObject({
@@ -307,7 +307,7 @@ test('edits real WAV audio to MP3, keeps it client-only, and sends it with hotsp
     markerIcon: 'warning',
     hasBase64: true,
     hasBlob: false,
-    hasEditToken: true
+    hasActor: true
   });
   expect(submitted.fileName).toMatch(/\.mp3$/i);
   expect(submitted.sizeBytes).toBe(encoded.sizeBytes);
@@ -919,6 +919,7 @@ test('debounces pointer prefetch, starts focus prefetch immediately, and joins c
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(String(error)));
   await page.setViewportSize({ width: 1024, height: 768 });
+  await page.clock.install({ time: new Date('2027-01-01T00:00:00Z') });
   await openHarness(page, { mode: 'public' });
 
   await page.evaluate(() => {
@@ -938,25 +939,32 @@ test('debounces pointer prefetch, starts focus prefetch immediately, and joins c
   });
 
   const marker = page.locator('#prefetch-audio-marker');
+  const audioRequests = () => page.evaluate(() => window.__HARNESS_CALLS__.filter(call => call.method === 'getHotspotAudioData').length);
+  // Keep the 150 ms hover threshold independent of the time Playwright takes to move the pointer.
+  await page.clock.pauseAt(new Date('2027-01-01T00:01:00Z'));
   await marker.hover();
-  await page.waitForTimeout(50);
+  await page.clock.runFor(50);
   await page.mouse.move(5, 5);
-  await page.waitForTimeout(180);
-  expect(await page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotAudioData').length)).toBe(0);
+  await page.clock.runFor(180);
+  expect(await audioRequests()).toBe(0);
 
   await marker.hover();
-  await expect.poll(() => page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotAudioData').length)).toBe(1);
+  await page.clock.runFor(149);
+  expect(await audioRequests()).toBe(0);
+  await page.clock.runFor(1);
+  expect(await audioRequests()).toBe(1);
   await marker.click();
   await expect(page.locator('#active-info-popup audio')).toBeVisible();
   await expect(page.locator('.info-popup-audio-status')).toHaveText('音声を準備しています…');
-  expect(await page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotAudioData').length)).toBe(1);
+  expect(await audioRequests()).toBe(1);
+  await page.clock.resume();
   await expect(page.locator('#active-info-popup audio')).toHaveAttribute('src', /^data:audio\/mpeg;base64,/);
-  expect(await page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotAudioData').length)).toBe(1);
+  expect(await audioRequests()).toBe(1);
   await page.evaluate(() => closeActiveInfoPopup({ restoreFocus: false }));
 
   await marker.click();
   await expect(page.locator('#active-info-popup audio')).toHaveAttribute('src', /^data:audio\/mpeg;base64,/);
-  expect(await page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotAudioData').length)).toBe(1);
+  expect(await audioRequests()).toBe(1);
   await page.evaluate(() => closeActiveInfoPopup({ restoreFocus: false }));
 
   await page.evaluate(() => {
@@ -972,7 +980,7 @@ test('debounces pointer prefetch, starts focus prefetch immediately, and joins c
     document.body.appendChild(marker);
   });
   await page.locator('#focus-prefetch-audio-marker').focus();
-  await expect.poll(() => page.evaluate(() => window.__HARNESS_CALLS__.filter((call) => call.method === 'getHotspotAudioData').length)).toBe(2);
+  await expect.poll(audioRequests).toBe(2);
 
   expect(pageErrors).toEqual([]);
   expect(await page.evaluate(() => window.__HARNESS_ERRORS__)).toEqual([]);
@@ -1008,7 +1016,7 @@ test('a response from the previous scene generation never fills the current popu
   await expect(page.locator('#active-info-popup audio')).toHaveAttribute('src', /^data:audio\/mpeg;base64,/);
 });
 
-test('shows a managed photo and lazy audio together in a 360-degree public hotspot', async ({ page }) => {
+test('解説と写真と音声を同じスポットで開ける', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(String(error)));
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -1020,7 +1028,7 @@ test('shows a managed photo and lazy audio together in a 360-degree public hotsp
       id: 'photo-audio-hotspot',
       fileId: currentFileId,
       label: '校庭の音声写真案内',
-      description: '写真と音声を同時に表示',
+      description: 'チャペルの解説',
       photoId: 'managed-photo-file',
       audioId: 'managed-audio-file'
     });
@@ -1028,6 +1036,7 @@ test('shows a managed photo and lazy audio together in a 360-degree public hotsp
 
   const popup = page.locator('#active-info-popup');
   await expect(popup).toBeVisible();
+  await expect(popup).toContainText('チャペルの解説');
   await expect(popup.locator('.info-popup-photo-button')).toBeVisible();
   const audio = popup.locator('audio');
   await expect(audio).toBeVisible();

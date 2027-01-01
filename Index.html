@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>
+    window.__I18N__ = <?!= i18nJson ?>;
+    (function () {
+      var storageKey = 'hemisphereTheme';
+      var theme = '';
+      try {
+        if (window.localStorage) theme = window.localStorage.getItem(storageKey) || '';
+      } catch (e) {
+        theme = '';
+      }
+      var isSavedTheme = theme === 'light' || theme === 'dark';
+      if (!isSavedTheme) {
+        theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.setAttribute('data-theme', theme);
+      window.__APP_THEME__ = theme;
+      window.__APP_THEME_STORAGE_KEY__ = storageKey;
+    }());
+  </script>
+  <title>360° Viewer - Hemisphere</title>
+  <!-- Pannellum 360° panorama viewer library -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css">
+  <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
+
+  <?!= include("Styles") ?>
+</head>
+<body data-app-mode="<?!= initialMode ?>">
+
+<!-- Loading screen -->
+<div id="loading">
+  <div class="loading-ring"></div>
+  <p data-i18n="common.loading"></p>
+</div>
+
+<!-- Pannellum viewer container -->
+<div id="panorama"></div>
+
+<!-- Scene transition overlay (fade through black) -->
+<div id="scene-transition-overlay"></div>
+
+<!-- Flat map container (2D mode only) -->
+<div id="flat-map-container">
+  <div id="flat-map-inner"></div>
+</div>
+
+<!-- =============================================
+     UI overlay
+============================================= -->
+<div id="ui-overlay">
+
+  <div id="tour-header">
+    <div class="topbar-left">
+      <svg aria-hidden="true" viewBox="0 0 60 44" width="30" height="22" fill="currentColor">
+        <path d="M7 24a23 23 0 0 1 46 0Z"/>
+        <path fill-rule="evenodd" d="M0 35a30 8.5 0 1 0 60 0 30 8.5 0 1 0-60 0M6.5 35a23.5 4.5 0 1 0 47 0 23.5 4.5 0 1 0-47 0"/>
+      </svg>
+      <span class="topbar-title">Hemisphere</span>
+    </div>
+    <div id="mode-badge" class="visually-hidden" role="status" aria-live="polite" data-i18n-aria-label="view.viewing">
+      <span id="mode-label" data-i18n="view.viewing"></span>
+    </div>
+
+    <div class="topbar-right tour-glass">
+      <div id="tour-actions" role="group" data-i18n-aria-label="view.controls">
+        <div id="topbar">
+          <div id="bulk-input-group">
+            <button id="bulk-input-trigger" type="button" data-i18n-aria-label="common.more" data-i18n-title="common.more" aria-label="More actions" title="More actions" aria-haspopup="true" aria-expanded="false" aria-controls="bulk-input-dropdown">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+            </button>
+            <div id="bulk-input-dropdown" role="menu" data-i18n-aria-label="common.more" aria-label="More actions">
+              <button data-i18n-scope="manage" type="button" id="members-open" class="bulk-input-item" role="menuitem" hidden aria-haspopup="dialog" aria-controls="members-panel" onclick="openMembersPanel()">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 4a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v2"/></svg>
+                <span data-i18n="edit.manage.members">Manage members</span>
+              </button>
+              <button data-i18n-scope="manage" type="button" class="bulk-input-item" role="menuitem" data-action="update-dropdowns">
+                <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="23 4 23 10 17 10"/>
+                  <polyline points="1 20 1 14 7 14"/>
+                  <path d="M3.51 9a9 9 0 0 1 14.13-3.36L23 10"/>
+                  <path d="M20.49 15a9 9 0 0 1-14.13 3.36L1 14"/>
+                </svg>
+                <span data-i18n="edit.manage.updateLists">Refresh spreadsheet lists</span>
+              </button>
+              <button data-i18n-scope="manage" type="button" class="bulk-input-item" role="menuitem" data-action="import-student-data">
+                <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+                <span data-i18n="edit.manage.importSheet">Import from spreadsheet</span>
+              </button>
+            </div>
+          </div>
+          <!-- Single-image mode link to the hotspot attachment folder, visible only while editing -->
+          <button data-i18n-scope="manage" id="open-hotspot-folder-topbar-btn" class="hotspot-folder-button topbar-hotspot-folder-button" type="button" onclick="openHotspotFolderInDrive()" title="Open the hotspot folder in Google Drive" data-i18n-title="edit.manage.hotspotFolder" aria-label="Open the hotspot folder in Google Drive" data-i18n-aria-label="edit.manage.hotspotFolder" aria-hidden="true" aria-busy="false" hidden disabled tabindex="-1" style="display:none;">
+            <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+              <path d="m9 14 2 2 4-4"/>
+            </svg>
+          </button>
+          <!-- Share button -->
+          <button id="embed-btn" type="button" onclick="openEmbedModal()" data-i18n-title="view.openShare" data-i18n-aria-label="view.openShare">
+            <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+            </svg>
+          </button>
+          <!-- Mode switch -->
+          <button data-i18n-scope="edit" id="mode-toggle" type="button" onclick="toggleMode()" title="Switch to editing" data-i18n-title="edit.start" aria-label="Switch to editing" data-i18n-aria-label="edit.start" hidden>
+            <svg id="toggle-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <g class="pen-icon"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></g>
+              <g class="preview-icon"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></g>
+            </svg>
+          </button>
+        </div>
+        <button id="language-trigger" type="button" hidden data-i18n-title="common.language" data-i18n-aria-label="common.language">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 5h12M8 2v3m4 0C11 10 7 14 3 16m2-8c1 3 4 6 6 7m1 6 5-12 5 12m-8-4h6"/>
+          </svg>
+        </button>
+        <button id="toolbar-theme-toggle" class="theme-toggle" type="button" onclick="toggleTheme()" data-i18n-title="view.themeDark" data-i18n-aria-label="view.themeDark" aria-pressed="false">
+          <svg class="theme-icon theme-icon-moon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>
+          </svg>
+          <svg class="theme-icon theme-icon-sun" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/>
+          </svg>
+        </button>
+        <div id="viewer-tools">
+          <!-- Home button -->
+          <button id="btn-home" type="button" onclick="goHome()" hidden disabled data-i18n-aria-label="view.home" data-i18n-title="view.home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11 12 3l9 8v10h-6v-7H9v7H3z"/></svg></button>
+
+          <!-- Full-screen button at the top right of the photo -->
+          <button id="fullscreen-btn" type="button" onclick="toggleFullscreen()" data-i18n-title="view.fullscreen" data-i18n-aria-label="view.fullscreen" hidden disabled>
+            <svg id="fullscreen-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 3 21 3 21 9"/>
+              <polyline points="9 21 3 21 3 15"/>
+              <line x1="21" y1="3" x2="14" y2="10"/>
+              <line x1="3" y1="21" x2="10" y2="14"/>
+            </svg>
+          </button>
+
+          <button id="quality-toggle-btn" type="button" onclick="toggleQuality()" data-i18n-title="view.switchToHigh" data-i18n-aria-label="view.switchToHigh" hidden disabled>
+            <svg class="quality-fast" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M3.3 18a10 10 0 1 1 17.4 0M12 15l5-6M5 13h1M8 8l.6.7M12 6v1"/><circle cx="12" cy="15" r="1.5"/>
+            </svg>
+            <svg class="quality-high" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 8v8m5-8v8m-5-4h5m3-4v8h1a4 4 0 0 0 0-8z"/>
+            </svg>
+          </button>
+          <span id="quality-toggle-label" class="visually-hidden" role="status"></span>
+
+          <!-- Gyroscope toggle for tilt controls -->
+          <button id="gyro-toggle-btn" type="button" onclick="toggleGyro()" data-i18n-title="view.gyroOn" data-i18n-aria-label="view.gyroOn" hidden disabled>
+            <!-- Compass icon showing a tilted phone -->
+            <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/>
+              <polygon points="12 2 14.5 9.5 12 8 9.5 9.5" fill="currentColor" stroke="none"/>
+              <polygon points="12 22 9.5 14.5 12 16 14.5 14.5" fill="currentColor" opacity="0.4" stroke="none"/>
+              <line x1="12" y1="8" x2="12" y2="16"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <button id="toolbar-toggle" type="button" aria-expanded="true" aria-controls="tour-actions" data-i18n-aria-label="view.collapse" data-i18n-title="view.collapse" onclick="toggleToolbar(this)">
+        <svg class="collapse-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+        <svg class="expand-icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+      </button>
+    </div>
+  </div>
+  <div id="view-only-notice" class="access-notice" role="status">
+    <strong data-i18n="view.readOnly"></strong>
+    <span data-i18n="view.signIn"></span>
+  </div>
+  <div id="edit-access-warning" class="access-warning" role="status" aria-live="polite" data-i18n="view.accessWarning"></div>
+
+  <nav id="scene-nav" class="tour-glass" data-i18n-aria-label="view.navigation" hidden>
+    <button type="button" id="scene-prev" data-i18n-aria-label="view.previous" onclick="stepScene(-1)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div id="scene-current" aria-live="polite" aria-atomic="true">
+      <span id="scene-place"></span><span id="scene-count"></span>
+    </div>
+    <button type="button" id="scene-next" data-i18n-aria-label="view.next" onclick="stepScene(1)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+    <button type="button" id="scene-list-toggle" data-i18n-aria-label="view.sceneList" data-i18n-title="view.sceneList" aria-controls="scene-sidebar" aria-expanded="false" onclick="setSceneListOpen(this.getAttribute('aria-expanded') !== 'true')">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+    </button>
+  </nav>
+  <section id="scene-sidebar" class="tour-glass" data-i18n-aria-label="view.sceneList" hidden>
+    <div class="scene-actions">
+      <button id="scene-refresh-btn" type="button" onclick="refreshSceneList()" data-i18n-title="view.refresh" data-i18n-aria-label="view.refresh">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="23 4 23 10 17 10"/>
+          <polyline points="1 20 1 14 7 14"/>
+          <path d="M3.51 9a9 9 0 0 1 14.13-3.36L23 10"/>
+          <path d="M20.49 15a9 9 0 0 1-14.13 3.36L1 14"/>
+        </svg>
+      </button>
+      <button id="sidebar-back-btn" onclick="goBackFolder()">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 18 9 12 15 6"/>
+        </svg>
+        <span id="sidebar-back-label" data-i18n="view.back"></span>
+      </button>
+      <button data-i18n-scope="manage" id="upload-btn" type="button" onclick="openUploadModal()" title="Upload photos" data-i18n-title="edit.manage.uploadPhotos" aria-label="Upload photos" data-i18n-aria-label="edit.manage.uploadPhotos">
+        <span aria-hidden="true">⬆</span>
+        <span class="scene-action-label-full" data-i18n="edit.manage.uploadPhotos">Upload photos</span>
+        <span class="scene-action-label-compact" aria-hidden="true" data-i18n="edit.manage.add">Add</span>
+      </button>
+      <div data-i18n-scope="manage" id="drive-folder-actions" aria-hidden="true" hidden style="display:none;">
+        <button id="open-folder-btn" type="button" onclick="openCurrentFolderInDrive()" title="Open the scene folder in Google Drive" data-i18n-title="edit.manage.folder" aria-label="Open the scene folder in Google Drive" data-i18n-aria-label="edit.manage.folder" aria-hidden="true" hidden disabled tabindex="-1" style="display:none;">
+          <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13" style="vertical-align:-1px;margin-right:4px;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span class="scene-action-label-full" data-i18n="edit.manage.scenesDrive">Scene folder</span>
+          <span class="scene-action-label-compact" aria-hidden="true" data-i18n="edit.manage.photos">Photos</span>
+        </button>
+        <button id="open-hotspot-folder-btn" class="hotspot-folder-button" type="button" onclick="openHotspotFolderInDrive()" title="Open the hotspot folder in Google Drive" data-i18n-title="edit.manage.hotspotFolder" aria-label="Open the hotspot folder in Google Drive" data-i18n-aria-label="edit.manage.hotspotFolder" aria-hidden="true" aria-busy="false" hidden disabled tabindex="-1" style="display:none;">
+          <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+            <path d="m9 14 2 2 4-4"/>
+          </svg>
+          <span class="scene-action-label-full" data-i18n="edit.manage.attachmentsFolder">Hotspot folder</span>
+          <span class="scene-action-label-compact" aria-hidden="true" data-i18n="edit.manage.files">Files</span>
+        </button>
+      </div>
+    </div>
+    <div id="scene-list"></div>
+  </section>
+  <div data-i18n-scope="manage" id="scene-context-menu">
+    <button type="button" class="scene-context-menu-btn" data-action="settings" data-i18n="edit.manage.settings">Scene settings</button>
+    <button type="button" class="scene-context-menu-btn" data-action="set-home" data-i18n="edit.manage.setHome">Set as home</button>
+    <button type="button" class="scene-context-menu-btn" data-action="properties" data-i18n="edit.manage.properties">View properties</button>
+    <button type="button" class="scene-context-menu-btn" data-action="upload" data-i18n="edit.manage.addPhoto">Add photos</button>
+    <button type="button" class="scene-context-menu-btn" data-action="move-back" data-i18n="edit.manage.moveBack">Move earlier</button>
+    <button type="button" class="scene-context-menu-btn" data-action="move-forward" data-i18n="edit.manage.moveForward">Move later</button>
+    <button type="button" class="scene-context-menu-btn danger" data-action="delete" data-i18n="edit.manage.deletePhoto">Delete photo</button>
+  </div>
+  <div data-i18n-scope="manage" id="scene-settings-backdrop">
+    <div id="scene-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="scene-settings-title" aria-describedby="scene-settings-note" tabindex="-1">
+      <div class="popup-header">
+        <div class="popup-header-left">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3v-4h.09A1.7 1.7 0 0 0 4.6 8.6a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3h4v.09A1.7 1.7 0 0 0 15.4 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.24.37.59.66 1 .82.34.14.71.2 1.08.18H21v4h-.09a1.7 1.7 0 0 0-1.51 1z"/>
+          </svg>
+          <span id="scene-settings-title" class="popup-header-title" data-i18n="edit.manage.settings">Scene settings</span>
+        </div>
+        <button type="button" class="popup-close-btn" aria-label="Close scene settings" data-i18n-aria-label="edit.manage.closeSettings" onclick="closeSceneSettingsModal()">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="scene-settings-body">
+        <div class="scene-settings-reference">
+          <label class="scene-settings-label" for="scene-settings-name" data-i18n="edit.manage.name">Name</label>
+          <input id="scene-settings-name" type="text" class="form-input" required autocomplete="off">
+        </div>
+        <fieldset id="scene-settings-type-fieldset" class="scene-settings-fieldset">
+          <legend data-i18n="edit.manage.type">Type</legend>
+          <label for="scene-settings-type-360" class="scene-settings-choice">
+            <input id="scene-settings-type-360" type="radio" name="scene-settings-type" value="360">
+            <span data-i18n="edit.manage.panorama">360° panorama</span>
+          </label>
+          <label for="scene-settings-type-2d" class="scene-settings-choice">
+            <input id="scene-settings-type-2d" type="radio" name="scene-settings-type" value="2D">
+            <span data-i18n="edit.manage.flat">2D image</span>
+          </label>
+        </fieldset>
+        <fieldset id="scene-settings-north-fieldset" class="scene-settings-fieldset">
+          <legend data-i18n="edit.manage.correction">North offset</legend>
+          <label for="scene-settings-north-auto" class="scene-settings-choice">
+            <input id="scene-settings-north-auto" type="radio" name="scene-settings-north-mode" value="auto">
+            <span data-i18n="edit.manage.auto">Automatic</span>
+          </label>
+          <label for="scene-settings-north-manual" class="scene-settings-choice">
+            <input id="scene-settings-north-manual" type="radio" name="scene-settings-north-mode" value="manual">
+            <span data-i18n="edit.manage.manual">Manual</span>
+          </label>
+          <label for="scene-settings-north-none" class="scene-settings-choice">
+            <input id="scene-settings-north-none" type="radio" name="scene-settings-north-mode" value="none">
+            <span data-i18n="edit.manage.off">No correction</span>
+          </label>
+          <div class="scene-settings-number-row">
+            <label for="scene-settings-north-value" data-i18n="edit.manage.degrees">North offset (degrees)</label>
+            <input id="scene-settings-north-value" type="number" min="0" max="359.999999" step="any" inputmode="decimal" disabled>
+          </div>
+        </fieldset>
+        <p id="scene-settings-note" class="scene-settings-note" data-i18n="edit.manage.xmp">Automatic mode checks the JPEG’s XMP metadata the next time you open it.</p>
+        <p id="scene-settings-error" class="scene-settings-error" role="alert" aria-live="polite"></p>
+      </div>
+      <div class="popup-buttons scene-settings-buttons">
+        <button type="button" class="btn-cancel" onclick="closeSceneSettingsModal()" aria-label="Cancel" data-i18n-aria-label="common.cancel" title="Cancel" data-i18n-title="common.cancel">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>
+        </button>
+        <button type="button" id="scene-settings-save-btn" class="btn-save" onclick="saveSceneSettings()" aria-label="Save" data-i18n-aria-label="common.save" title="Save" data-i18n-title="common.save">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg>
+          <span class="spinner" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+  <div data-i18n-scope="manage" id="scene-properties-backdrop">
+    <div id="scene-properties-dialog" role="dialog" aria-modal="true" aria-labelledby="scene-properties-title">
+      <div class="popup-header">
+        <div class="popup-header-left">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M12 1v6m0 10v6m11-11h-6M7 12H1"/>
+          </svg>
+          <span id="scene-properties-title" class="popup-header-title" data-i18n="edit.manage.photoProperties">Photo properties</span>
+        </div>
+        <button type="button" class="popup-close-btn" onclick="closeScenePropertiesDialog()">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="scene-properties-content" class="scene-properties-list"></div>
+      <div class="popup-buttons" style="margin-top:16px">
+        <button type="button" class="btn-cancel" onclick="closeScenePropertiesDialog()" aria-label="Close" data-i18n-aria-label="common.close" title="Close" data-i18n-title="common.close">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hotspot context menu in edit mode -->
+  <div data-i18n-scope="edit" id="hotspot-context-menu" role="group" aria-label="Hotspot actions" data-i18n-aria-label="edit.actions">
+    <button type="button" class="hs-context-btn" id="hs-ctx-edit-btn" aria-label="Edit" data-i18n-aria-label="edit.edit" title="Edit" data-i18n-title="edit.edit">
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+      </svg>
+    </button>
+    <button type="button" class="hs-context-btn" id="hs-ctx-move-btn" aria-label="Move" data-i18n-aria-label="edit.move" title="Move" data-i18n-title="edit.move">
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M5 9 2 12l3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>
+      </svg>
+    </button>
+    <button type="button" class="hs-context-btn danger" id="hs-ctx-delete-btn" aria-label="Delete" data-i18n-aria-label="edit.delete" title="Delete" data-i18n-title="edit.delete">
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <polyline points="3 6 5 6 21 6"/>
+        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+        <path d="M10 11v6"/><path d="M14 11v6"/>
+        <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+      </svg>
+    </button>
+  </div>
+
+  <button data-i18n-scope="edit" type="button" id="edit-banner" aria-label="Add hotspot" data-i18n-aria-label="edit.add" title="Add hotspot" data-i18n-title="edit.add" aria-pressed="false" onclick="toggleHotspotAddition(event)">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M12 4v16M4 12h16"/>
+    </svg>
+  </button>
+  <button data-i18n-scope="edit" data-i18n="edit.cancelMove" type="button" id="cancel-hotspot-move" onclick="cancelHotspotMove('edit.moveCancelled', { type: 'success', restoreFocus: true })">
+    Cancel move
+  </button>
+
+  <!-- Hotspot editor popup -->
+  <div data-i18n-scope="edit" id="hotspot-popup" role="dialog" aria-modal="false" aria-labelledby="popup-header-title">
+    <div class="popup-header">
+      <div class="popup-header-left">
+        <!-- Map pin icon -->
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+          <circle cx="12" cy="10" r="3"/>
+        </svg>
+        <span id="popup-header-title" class="popup-header-title" data-i18n="edit.addTitle">Add a hotspot</span>
+      </div>
+      <button type="button" class="popup-close-btn" aria-label="Close hotspot form" data-i18n-aria-label="edit.closeForm" onclick="closePopup()">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <div id="hotspot-popup-content">
+    <!-- Type picker for new hotspots -->
+    <div id="hs-type-selector" style="display:none">
+      <div class="hs-type-buttons">
+        <button type="button" class="hs-type-btn" onclick="selectHotspotType('info')">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <span class="hs-type-btn-text">
+            <span class="hs-type-btn-title" data-i18n="edit.info">Information</span>
+            <span class="hs-type-btn-desc" data-i18n="edit.infoHint">Show text, photos, audio and links</span>
+          </span>
+        </button>
+        <button type="button" class="hs-type-btn" onclick="selectHotspotType('quiz')">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+          <span class="hs-type-btn-text">
+            <span class="hs-type-btn-title" data-i18n="common.quiz">Quiz</span>
+            <span class="hs-type-btn-desc" data-i18n="edit.quizHint">Flip a card to reveal the answer</span>
+          </span>
+        </button>
+        <button type="button" class="hs-type-btn" id="hs-jump-type" onclick="selectHotspotType('jump')">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <polyline points="12 8 16 12 12 16"/>
+            <line x1="8" y1="12" x2="16" y2="12"/>
+          </svg>
+          <span class="hs-type-btn-text">
+            <span class="hs-type-btn-title" data-i18n="edit.jump">Jump</span>
+            <span class="hs-type-btn-desc" data-i18n="edit.jumpHint">Go to another scene</span>
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Form for information or jump hotspots -->
+    <div id="hs-form" style="display:none">
+
+      <div id="input-label-group" class="form-group">
+        <label id="input-label-label" class="form-label" for="input-label" data-i18n="edit.label">Label (display name)</label>
+        <input type="text" id="input-label" class="form-input"
+               placeholder="Example: Summit lookout" data-i18n-placeholder="edit.labelExample" maxlength="50" autocomplete="off">
+      </div>
+
+      <!-- Information fields -->
+      <div id="hs-info-fields">
+        <!-- Standard description field for information hotspots -->
+        <div class="form-group" id="hs-desc-group">
+          <label class="form-label" for="input-desc" data-i18n="edit.description">Description</label>
+          <textarea id="input-desc" class="form-textarea"
+                    placeholder="Example: On clear days you can see the city from this lookout at 1,523 m." data-i18n-placeholder="edit.descExample"
+                    maxlength="300"></textarea>
+        </div>
+        <!-- Question and answer fields for quizzes only -->
+        <div id="hs-quiz-desc-group" style="display:none">
+          <div class="form-group">
+            <label class="form-label" for="quiz-input-question" data-i18n="edit.question">Question</label>
+            <textarea id="quiz-input-question" class="form-textarea"
+                      placeholder="Example: How high is this mountain?" data-i18n-placeholder="edit.questionExample"
+                      maxlength="200"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="quiz-input-answer" data-i18n="edit.answer">Answer</label>
+            <textarea id="quiz-input-answer" class="form-textarea"
+                      placeholder="Example: 3,776 m (Mount Fuji)" data-i18n-placeholder="edit.answerExample"
+                      maxlength="200"></textarea>
+          </div>
+        </div>
+        <details id="hs-media">
+          <summary data-i18n="edit.media">Photos and audio</summary>
+          <div class="form-group" id="photo-select-group" style="display:none">
+            <label class="form-label" for="input-photo-id" data-i18n="edit.photo">Photo (optional)</label>
+            <select id="input-photo-id" class="form-select" onchange="onHotspotPhotoSelectChange()"></select>
+            <input id="hotspot-photo-file-input" type="file"
+                   accept=".jpg,.jpeg,image/jpeg,.png,image/png,.webp,image/webp"
+                   hidden tabindex="-1" aria-hidden="true"
+                   onchange="handleHotspotPhotoFileChange(event)"
+                   oncancel="cancelHotspotPhotoPicker()">
+            <div id="hotspot-photo-upload-card" class="hotspot-photo-upload-card" hidden>
+              <img id="hotspot-photo-preview" class="hotspot-photo-preview" alt="Preview of selected photo" data-i18n-alt="edit.photoPreview">
+              <div class="hotspot-photo-details">
+                <span id="hotspot-photo-file-name" class="hotspot-photo-file-name"></span>
+                <span id="hotspot-photo-file-size" class="hotspot-photo-file-size"></span>
+              </div>
+              <div class="hotspot-photo-actions">
+                <button id="hotspot-photo-change-btn" class="hotspot-photo-action" type="button" onclick="openHotspotPhotoPicker()" data-i18n="edit.change">Change</button>
+                <button id="hotspot-photo-clear-btn" class="hotspot-photo-action danger" type="button" onclick="clearHotspotPhotoUpload()" data-i18n="edit.remove">Remove</button>
+              </div>
+            </div>
+            <p id="hotspot-photo-error" class="hotspot-photo-error" role="alert" aria-live="assertive" hidden></p>
+          </div>
+          <div class="form-group" id="audio-attachment-group">
+            <span class="form-label" data-i18n="edit.audio">Audio (optional, one file)</span>
+            <button id="hotspot-audio-open-editor-btn" class="hotspot-audio-open-editor" type="button" onclick="chooseHotspotAudioFile(event.currentTarget)" data-i18n="edit.chooseAudio">Choose audio to edit</button>
+            <input id="hotspot-audio-source-file" type="file" accept="audio/mp4,audio/mpeg,audio/wav,.m4a,.mp3,.wav" hidden>
+            <div id="hotspot-audio-attachment-card" class="hotspot-audio-attachment-card" hidden>
+              <audio id="hotspot-audio-preview" class="hotspot-audio-preview" controls preload="none" aria-label="Preview audio attachment" data-i18n-aria-label="edit.previewAudio" hidden></audio>
+              <div class="hotspot-audio-details">
+                <span id="hotspot-audio-file-name" class="hotspot-audio-file-name"></span>
+                <span id="hotspot-audio-file-meta" class="hotspot-audio-file-meta"></span>
+              </div>
+              <div class="hotspot-audio-actions">
+                <button id="hotspot-audio-change-btn" class="hotspot-audio-action" type="button" onclick="chooseHotspotAudioFile(event.currentTarget)" data-i18n="edit.change">Change</button>
+                <button id="hotspot-audio-remove-btn" class="hotspot-audio-action danger" type="button" onclick="toggleHotspotAudioRemoval()" data-i18n="edit.remove">Remove</button>
+              </div>
+            </div>
+            <p id="hotspot-audio-status" class="hotspot-audio-status" role="status" aria-live="polite"></p>
+            <p id="hotspot-audio-error" class="hotspot-audio-error" role="alert" aria-live="assertive" hidden></p>
+          </div>
+        </details>
+        <details id="hs-link">
+          <summary data-i18n="edit.link">Link</summary>
+          <label class="form-label" for="input-link-url" data-i18n="edit.linkUrl">Link URL (optional)</label>
+          <input type="url" id="input-link-url" class="form-input"
+                 placeholder="https://example.com" maxlength="300" autocomplete="off">
+        </details>
+      </div>
+
+      <!-- Jump fields -->
+      <div id="hs-jump-fields" style="display:none">
+        <div class="form-group">
+          <label class="form-label" for="input-jump-scene" data-i18n="edit.destination">Destination scene</label>
+          <select id="input-jump-scene" class="form-select" required></select>
+          <p class="form-help" data-i18n="edit.destinationHint">Viewers see the destination scene’s name.</p>
+        </div>
+      </div>
+
+      <div id="marker-style-panel" class="marker-style-panel">
+        <button id="marker-style-toggle" type="button" class="marker-style-toggle" aria-expanded="false" onclick="toggleMarkerStylePanel()">
+          <span class="marker-style-toggle-main">
+            <span id="marker-style-preview" class="marker-preview marker-shape-circle marker-color-blue">
+              <span class="hs-marker-core marker-icon-info"></span>
+            </span>
+            <span class="marker-style-toggle-text">
+              <span class="marker-style-toggle-label" data-i18n="edit.appearance">Appearance</span>
+              <span id="marker-style-summary-text" class="marker-style-summary" data-i18n="edit.defaultMarker">Circle · Blue · Information</span>
+            </span>
+          </span>
+          <svg class="marker-style-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </button>
+        <div class="marker-style-controls">
+          <div class="marker-style-control">
+            <label class="form-label" for="marker-shape" data-i18n="edit.shape">Shape</label>
+            <select id="marker-shape" class="form-select">
+              <option value="circle" data-i18n="edit.circle">Circle</option>
+              <option value="square" data-i18n="edit.square">Square</option>
+              <option value="diamond" data-i18n="edit.diamond">Diamond</option>
+            </select>
+          </div>
+          <div class="marker-style-control">
+            <label class="form-label" for="marker-color" data-i18n="edit.color">Color</label>
+            <select id="marker-color" class="form-select">
+              <option value="blue" data-i18n="edit.blue">Blue</option>
+              <option value="cyan" data-i18n="edit.cyan">Light blue</option>
+              <option value="teal" data-i18n="edit.teal">Teal</option>
+              <option value="green" data-i18n="edit.green">Green</option>
+              <option value="lime" data-i18n="edit.lime">Lime</option>
+              <option value="yellow" data-i18n="edit.yellow">Yellow</option>
+              <option value="orange" data-i18n="edit.orange">Orange</option>
+              <option value="red" data-i18n="edit.red">Red</option>
+              <option value="pink" data-i18n="edit.pink">Pink</option>
+              <option value="purple" data-i18n="edit.purple">Purple</option>
+              <option value="gray" data-i18n="edit.gray">Gray</option>
+              <option value="white" data-i18n="edit.white">White</option>
+            </select>
+          </div>
+          <div class="marker-style-control">
+            <label class="form-label" for="marker-icon" data-i18n="edit.icon">Icon</label>
+            <select id="marker-icon" class="form-select">
+              <optgroup label="Basic" data-i18n-aria-label="edit.basic">
+                <option value="info" data-i18n="edit.infoIcon">Information</option>
+                <option value="photo" data-i18n="common.photo">Photo</option>
+                <option value="audio" data-i18n="edit.audioIcon">Audio</option>
+                <option value="link" data-i18n="edit.link">Link</option>
+                <option value="wifi" data-i18n="edit.wifi">Wi-Fi</option>
+                <option value="quiz" data-i18n="common.quiz">Quiz</option>
+                <option value="eye" data-i18n="edit.eye">Observation</option>
+                <option value="warning" data-i18n="edit.warning">Caution</option>
+                <option value="flag" data-i18n="edit.flag">Destination</option>
+              </optgroup>
+              <optgroup label="Nature and local history" data-i18n-aria-label="edit.nature">
+                <option value="animal" data-i18n="edit.animal">Animal</option>
+                <option value="leaf" data-i18n="edit.leaf">Leaf</option>
+                <option value="flower" data-i18n="edit.flower">Flower</option>
+                <option value="historic" data-i18n="edit.historic">Historic site</option>
+              </optgroup>
+              <optgroup id="marker-icon-legacy-group" label="Legacy icons" data-i18n-aria-label="edit.legacy" hidden></optgroup>
+            </select>
+          </div>
+        </div>
+      </div>
+
+    </div>
+    </div>
+
+    <div id="hotspot-popup-footer">
+      <div id="hs-type-footer" class="popup-buttons" style="display:none">
+        <button type="button" class="btn-cancel" onclick="closePopup()" aria-label="Cancel" data-i18n-aria-label="common.cancel" title="Cancel" data-i18n-title="common.cancel">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>
+        </button>
+      </div>
+      <div id="hs-form-footer" class="popup-buttons" style="display:none">
+        <button id="hs-type-back-btn" type="button" class="btn-cancel" onclick="onHotspotTypeBackClick()" style="display:none" aria-label="Back to hotspot types" data-i18n-aria-label="edit.backToType" title="Back to hotspot types" data-i18n-title="edit.backToType">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        </button>
+        <button id="hs-change-position-btn" type="button" class="btn-position" onclick="startHotspotDraftReposition()" aria-label="Adjust position" data-i18n-aria-label="edit.position" title="Adjust position" data-i18n-title="edit.position">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <polyline points="5 9 2 12 5 15"/>
+            <polyline points="9 5 12 2 15 5"/>
+            <polyline points="15 19 12 22 9 19"/>
+            <polyline points="19 9 22 12 19 15"/>
+            <line x1="2" y1="12" x2="22" y2="12"/>
+            <line x1="12" y1="2" x2="12" y2="22"/>
+          </svg>
+        </button>
+        <p id="hs-position-status" class="form-help" aria-live="polite"></p>
+        <button id="hs-back-btn" type="button" class="btn-cancel" onclick="closePopup()" aria-label="Cancel" data-i18n-aria-label="common.cancel" title="Cancel" data-i18n-title="common.cancel">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>
+        </button>
+        <button id="btn-save" type="button" class="btn-save" onclick="onSaveClick()" aria-label="Save" data-i18n-aria-label="edit.save" title="Save" data-i18n-title="edit.save">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg>
+          <span class="spinner" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+    <div id="hs-adjust-bar" role="group" aria-label="Position controls" data-i18n-aria-label="edit.positioning">
+      <span data-i18n="edit.drag">Drag the marker or choose a spot on the photo</span>
+      <button id="hs-position-undo" type="button" class="btn-cancel" aria-label="Undo move" data-i18n-aria-label="edit.undo" title="Undo move" data-i18n-title="edit.undo" onclick="stepHotspotPosition(-1)" disabled>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h10a8 8 0 0 1 8 8v1"/></svg>
+      </button>
+      <button id="hs-position-redo" type="button" class="btn-cancel" aria-label="Redo move" data-i18n-aria-label="edit.redo" title="Redo move" data-i18n-title="edit.redo" onclick="stepHotspotPosition(1)" disabled>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 4 6 6-6 6M21 10H11a8 8 0 0 0-8 8v1"/></svg>
+      </button>
+      <button id="hs-position-cancel" type="button" class="btn-cancel" aria-label="Cancel adjustment" data-i18n-aria-label="edit.cancelPosition" title="Cancel adjustment" data-i18n-title="edit.cancelPosition" onclick="cancelHotspotDraftReposition()">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>
+      </button>
+      <button type="button" class="btn-save" aria-label="Apply position" data-i18n-aria-label="edit.applyPosition" title="Apply position" data-i18n-title="edit.applyPosition" onclick="finishHotspotDraftReposition()">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <!-- HEMISPHERE_AUDIO_EDITOR_UI_START -->
+<dialog data-i18n-scope="edit" id="hotspot-audio-editor-dialog" class="hemisphere-audio-editor-dialog" aria-labelledby="hotspot-audio-editor-title" aria-describedby="hotspot-audio-editor-description">
+  <header class="hae-modal-header">
+    <div>
+      <h2 id="hotspot-audio-editor-title" data-i18n="edit.editorTitle">Edit hotspot audio</h2>
+      <p id="hotspot-audio-editor-description" class="hae-visually-hidden" data-i18n="edit.editorDescription">Select 0.5 to 120 seconds of audio to create an MP3.</p>
+    </div>
+    <button type="button" class="hae-icon-button" onclick="closeHotspotAudioEditor()" aria-label="Close audio editor" data-i18n-aria-label="edit.closeEditor"><svg aria-hidden="true"><use href="#hae-icon-close"></use></svg></button>
+  </header>
+  <div class="hae-modal-body">
+<svg class="hae-svg-defs" aria-hidden="true" focusable="false">
+      <symbol id="hae-icon-audio" viewBox="0 0 24 24"><path d="M14 4v11.5a3.5 3.5 0 1 1-2-3.16V7l8-2v8.5a3.5 3.5 0 1 1-2-3.16V2z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="hae-icon-folder" viewBox="0 0 24 24"><path d="M3 6.5h6l2 2h10v9.75A1.75 1.75 0 0 1 19.25 20h-14A1.75 1.75 0 0 1 3.5 18.25V6.5Z"/><path d="M3.5 9h17"/></symbol>
+      <symbol id="hae-icon-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.8 9.2a2.35 2.35 0 1 1 3.72 1.91c-.98.73-1.52 1.13-1.52 2.39"/><path d="M12 16.7h.01"/></symbol>
+      <symbol id="hae-icon-play" viewBox="0 0 24 24"><path d="m9 6 8 6-8 6V6Z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="hae-icon-stop" viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="8" rx="1" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="hae-icon-check" viewBox="0 0 24 24"><path d="m6 12 3.5 3.5L18 7"/><circle cx="12" cy="12" r="8.5"/></symbol>
+      <symbol id="hae-icon-attach" viewBox="0 0 24 24"><path d="m9.5 12.5 5.7-5.7a3 3 0 0 1 4.3 4.2l-7.8 7.8a5 5 0 0 1-7.1-7.1l7.5-7.5"/><path d="m7.4 14.6 7.1-7.1"/></symbol>
+      <symbol id="hae-icon-adjust" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="1.5" fill="currentColor"/><circle cx="15" cy="12" r="1.5" fill="currentColor"/><circle cx="11" cy="17" r="1.5" fill="currentColor"/></symbol>
+      <symbol id="hae-icon-close" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
+      <symbol id="hae-icon-rewind" viewBox="0 0 24 24"><path d="m11 7-5 5 5 5M18 7l-5 5 5 5"/></symbol>
+      <symbol id="hae-icon-start" viewBox="0 0 24 24"><path d="M7 5v14M17 7l-5 5 5 5"/></symbol>
+      <symbol id="hae-icon-end" viewBox="0 0 24 24"><path d="M17 5v14M7 7l5 5-5 5"/></symbol>
+      <symbol id="hae-icon-span" viewBox="0 0 24 24"><path d="M5 12h14m-3-3 3 3-3 3M8 9l-3 3 3 3"/></symbol>
+      <symbol id="hae-icon-position" viewBox="0 0 24 24"><path d="M12 5v14M8 8l4-3 4 3"/></symbol>
+      <symbol id="hae-icon-total" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="hae-icon-spinner" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-7.3 4.7"/></symbol>
+    </svg>
+
+    <main class="hae-app" data-hemisphere-audio-editor>
+      <section class="hae-card" aria-label="Audio editor" data-i18n-aria-label="edit.editor">
+        <section class="hae-empty" data-hae-empty>
+          <div class="hae-empty-toolbar"><button class="hae-icon-button" type="button" data-hae-help-open aria-label="Open help" data-i18n-aria-label="edit.helpOpen"><svg aria-hidden="true"><use href="#hae-icon-help"></use></svg></button></div>
+          <label class="hae-file-card" for="hae-audio-file" aria-describedby="hae-input-limits">
+            <svg aria-hidden="true"><use href="#hae-icon-audio"></use></svg>
+            <span class="hae-file-card-formats">M4A / MP3 / WAV</span>
+            <span id="hae-input-limits" class="hae-file-card-limits"><span data-i18n="edit.recommended">Recommended: up to 5 min and 50 MB</span><br><span data-i18n="edit.limits">Maximum: 10 min and 200 MB</span></span>
+          </label>
+          <input id="hae-audio-file" class="hae-visually-hidden" type="file" accept="audio/mp4,audio/mpeg,audio/wav,.m4a,.mp3,.wav">
+        </section>
+
+        <section class="hae-status" data-hae-loading hidden aria-live="polite"><svg class="hae-spinner" aria-hidden="true"><use href="#hae-icon-spinner"></use></svg><span data-hae-loading-file></span></section>
+        <section class="hae-status hae-status-error" data-hae-error hidden aria-live="assertive"><span data-hae-error-message></span><button class="hae-icon-button" type="button" data-hae-error-choose aria-label="Choose another audio file" data-i18n-aria-label="edit.replaceAudio"><svg aria-hidden="true"><use href="#hae-icon-folder"></use></svg></button></section>
+
+        <section class="hae-editor" data-hae-editor hidden aria-label="Edit audio selection" data-i18n-aria-label="edit.trim">
+          <header class="hae-file-bar">
+            <div class="hae-file-info"><strong data-hae-file-name></strong><span data-hae-file-meta></span></div>
+            <div class="hae-file-actions"><button class="hae-icon-button" type="button" data-hae-choose-another aria-label="Choose another audio file" data-i18n-aria-label="edit.replaceAudio"><svg aria-hidden="true"><use href="#hae-icon-folder"></use></svg></button><button class="hae-icon-button" type="button" data-hae-help-open aria-label="Open help" data-i18n-aria-label="edit.helpOpen"><svg aria-hidden="true"><use href="#hae-icon-help"></use></svg></button></div>
+          </header>
+          <p class="hae-warning" data-hae-warning hidden></p>
+
+          <div class="hae-editor-layout" data-hae-editor-layout>
+            <section class="hae-wave-panel hae-full-panel" data-hae-full-panel aria-label="Full waveform" data-i18n-aria-label="edit.fullWave">
+              <canvas class="hae-waveform" data-hae-waveform="full" aria-label="Full waveform. Click or drag to move the playhead." data-i18n-aria-label="edit.waveHint"></canvas>
+              <div class="hae-playhead hae-full-playhead" data-hae-full-playhead role="slider" tabindex="0" aria-label="Playback position" data-i18n-aria-label="edit.playhead"></div>
+            </section>
+            <section class="hae-full-controls" data-hae-full-controls aria-label="Playback controls" data-i18n-aria-label="edit.controls">
+              <div class="hae-operation-bar" aria-label="Playback controls" data-i18n-aria-label="edit.controls"><button class="hae-icon-button" type="button" data-hae-reset-playhead aria-label="Return to the beginning" data-i18n-aria-label="edit.rewind"><svg aria-hidden="true"><use href="#hae-icon-rewind"></use></svg></button><button class="hae-icon-button hae-icon-button-primary" type="button" data-hae-play="full" aria-label="Play from current position" data-i18n-aria-label="edit.play" aria-pressed="false"><svg aria-hidden="true"><use href="#hae-icon-play"></use></svg></button></div>
+              <div class="hae-full-time-row"><span aria-label="Current position" data-i18n-aria-label="edit.currentTime"><svg aria-hidden="true"><use href="#hae-icon-position"></use></svg><output data-hae-playhead></output></span><span aria-label="Total duration" data-i18n-aria-label="edit.totalTime"><svg aria-hidden="true"><use href="#hae-icon-total"></use></svg><output data-hae-total-time></output></span></div><span class="hae-visually-hidden" data-hae-playback-status aria-live="polite"></span>
+            </section>
+            <section class="hae-detail-panel" data-hae-detail-panel aria-label="Waveform detail" data-i18n-aria-label="edit.detailWave">
+              <div class="hae-ruler" aria-hidden="true" data-hae-ruler></div>
+              <div class="hae-detail-waveform" data-hae-range-track>
+                <canvas class="hae-waveform" data-hae-waveform="detail" aria-label="Detailed waveform of the selection" data-i18n-aria-label="edit.detailHint"></canvas>
+                <div class="hae-playhead hae-detail-playhead" data-hae-detail-playhead aria-hidden="true"></div>
+                <div class="hae-selection" data-hae-selection tabindex="0" role="button" aria-label="Move selection" data-i18n-aria-label="edit.moveSelection" aria-describedby="hae-range-instructions"><span class="hae-handle hae-handle-start" data-hae-handle="start" tabindex="0" role="slider" aria-label="Start position" data-i18n-aria-label="edit.startPosition"></span><span class="hae-selection-fill" aria-hidden="true"></span><span class="hae-handle hae-handle-end" data-hae-handle="end" tabindex="0" role="slider" aria-label="End position" data-i18n-aria-label="edit.endPosition"></span></div>
+              </div>
+              <span id="hae-range-instructions" class="hae-visually-hidden" data-i18n="edit.rangeInstructions">Drag the center to move the selection or the handles to adjust its boundaries.</span><span id="hae-time-instructions" class="hae-visually-hidden" data-i18n="edit.timeInstructions">Click a number to type a time, or drag left or right to adjust it by 0.1 seconds. Hold Shift for 1-second steps.</span>
+            </section>
+            <aside class="hae-range-controls" data-hae-range-controls aria-label="Selection controls" data-i18n-aria-label="edit.rangeControls">
+              <div class="hae-range-primary"><div class="hae-time-row" aria-label="Selection duration" data-i18n-aria-label="edit.duration"><span><svg aria-hidden="true"><use href="#hae-icon-start"></use></svg><input class="hae-time-input" data-hae-start-time type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Start time" data-i18n-aria-label="edit.startTime" aria-describedby="hae-time-instructions"></span><span><svg aria-hidden="true"><use href="#hae-icon-end"></use></svg><input class="hae-time-input" data-hae-end-time type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="End time" data-i18n-aria-label="edit.endTime" aria-describedby="hae-time-instructions"></span><span><svg aria-hidden="true"><use href="#hae-icon-span"></use></svg><input class="hae-time-input" data-hae-duration type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Selection duration" data-i18n-aria-label="edit.duration" aria-describedby="hae-time-instructions"></span></div>
+                <div class="hae-operation-bar" aria-label="Trim controls" data-i18n-aria-label="edit.trimControls"><button class="hae-icon-button" type="button" data-hae-play="selection" aria-label="Play selection" data-i18n-aria-label="edit.playSelection" aria-pressed="false"><svg aria-hidden="true"><use href="#hae-icon-play"></use></svg></button><button class="hae-icon-button hae-icon-button-primary hae-text-button" type="button" data-hae-confirm aria-label="Convert selection to MP3" data-i18n-aria-label="edit.encode"><svg aria-hidden="true"><use href="#hae-icon-check"></use></svg><span data-i18n="edit.createAudio">Create MP3</span></button><button class="hae-icon-button" type="button" data-hae-cancel aria-label="Cancel and close audio" data-i18n-aria-label="edit.cancelAudio"><svg aria-hidden="true"><use href="#hae-icon-close"></use></svg></button></div>
+              </div>
+              <section class="hae-loudness-panel" data-hae-loudness-panel aria-label="Volume" data-i18n-aria-label="edit.loudness">
+                <div class="hae-loudness-top"><label class="hae-auto-switch"><input type="checkbox" data-hae-loudness-enabled aria-label="Automatic volume adjustment" data-i18n-aria-label="edit.autoVolume" checked><span class="hae-auto-track" aria-hidden="true" data-i18n="edit.auto">Auto</span></label><span class="hae-loudness-status" data-hae-loudness-status aria-live="polite"></span></div>
+                <fieldset class="hae-preset-group" data-hae-loudness-presets><legend class="hae-visually-hidden" data-i18n="edit.volumeTarget">Target volume</legend><input class="hae-segment-input" id="hae-preset-small" data-hae-loudness-preset type="radio" name="hae-loudness-preset" value="small" aria-label="Quieter" data-i18n-aria-label="edit.quieter"><label for="hae-preset-small" data-i18n="edit.low">Low</label><input class="hae-segment-input" id="hae-preset-medium" data-hae-loudness-preset type="radio" name="hae-loudness-preset" value="medium" aria-label="Normal" data-i18n-aria-label="edit.normal" checked><label for="hae-preset-medium" data-i18n="edit.normal">Normal</label><input class="hae-segment-input" id="hae-preset-large" data-hae-loudness-preset type="radio" name="hae-loudness-preset" value="large" aria-label="Louder" data-i18n-aria-label="edit.louder"><label for="hae-preset-large" data-i18n="edit.high">High</label></fieldset>
+                <div class="hae-manual-gain"><input data-hae-manual-gain type="range" min="-6" max="6" step="0.5" value="0" aria-label="Fine-tune volume" data-i18n-aria-label="edit.gain"><output data-hae-manual-gain-value></output><button class="hae-icon-button hae-manual-reset" type="button" data-hae-manual-reset aria-label="Reset volume adjustment" data-i18n-aria-label="edit.resetGain"><svg aria-hidden="true"><use href="#hae-icon-adjust"></use></svg></button></div>
+              </section>
+              <p class="hae-encode-message" data-hae-encode-message hidden aria-live="polite"></p>
+              <section class="hae-result" data-hae-result hidden aria-label="Generated MP3" data-i18n-aria-label="edit.result"><span class="hae-result-name" data-hae-result-name></span><span class="hae-result-meta" data-hae-result-range></span><audio class="hae-result-audio" data-hae-result-audio controls preload="metadata" aria-label="Preview generated MP3" data-i18n-aria-label="edit.playResult"></audio><div class="hae-operation-bar"><button id="hotspot-audio-attach-result" class="hae-icon-button hae-icon-button-primary hae-result-attach" type="button" data-hae-attach onclick="attachHotspotAudioEditorResult()" aria-label="Attach generated MP3 to hotspot" data-i18n-aria-label="edit.attachResult" title="Attach generated MP3 to hotspot" data-i18n-title="edit.attachResult" disabled><svg aria-hidden="true"><use href="#hae-icon-attach"></use></svg><span data-i18n="edit.attachAudio">Attach audio</span></button><button class="hae-icon-button" type="button" data-hae-adjust aria-label="Adjust selection" data-i18n-aria-label="edit.adjust" title="Adjust selection" data-i18n-title="edit.adjust"><svg aria-hidden="true"><use href="#hae-icon-adjust"></use></svg></button></div></section>
+            </aside>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <dialog class="hae-help-dialog" data-hae-help-dialog aria-labelledby="hae-help-title">
+      <div class="hae-help-heading"><h2 id="hae-help-title" data-i18n="edit.helpTitle">How to edit audio</h2><button class="hae-icon-button" type="button" data-hae-help-close aria-label="Close help" data-i18n-aria-label="edit.closeHelp"><svg aria-hidden="true"><use href="#hae-icon-close"></use></svg></button></div>
+      <div class="hae-help-content">
+        <section class="hae-help-section" aria-labelledby="hae-help-icons-title">
+          <h3 id="hae-help-icons-title" data-i18n="edit.icon">Icon</h3>
+          <div class="hae-help-icon-list" data-hae-help-icon-list>
+            <div class="hae-help-icon-item" data-hae-help-icon-item><svg aria-hidden="true"><use href="#hae-icon-folder"></use></svg><p><strong data-i18n="edit.folder">Folder</strong><span data-i18n="edit.replaceAudio">Choose another audio file</span></p></div>
+            <div class="hae-help-icon-item" data-hae-help-icon-item><svg aria-hidden="true"><use href="#hae-icon-rewind"></use></svg><p><strong data-i18n="edit.beginning">Rewind</strong><span data-i18n="edit.rewind">Return to the beginning</span></p></div>
+            <div class="hae-help-icon-item" data-hae-help-icon-item><svg aria-hidden="true"><use href="#hae-icon-play"></use></svg><p><strong data-i18n="edit.togglePlayback">Play / stop</strong><span data-i18n="edit.playbackHint">Play the full track or the selection. Press again to stop.</span></p></div>
+            <div class="hae-help-icon-item" data-hae-help-icon-item><svg aria-hidden="true"><use href="#hae-icon-start"></use></svg><p><strong data-i18n="edit.startPosition">Start position</strong><span data-i18n="edit.startHint">Start time of the clip</span></p></div>
+            <div class="hae-help-icon-item" data-hae-help-icon-item><svg aria-hidden="true"><use href="#hae-icon-end"></use></svg><p><strong data-i18n="edit.endPosition">End position</strong><span data-i18n="edit.endHint">End time of the clip</span></p></div>
+            <div class="hae-help-icon-item" data-hae-help-icon-item><svg aria-hidden="true"><use href="#hae-icon-span"></use></svg><p><strong data-i18n="edit.arrows">Double arrow</strong><span data-i18n="edit.durationHint">Length of the clip</span></p></div>
+            <div class="hae-help-icon-item" data-hae-help-icon-item><svg aria-hidden="true"><use href="#hae-icon-check"></use></svg><p><strong data-i18n="edit.check">Check mark</strong><span data-i18n="edit.encodeHint">Convert the selection to MP3</span></p></div>
+            <div class="hae-help-icon-item" data-hae-help-icon-item><svg aria-hidden="true"><use href="#hae-icon-close"></use></svg><p><strong>×</strong><span data-i18n="edit.closeAudio">Close audio</span></p></div>
+            <div class="hae-help-icon-item" data-hae-help-icon-item><svg aria-hidden="true"><use href="#hae-icon-attach"></use></svg><p><strong data-i18n="edit.attach">Attach</strong><span data-i18n="edit.attachHint">Attach the generated MP3 to the hotspot</span></p></div>
+            <div class="hae-help-icon-item" data-hae-help-icon-item><svg aria-hidden="true"><use href="#hae-icon-adjust"></use></svg><p><strong data-i18n="edit.adjustLabel">Adjust</strong><span data-i18n="edit.adjustHint">Change the selection or settings</span></p></div>
+          </div>
+        </section>
+        <section class="hae-help-section" aria-labelledby="hae-help-waveform-title">
+          <h3 id="hae-help-waveform-title" data-i18n="edit.waveHelp">Using the waveform</h3>
+          <div class="hae-help-copy"><p data-i18n="edit.moveHelp">Drag the center of the selection to move it.</p><p data-i18n="edit.resizeHelp">Drag either edge to change the start or end.</p><p data-i18n="edit.timeHelp">Type a time or drag it left or right.</p></div>
+        </section>
+        <section class="hae-help-section" aria-labelledby="hae-help-loudness-title">
+          <h3 id="hae-help-loudness-title" data-i18n="edit.loudness">Volume</h3>
+          <div class="hae-help-copy"><p data-i18n="edit.autoHelp">Turn on Auto to even out volume differences between tracks.</p><p data-i18n="edit.targetHelp">Choose Low, Normal or High and fine-tune the volume with the slider.</p></div>
+        </section>
+        <section class="hae-help-section" aria-labelledby="hae-help-trim-title">
+          <h3 id="hae-help-trim-title" data-i18n="edit.trimHelp">Trimming</h3>
+          <div class="hae-help-copy"><p data-i18n="edit.durationHelp">Select a clip between 0.5 and 120 seconds long.</p><p data-i18n="edit.encodeHelp">Longer clips may take more time to convert to MP3.</p><p data-i18n="edit.privacyHelp">Audio is processed in your browser.</p></div>
+        </section>
+      </div>
+    </dialog>
+  </div>
+</dialog>
+  <!-- HEMISPHERE_AUDIO_EDITOR_UI_END -->
+
+  <!-- Toast notification -->
+  <div id="toast">
+    <svg id="toast-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="20 6 9 17 4 12"/>
+    </svg>
+    <span id="toast-msg"></span>
+  </div>
+
+</div><!-- #ui-overlay -->
+
+<!-- Hotspot photo lightbox, independent of the photo preview in the editor -->
+<div id="photo-lightbox" class="photo-lightbox" role="dialog" aria-modal="true" aria-labelledby="photo-lightbox-title" hidden>
+  <div id="photo-lightbox-backdrop" class="photo-lightbox-backdrop" aria-hidden="true" onclick="closePhotoLightbox()"></div>
+  <div class="photo-lightbox-shell">
+    <h2 id="photo-lightbox-title" class="visually-hidden" data-i18n="view.lightbox"></h2>
+    <div class="photo-lightbox-toolbar" role="toolbar" data-i18n-aria-label="view.zoomControls">
+      <button id="photo-lightbox-zoom-out" type="button" onclick="zoomPhotoLightbox(-1)" data-i18n-aria-label="view.zoomOutPhoto" data-i18n-title="view.zoomOut">−</button>
+      <button id="photo-lightbox-reset" type="button" onclick="resetPhotoLightboxView()" data-i18n-aria-label="view.resetPhoto" data-i18n-title="view.resetZoom" data-i18n="view.reset"></button>
+      <button id="photo-lightbox-zoom-in" type="button" onclick="zoomPhotoLightbox(1)" data-i18n-aria-label="view.zoomInPhoto" data-i18n-title="view.zoomIn">＋</button>
+      <button id="photo-lightbox-close" type="button" onclick="closePhotoLightbox()" data-i18n-aria-label="view.closePhoto" data-i18n-title="common.close">×</button>
+    </div>
+    <div id="photo-lightbox-stage" class="photo-lightbox-stage" data-i18n-aria-label="view.panPhoto">
+      <img id="photo-lightbox-image" alt="" draggable="false">
+    </div>
+  </div>
+</div>
+
+<!-- =============================================
+     Quiz dialog with a question mark icon
+============================================= -->
+<div id="quiz-modal-overlay" class="hidden" role="dialog" aria-modal="true" data-i18n-aria-label="common.quiz">
+  <div class="quiz-card-container">
+    <div class="quiz-card" id="quiz-card">
+      <div class="quiz-card-front">
+        <h3 id="quiz-card-title"></h3>
+        <p id="quiz-card-question"></p>
+        <span class="flip-hint" data-i18n="view.quizHint"></span>
+      </div>
+      <div class="quiz-card-back" aria-hidden="true" inert>
+        <h3 data-i18n="view.answer"></h3>
+        <p id="quiz-card-answer"></p>
+        <a id="quiz-card-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden" data-i18n="view.learnMore"></a>
+      </div>
+    </div>
+    <button id="quiz-flip-button" type="button" aria-controls="quiz-card" aria-expanded="false" data-i18n="view.showAnswer"></button>
+  </div>
+  <button id="quiz-modal-close" type="button" data-i18n-aria-label="view.closeQuiz">×</button>
+</div>
+
+<dialog data-i18n-scope="manage" id="members-panel" aria-labelledby="members-title" onkeydown="event.stopPropagation()" oncancel="closeMembersPanel()">
+  <div class="popup-header">
+    <h2 class="popup-header-title" id="members-title" data-i18n="edit.manage.members">Manage members</h2>
+    <button type="button" class="popup-close-btn" aria-label="Close member management" data-i18n-aria-label="edit.manage.closeMembers" onclick="closeMembersPanel()">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div id="members-content" tabindex="-1"></div>
+  <div id="members-actions"></div>
+</dialog>
+
+<!-- Share dialog -->
+<div id="embed-modal-backdrop" onclick="closeEmbedModal()"></div>
+<div id="embed-modal" role="dialog" aria-modal="true" aria-labelledby="embed-modal-title">
+  <div class="embed-modal-header">
+    <span id="embed-modal-title" data-i18n="view.share"></span>
+    <button class="embed-modal-close" onclick="closeEmbedModal()" data-i18n-title="common.close" data-i18n-aria-label="common.close">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
+  <div class="embed-modal-body">
+    <div class="embed-section">
+      <div class="share-option-title" data-i18n="view.format"></div>
+      <div class="share-segment share-icon-segment">
+        <label class="share-icon-option" data-i18n-title="view.copyUrl">
+          <input type="radio" name="share-format" value="url" checked onchange="updateShareOutput()">
+          <span class="share-format-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+            </svg>
+          </span>
+          <span>URL</span>
+        </label>
+        <label class="share-icon-option" data-i18n-title="view.embedHint">
+          <input type="radio" name="share-format" value="iframe" onchange="updateShareOutput()">
+          <span class="share-format-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="16 18 22 12 16 6"/>
+              <polyline points="8 6 2 12 8 18"/>
+            </svg>
+          </span>
+          <span data-i18n="view.embed"></span>
+        </label>
+        <label class="share-icon-option" data-i18n-title="view.qrHint">
+          <input type="radio" name="share-format" value="qr" onchange="updateShareOutput()">
+          <span class="share-format-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M3 3h7v7H3V3zm2 2v3h3V5H5zm9-2h7v7h-7V3zm2 2v3h3V5h-3zM3 14h7v7H3v-7zm2 2v3h3v-3H5zm9-2h2v2h-2v-2zm4 0h3v2h-3v-2zm-4 4h2v3h-2v-3zm4 1h1v-1h2v3h-3v-2zm-1-3h1v2h-1v-2z"/>
+            </svg>
+          </span>
+          <span>QR</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="embed-section">
+      <div class="share-option-title" data-i18n="view.delivery"></div>
+      <div class="share-segment share-compact-segment">
+        <label class="share-compact-option" data-i18n-title="view.directHint">
+          <input type="radio" name="share-delivery" value="direct" onchange="updateShareOutput()">
+          <span class="share-choice-main" data-i18n="view.direct"></span>
+          <span class="share-choice-sub" data-i18n="view.fast"></span>
+        </label>
+        <label class="share-compact-option" data-i18n-title="view.autoHint">
+          <input type="radio" name="share-delivery" value="auto" checked onchange="updateShareOutput()">
+          <span class="share-choice-main" data-i18n="view.auto"></span>
+          <span class="share-choice-sub" data-i18n="view.recommended"></span>
+        </label>
+        <label class="share-compact-option" data-i18n-title="view.compatibleHint">
+          <input type="radio" name="share-delivery" value="base64" onchange="updateShareOutput()">
+          <span class="share-choice-main" data-i18n="view.compatible"></span>
+          <span class="share-choice-sub" data-i18n="view.fixed"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="embed-section">
+      <div class="share-option-title" data-i18n="view.target"></div>
+      <div class="share-segment share-compact-segment">
+        <label class="share-compact-option" data-i18n-title="view.homeHint">
+          <input type="radio" name="share-target" value="home" checked onchange="updateShareOutput()">
+          <span class="share-choice-main" data-i18n="view.startHome"></span>
+          <span class="share-choice-sub" data-i18n="view.homePhoto"></span>
+        </label>
+        <label class="share-compact-option" data-i18n-title="view.sceneHint">
+          <input type="radio" name="share-target" value="scene" onchange="updateShareOutput()">
+          <span class="share-choice-main" data-i18n="common.photo"></span>
+          <span class="share-choice-sub" data-i18n="view.thisPhoto"></span>
+        </label>
+        <label class="share-compact-option" data-i18n-title="view.viewHint">
+          <input type="radio" name="share-target" value="view" onchange="updateShareOutput()">
+          <span class="share-choice-main" data-i18n="view.view"></span>
+          <span class="share-choice-sub" data-i18n="view.direction"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="embed-section">
+      <div class="embed-section-label">
+        <span id="share-output-label" class="embed-badge embed-badge-public" data-i18n="view.shareUrl"></span>
+        <span class="embed-section-desc" data-i18n="view.viewOnlyLink"></span>
+      </div>
+      <div id="share-qr-panel" class="share-qr-panel" hidden>
+        <div id="share-qr-code" class="share-qr-code" data-i18n-aria-label="view.qr"></div>
+        <p id="share-qr-note" class="share-qr-note" data-i18n="view.qrNote"></p>
+        <button class="embed-copy-btn share-qr-copy-btn" onclick="copyShareOutput()" data-i18n-title="view.copyUrl">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+          </svg>
+          <span data-i18n="view.copyUrl"></span>
+        </button>
+      </div>
+      <div id="share-output-row" class="embed-code-row">
+        <textarea aria-labelledby="share-output-label" id="share-output" class="embed-textarea" readonly spellcheck="false"></textarea>
+        <button class="embed-copy-btn" onclick="copyShareOutput()" data-i18n-title="view.copy">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+          </svg>
+          <span data-i18n="view.copy"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Upload dialog -->
+<div data-i18n-scope="manage" id="upload-modal">
+  <div id="upload-modal-inner">
+    <h3 data-i18n="edit.manage.uploadPhotos">Upload photos</h3>
+    <input type="file" id="upload-file-input" accept="image/*" multiple>
+    <div class="upload-type-row">
+      <span class="upload-type-label" data-i18n="edit.manage.uploadType">Type</span>
+      <div class="upload-type-options">
+        <label><input type="radio" name="upload-type" value="360" checked> <span data-i18n="edit.manage.panorama">360° panorama</span></label>
+        <label><input type="radio" name="upload-type" value="2d"> <span data-i18n="edit.manage.map">2D map</span></label>
+      </div>
+    </div>
+    <div class="upload-home-row">
+      <label for="upload-set-home"><input id="upload-set-home" type="checkbox" disabled> <span data-i18n="edit.manage.makeHome">Set this image as home</span></label>
+      <p id="upload-home-help" data-i18n="edit.manage.rootOnly">Only available for uploads to the root folder.</p>
+    </div>
+    <p id="upload-status"></p>
+    <div class="upload-btns">
+      <button type="button" class="btn-upload-cancel" onclick="closeUploadModal()" data-i18n="common.cancel">Cancel</button>
+      <button type="button" id="upload-confirm-btn" onclick="onUploadConfirm()" data-i18n="edit.manage.confirm">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script>
+window.__EDIT_ACCESS__ = <?!= JSON.stringify(editAccess) ?>;
+</script>
+
+<?!= include("App") ?>
+</body>
+</html>

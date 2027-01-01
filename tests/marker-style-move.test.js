@@ -3,14 +3,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { createI18n, clientBindings, japaneseText } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
-const app = fs.readFileSync(path.join(rootDir, 'app.html'), 'utf8');
+const app = fs.readFileSync(path.join(rootDir, 'App.html'), 'utf8');
 const code = fs.readFileSync(path.join(rootDir, 'Code.js'), 'utf8');
-const index = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
-const styles = fs.readFileSync(path.join(rootDir, 'styles.html'), 'utf8');
-const readmeJa = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
-const readmeEn = fs.readFileSync(path.join(rootDir, 'README.en.md'), 'utf8');
+const index = fs.readFileSync(path.join(rootDir, 'Index.html'), 'utf8');
+const styles = fs.readFileSync(path.join(rootDir, 'Styles.html'), 'utf8');
+const readmeJa = fs.readFileSync(path.join(rootDir, 'README.ja.md'), 'utf8');
+const readmeEn = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
 
 const EXPECTED_SHAPES = ['circle', 'square', 'diamond'];
 const EXPECTED_COLORS = ['blue', 'cyan', 'teal', 'green', 'lime', 'yellow', 'orange', 'red', 'pink', 'purple', 'gray', 'white'];
@@ -20,6 +21,15 @@ const EXPECTED_SELECTABLE_ICONS = [
 ];
 const EXPECTED_LEGACY_ICONS = ['video'];
 const EXPECTED_SUPPORTED_ICONS = EXPECTED_SELECTABLE_ICONS.concat(EXPECTED_LEGACY_ICONS);
+
+function toastContext(toasts) {
+  return {
+    I18n: createI18n(),
+    showToast(message, type) {
+      toasts.push([typeof message === 'function' ? message() : message, type]);
+    }
+  };
+}
 
 function getFunctionSource(source, functionName) {
   const start = source.indexOf(`function ${functionName}(`);
@@ -71,13 +81,17 @@ function selectOptionValues(selectId) {
 }
 
 function selectOptgroups(selectId) {
+  const i18n = createI18n();
+  const en = createI18n('en');
   const match = index.match(new RegExp(`<select id="${selectId}"[\\s\\S]*?<\\/select>`));
   assert.ok(match, `${selectId} should exist`);
   return Array.from(match[0].matchAll(/<optgroup([^>]*)>([\s\S]*?)<\/optgroup>/g), (group) => {
-    const label = group[1].match(/label="([^"]+)"/);
+    const label = group[1].match(/\sdata-i18n-aria-label="([^"]+)"/);
+    assert.ok(label, 'each optgroup must provide a translatable label');
+    assert.equal(group[1].match(/\slabel="([^"]+)"/)[1], en.t(label[1]));
     const id = group[1].match(/id="([^"]+)"/);
     return {
-      label: label ? label[1] : '',
+      label: i18n.t(label[1]),
       id: id ? id[1] : '',
       hidden: /(?:^|\s)hidden(?:\s|$|=)/.test(group[1]),
       values: Array.from(group[2].matchAll(/<option value="([^"]+)"/g), (option) => option[1])
@@ -100,12 +114,16 @@ test('client marker catalogs match the server selectable and supported values', 
 });
 
 test('client marker catalogs expose the exact Japanese labels and no star entry', () => {
-  assert.deepEqual(readVarObject('MARKER_SHAPE_LABELS'), {
+  const i18n = createI18n();
+  function labels(name) {
+    return Object.fromEntries(Object.entries(readVarObject(name)).map(([key, id]) => [key, i18n.t(id)]));
+  }
+  assert.deepEqual(labels('MARKER_SHAPE_LABELS'), {
     circle: '丸',
     square: '四角',
     diamond: '菱形'
   });
-  assert.deepEqual(readVarObject('MARKER_COLOR_LABELS'), {
+  assert.deepEqual(labels('MARKER_COLOR_LABELS'), {
     blue: '青',
     cyan: '水色',
     teal: '青緑',
@@ -119,7 +137,7 @@ test('client marker catalogs expose the exact Japanese labels and no star entry'
     gray: '灰',
     white: '白'
   });
-  assert.deepEqual(readVarObject('MARKER_ICON_LABELS'), {
+  assert.deepEqual(labels('MARKER_ICON_LABELS'), {
     info: '情報',
     photo: '写真',
     link: 'リンク',
@@ -156,7 +174,7 @@ test('new marker selector lists exactly thirteen icons including audio in the sp
       label: '旧アイコン', id: 'marker-icon-legacy-group', hidden: true, values: []
     }
   ]);
-  assert.match(index, /<option value="info" selected>|<option value="info">情報<\/option>/);
+  assert.equal(japaneseText(index.match(/<option[^>]*value="info"[^>]*>[^<]*/)[0]), '情報');
   assert.doesNotMatch(index, /<option value="star">/);
 });
 
@@ -262,6 +280,7 @@ test('legacy edit options are injected only for video while audio remains a norm
     LEGACY_MARKER_ICONS: EXPECTED_LEGACY_ICONS,
     SUPPORTED_MARKER_ICONS: EXPECTED_SUPPORTED_ICONS,
     MARKER_ICON_LABELS: readVarObject('MARKER_ICON_LABELS'),
+    I18n: createI18n(),
     document: {
       getElementById(id) {
         if (id === 'marker-icon') return select;
@@ -270,7 +289,7 @@ test('legacy edit options are injected only for video while audio remains a norm
       },
       createElement(tagName) {
         assert.equal(tagName, 'option');
-        return { value: '', textContent: '' };
+        return { value: '', textContent: '', setAttribute() {} };
       }
     }
   };
@@ -585,6 +604,7 @@ test('move preview start creates one matching ghost and dims the original marker
   let cancelled = 0;
   const context = {
     canEdit: true,
+    canEditHotspot: () => true,
     isEditMode: true,
     currentFileId: 'scene-a',
     is2DMode: false,
@@ -638,12 +658,16 @@ test('pointermove stores only the latest position and schedules one requestAnima
   };
   vm.createContext(context);
   vm.runInContext([
+    getFunctionSource(app, 'shouldIgnorePanoramaPointer'),
     getFunctionSource(app, 'scheduleHotspotMovePreviewRender'),
     getFunctionSource(app, 'updateHotspotMovePreview')
   ].join('\n'), context);
 
   context.updateHotspotMovePreview({ clientX: 10, clientY: 20 });
   context.updateHotspotMovePreview({ clientX: 30, clientY: 40 });
+  context.updateHotspotMovePreview({
+    clientX: 50, clientY: 60, target: { closest: selector => selector.includes('#scene-nav') }
+  });
   assert.equal(callbacks.length, 1);
   assert.deepEqual({ ...state.pointerPosition }, { clientX: 30, clientY: 40 });
 
@@ -674,8 +698,11 @@ test('cleanup cancels RAF, removes preview and pointer listeners, and restores s
   };
   const cancelledFrames = [];
   let detached = 0;
+  let navigationUnlocked = false;
   const context = {
     hotspotMoveState: state,
+    pendingImportSceneId: '',
+    syncSceneNavigation() { navigationUnlocked = !state.saving; },
     isMovingHotspot: true,
     movingHotspotTarget: state.target,
     cancelAnimationFrame(id) { cancelledFrames.push(id); },
@@ -686,6 +713,7 @@ test('cleanup cancels RAF, removes preview and pointer listeners, and restores s
 
   context.cleanupHotspotMovePreview();
 
+  assert.equal(navigationUnlocked, true);
   assert.deepEqual(cancelledFrames, [91]);
   assert.deepEqual(removed, [preview]);
   assert.equal(sourceClasses.has('hs-marker-moving-source'), false);
@@ -715,7 +743,7 @@ test('pointer handlers distinguish panorama drags from simple clicks and use poi
   }
 });
 
-test('move commit uses live 360/2D conversion, tokenized updateHotspot, and generation guards', () => {
+test('move commit uses live 360/2D conversion, authenticated updateHotspot, and generation guards', () => {
   const commit = getFunctionSource(app, 'commitHotspotMove');
   const currentRequest = getFunctionSource(app, 'isCurrentHotspotMoveRequest');
 
@@ -725,7 +753,7 @@ test('move commit uses live 360/2D conversion, tokenized updateHotspot, and gene
   assert.match(commit, /hotspotMoveState\.mode2D\s*\?\s*'2D'\s*:\s*'360'/);
   assert.match(commit, /hotspotMoveState\.saving\s*=\s*true/);
   assert.match(commit, /isCurrentHotspotMoveRequest\(/);
-  assert.match(commit, /\.updateHotspot\(withEditToken\(saveData\),\s*target\.id\)/);
+  assert.match(commit, /runEditRequest\('updateHotspot', saveData, \[target\.id\]\)/);
   assert.match(commit, /target\.pitch\s*=\s*coordinates\.pitch/);
   assert.match(commit, /target\.yaw\s*=\s*coordinates\.yaw/);
   assert.match(commit, /cancelHotspotMove\(/);
@@ -764,21 +792,23 @@ test('jump mode hides and disables labels, preserves existing values, and requir
   const openPopup = getFunctionSource(app, 'openPopup');
   assert.match(index, /id="input-label-label"/);
   assert.match(index, /id="input-label-group"/);
-  assert.match(index, /閲覧時にはジャンプ先のシーン名が表示されます/);
+  assert.match(japaneseText(index), /閲覧時にはジャンプ先のシーン名が表示されます/);
   assert.match(popupMode, /labelGroup\.style\.display\s*=\s*mode\s*===\s*'jump'\s*\?\s*'none'/);
   assert.match(popupMode, /labelInput\.disabled\s*=\s*mode\s*===\s*'jump'/);
   assert.doesNotMatch(popupMode, /labelInput\.value\s*=/);
-  assert.match(selectType, /type\s*===\s*'jump'\s*&&\s*!editingHotspot/);
+  assert.doesNotMatch(selectType, /input-label[^\n]*\.value\s*=/);
   assert.match(openPopup, /input-label[^\n]*\.value\s*=\s*editArgs\.label\s*\|\|\s*''/);
   assert.match(openPopup, /input-label[^\n]*\.value\s*=\s*''/);
   assert.match(saveClick, /currentPopupMode\s*===\s*'jump'\s*&&\s*!jumpSceneId/);
   assert.match(saveClick, /currentPopupMode\s*!==\s*'jump'\s*&&\s*!label/);
 });
 
-test('selecting jump clears a new draft label but preserves an existing edit value', () => {
-  const labelInput = { value: 'hidden stale label' };
+test('selecting jump preserves both the draft label and an existing edit value', () => {
+  const labelInput = { value: 'draft label' };
+  let mode;
   const markerIcon = { value: 'info' };
   const context = {
+    allImages: [{ id: 'target' }],
     editingHotspot: null,
     DEFAULT_MARKER_ICON: 'info',
     document: {
@@ -788,7 +818,7 @@ test('selecting jump clears a new draft label but preserves an existing edit val
         throw new Error(`unexpected id: ${id}`);
       }
     },
-    setPopupMode() {},
+    setPopupMode(value) { mode = value; },
     normalizeMarkerIcon(value) { return value; },
     syncMarkerStyleSummaryFromInputs() {},
     setQuizDescMode() {}
@@ -797,7 +827,8 @@ test('selecting jump clears a new draft label but preserves an existing edit val
   vm.runInContext(getFunctionSource(app, 'selectHotspotType'), context);
 
   context.selectHotspotType('jump');
-  assert.equal(labelInput.value, '');
+  assert.equal(mode, 'jump');
+  assert.equal(labelInput.value, 'draft label');
 
   labelInput.value = 'saved existing label';
   context.editingHotspot = { id: 'existing-jump' };
@@ -809,22 +840,28 @@ test('jump tooltips use the latest extensionless scene name then saved label and
   const buildMarker = getFunctionSource(app, 'buildMarkerElement');
   const render2D = getFunctionSource(app, 'render2DHotspots');
   const showTooltip = getFunctionSource(app, 'showJumpTooltip');
-  const displayName = getFunctionSource(app, 'getSceneDisplayName');
-  const jumpDisplayName = getFunctionSource(app, 'getJumpSceneDisplayName');
 
-  assert.match(buildMarker, /showJumpTooltip\(container,\s*args\.jumpSceneId,\s*args\.label\)/);
-  assert.match(render2D, /showJumpTooltip\(marker,\s*hs\.jumpSceneId,\s*hs\.label\)/);
+  assert.match(buildMarker, /bindHotspotInteractions\(container,\s*args\)/);
+  assert.match(render2D, /bindHotspotInteractions\(marker,\s*hs\)/);
+  assert.match(getFunctionSource(app, 'bindHotspotInteractions'), /showJumpTooltip\(container,\s*args\.jumpSceneId,\s*args\.label\)/);
   assert.match(showTooltip, /getJumpSceneDisplayName\(jumpSceneId,\s*savedLabel\)/);
 
-  const scenes = new Map([
-    ['target', { id: 'target', name: '校内.体育館.PNG' }]
-  ]);
   const context = {
-    getSceneImageById(id) { return scenes.get(id) || null; }
+    allImages: [{ id: 'target', name: '校内.体育館.PNG' }],
+    displayedSceneImages: [{ id: 'target', name: '旧体育館.PNG' }, { id: 'map', name: '校舎図.png' }],
+    folderStack: [
+      { items: [{ id: 'root', name: '玄関.jpg' }, { id: 'folder', type: 'folder' }] },
+      { items: [{ id: 'map', name: '旧校舎図.png' }, { id: 'parent', name: '教室.jpg' }] }
+    ]
   };
-  vm.createContext(context);
-  vm.runInContext(`${displayName}\n${jumpDisplayName}`, context);
+  const names = ['getRootSceneImageById', 'getKnownSceneImageById', 'getSceneDisplayName', 'getJumpSceneDisplayName'];
+  vm.runInNewContext(names.map(name => getFunctionSource(app, name)).join('\n'), context);
   assert.equal(context.getJumpSceneDisplayName('target', '古い保存名'), '校内.体育館');
+  assert.equal(context.getJumpSceneDisplayName('map', '古い保存名'), '校舎図');
+  assert.equal(context.getJumpSceneDisplayName('parent'), '教室');
+  context.displayedSceneImages = context.allImages;
+  assert.equal(context.getJumpSceneDisplayName('root'), '玄関');
+  assert.equal(context.getKnownSceneImageById('folder'), null);
   assert.equal(context.getJumpSceneDisplayName('missing', '保存済みラベル'), '保存済みラベル');
   assert.equal(context.getJumpSceneDisplayName('missing', ''), 'missing');
 });
@@ -851,10 +888,29 @@ test('Japanese and English documentation list thirteen selectable icons and vide
   assert.match(readmeEn, /preview marker[\s\S]*pointer or touch position/);
   assert.match(readmeEn, /`audio` is available as a normal new selection/);
   assert.match(readmeEn, /audio attachments remain independent/i);
-  assert.match(readmeEn, /Change settings[^\n]*name, type, and north correction/i);
+  assert.match(readmeEn, /Scene settings[^\n]*Name[^\n]*Type[^\n]*North offset/i);
   assert.match(readmeEn, /image extensions[^\n]*hidden/i);
   assert.doesNotMatch(readmeEn, /right-click an image[^\n]*"Rename"/i);
   assert.match(readmeEn, /jump mode[^\n]*label field[^\n]*disabled/i);
+});
+
+test('position history stores only coordinate pairs and branches only on an actual change', () => {
+  const context = { hotspotPositionHistory: [], hotspotPositionIndex: -1 };
+  vm.createContext(context);
+  vm.runInContext(getFunctionSource(app, 'recordHotspotPosition'), context);
+  const first = { pitch: 0, yaw: 0, label: '入力', photoId: 'a.jpg' };
+  context.recordHotspotPosition(first);
+  first.pitch = 30;
+  context.recordHotspotPosition({ pitch: 10, yaw: 20 });
+  context.hotspotPositionIndex = 0;
+  context.recordHotspotPosition({ pitch: 0, yaw: 0 });
+  assert.equal(context.hotspotPositionIndex, 0);
+  assert.equal(context.hotspotPositionHistory.length, 2);
+  context.recordHotspotPosition({ pitch: 5, yaw: 6 });
+  assert.equal(context.hotspotPositionIndex, 1);
+  assert.deepEqual(context.hotspotPositionHistory.map(point => ({ ...point })), [
+    { pitch: 0, yaw: 0 }, { pitch: 5, yaw: 6 }
+  ]);
 });
 
 test('a submitted move cannot be cancelled or replaced while its server save is pending', () => {
@@ -869,7 +925,7 @@ test('a submitted move cannot be cancelled or replaced while its server save is 
   const context = {
     hotspotMoveState: state,
     cleanupHotspotMovePreview() { cleaned += 1; state.active = false; },
-    showToast(message, type) { toasts.push([message, type]); }
+    ...toastContext(toasts)
   };
   vm.createContext(context);
   vm.runInContext(getFunctionSource(app, 'cancelHotspotMove'), context);
@@ -891,6 +947,7 @@ test('non-quiz type selection clears a restored quiz icon before saving normal i
   const quizModes = [];
   let summaries = 0;
   const context = {
+    editingHotspot: null,
     document: {
       getElementById(id) {
         if (id === 'marker-icon') return markerIcon;
@@ -948,6 +1005,7 @@ test('independent hotspot mutations in the same scene remain current together', 
   const context = {
     hotspotMutationGeneration: 0,
     pendingHotspotMutationRequests: {},
+    canEdit: true,
     sceneLoadGeneration: 8,
     currentFileId: 'scene-a'
   };
@@ -983,7 +1041,7 @@ test('normal edit, delete, and popup actions are refused while a move save is pe
   const toasts = [];
   const context = {
     hotspotMoveState: { active: true, saving: true },
-    showToast(message, type) { toasts.push([message, type]); }
+    ...toastContext(toasts)
   };
   vm.createContext(context);
   vm.runInContext(getFunctionSource(app, 'canStartHotspotMutation'), context);
@@ -1005,6 +1063,7 @@ test('openPopup stops before touching form state when an active move cannot be c
   let documentReads = 0;
   const context = {
     canEdit: true,
+    isEditMode: true,
     canStartHotspotMutation() { return true; },
     hotspotMoveState: { active: true },
     cancelHotspotMove() { return false; },
@@ -1026,7 +1085,7 @@ test('scene switching is refused while a move save is pending', () => {
   const toasts = [];
   const context = {
     hotspotMoveState: { active: true, saving: true },
-    showToast(message, type) { toasts.push([message, type]); }
+    ...toastContext(toasts)
   };
   vm.createContext(context);
   vm.runInContext(getFunctionSource(app, 'loadScene'), context);
@@ -1041,7 +1100,7 @@ test('scene settings do not open when an in-flight hotspot move cannot be cancel
   let documentReads = 0;
   let cancelCalls = 0;
   const context = {
-    canEdit: true,
+    canManage: true,
     isEditMode: true,
     hotspotMoveState: { active: true, previewElement: {} },
     hasPendingHotspotMutationForScene() { return false; },
@@ -1069,7 +1128,7 @@ test('scene settings do not open while the same scene has a pending hotspot CRUD
   let cancelCalls = 0;
   const toasts = [];
   const context = {
-    canEdit: true,
+    canManage: true,
     isEditMode: true,
     pendingHotspotMutationRequests: {
       1: { id: 1, fileId: 'scene-a', operation: 'create', targetId: '' },
@@ -1080,7 +1139,7 @@ test('scene settings do not open while the same scene has a pending hotspot CRUD
       cancelCalls += 1;
       return true;
     },
-    showToast(message, type) { toasts.push([message, type]); },
+    ...toastContext(toasts),
     document: {
       getElementById() {
         documentReads += 1;
@@ -1104,14 +1163,13 @@ test('closing the hotspot popup always restores its save control state', () => {
   const popup = { classList: { remove() {} }, style: {} };
   const button = {
     disabled: true,
-    classList: {
-      removed: [],
-      remove(name) { this.removed.push(name); }
-    }
+    getAttribute(name) { return this[name]; },
+    setAttribute(name, value) { this[name] = value; },
+    classList: { toggle(name, value) { this[name] = value; } }
   };
-  const label = { textContent: '保存中...' };
-  const title = { textContent: '' };
+  const title = { textContent: '', setAttribute() {} };
   const context = {
+    ...clientBindings(),
     hotspotSaveUiRequestId: 12,
     pendingPitch: 1,
     pendingYaw: 2,
@@ -1121,7 +1179,6 @@ test('closing the hotspot popup always restores its save control state', () => {
       getElementById(id) {
         if (id === 'hotspot-popup') return popup;
         if (id === 'btn-save') return button;
-        if (id === 'save-label') return label;
         if (id === 'popup-header-title') return title;
         throw new Error(`unexpected id: ${id}`);
       }
@@ -1129,6 +1186,7 @@ test('closing the hotspot popup always restores its save control state', () => {
   };
   vm.createContext(context);
   vm.runInContext([
+    getFunctionSource(app, 'setPopupSaveButton'),
     getFunctionSource(app, 'resetHotspotSaveUi'),
     getFunctionSource(app, 'closePopup')
   ].join('\n'), context);
@@ -1136,8 +1194,9 @@ test('closing the hotspot popup always restores its save control state', () => {
   context.closePopup();
 
   assert.equal(button.disabled, false);
-  assert.ok(button.classList.removed.includes('loading'));
-  assert.equal(label.textContent, '保存する');
+  assert.equal(button.classList.loading, false);
+  assert.equal(button.title, '保存する');
+  assert.equal(button['aria-label'], '保存する');
   assert.equal(context.hotspotSaveUiRequestId, 0);
 });
 
@@ -1156,11 +1215,6 @@ test('an older save success cannot close a popup now owned by another request or
 test('deleting during an unsent move preview cancels and cleans the move before the delete request', () => {
   let cancelCalls = 0;
   let deleteCalls = 0;
-  const runner = {
-    withSuccessHandler() { return this; },
-    withFailureHandler() { return this; },
-    deleteHotspot() { deleteCalls += 1; }
-  };
   const context = {
     openDeleteConfirmation(message, onConfirm) { onConfirm(); },
     isEditMode: true,
@@ -1176,8 +1230,11 @@ test('deleting during an unsent move preview cancels and cleans the move before 
     cancelHotspotMove() { cancelCalls += 1; return true; },
     currentFileId: 'scene-a',
     createHotspotMutationRequest(fileId) { return { id: 1, fileId }; },
-    google: { script: { run: runner } },
-    withEditToken(payload) { return payload; },
+    runEditRequest(method) {
+      assert.equal(method, 'deleteHotspot');
+      deleteCalls += 1;
+      return new Promise(() => {});
+    },
     showToast() {}
   };
   vm.createContext(context);

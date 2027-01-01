@@ -5,6 +5,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const zlib = require('node:zlib');
+const { japaneseText } = require('./helpers/i18n');
 
 const root = path.resolve(__dirname, '..');
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8');
@@ -46,26 +47,28 @@ test('main GAS client retains its two includes and the delivery lab stays separa
   const htmlFiles = fs.readdirSync(root)
     .filter((name) => name.endsWith('.html'))
     .sort();
-  assert.deepEqual(htmlFiles, ['app.html', 'delivery-lab.html', 'index.html', 'progressive-client.html', 'styles.html']);
+  assert.deepEqual(htmlFiles, ['App.html', 'Index.html', 'Styles.html']);
 
-  const index = read('index.html');
+  const index = read('Index.html');
   const includes = Array.from(index.matchAll(/include\(["']([^"']+)["']\)/g), (match) => match[1]);
-  assert.deepEqual(includes, ['styles', 'app']);
+  assert.deepEqual(includes, ['Styles', 'App']);
   assert.match(index, /<dialog[^>]+id="hotspot-audio-editor-dialog"/);
   assert.match(index, /aria-labelledby="hotspot-audio-editor-title"/);
   assert.match(index, /data-hemisphere-audio-editor/);
   assert.match(index, /id="hotspot-audio-attach-result"/);
   assert.match(index, /data-hae-attach/);
-  assert.match(index, /この音声を添付/);
-  assert.match(index, /音声（任意・1件まで）/);
-  assert.match(index, /生成したMP3をホットスポットへ添付する/);
+  const labels = japaneseText(index);
+  assert.match(labels, /この音声を添付/);
+  assert.match(labels, /音声（任意・1件まで）/);
+  assert.match(labels, /生成したMP3をホットスポットへ添付する/);
   assert.doesNotMatch(index, /data-hae-download/);
   assert.doesNotMatch(index, /hae-modal-footer/);
   assert.doesNotMatch(index, /生成したMP3を保存する/);
+  assert.doesNotMatch(labels, /生成したMP3を保存する/);
 });
 
 test('audio editor styles are integrated, theme-aware, responsive, and globally scoped safely', () => {
-  const styles = read('styles.html');
+  const styles = read('Styles.html');
   const audioStyles = extractMarkedCss(styles);
   assert.match(audioStyles, /\.hemisphere-audio-editor-dialog/);
   assert.match(audioStyles, /html\[data-theme="dark"\][^{]*\.hemisphere-audio-editor-dialog/);
@@ -89,7 +92,7 @@ test('app embeds one deterministic tree-shaken Mediabunny 1.50.8 browser bundle'
   assert.equal(packageJson.scripts['vendor:check'], 'node scripts/sync-audio-vendor.js --check');
 
   const gitAttributes = read('.gitattributes');
-  assert.match(gitAttributes, /^app\.html text eol=lf$/m);
+  assert.match(gitAttributes, /^App\.html text eol=lf$/m);
   assert.match(gitAttributes, /^vendor\/mediabunny-LICENSE\.txt text eol=lf$/m);
   assert.match(gitAttributes, /^vendor\/mediabunny-mp3-encoder-LICENSE\.txt text eol=lf$/m);
 
@@ -116,7 +119,7 @@ test('app embeds one deterministic tree-shaken Mediabunny 1.50.8 browser bundle'
   );
   assert.deepEqual(Object.keys(browserGlobal.MediabunnyMp3Encoder), ['registerMp3Encoder']);
 
-  const app = read('app.html');
+  const app = read('App.html');
   const embedded = extractMarkedScript(app, vendorRegion).toString('utf8');
   assert.equal(embedded, firstBuild);
   assert.equal(countOccurrences(app, vendorRegion.startMarker), 1, 'only one start marker is allowed');
@@ -128,7 +131,7 @@ test('app embeds one deterministic tree-shaken Mediabunny 1.50.8 browser bundle'
     vendorRegion.endMarker,
     '<!-- HEMISPHERE_AUDIO_EDITOR_START -->',
     '<!-- HEMISPHERE_AUDIO_EDITOR_END -->',
-    '//  状態変数'
+    '\nvar viewer '
   ];
   let previous = -1;
   order.forEach((marker) => {
@@ -180,7 +183,7 @@ test('vendor marker helpers change only payload bytes and reject unsafe or malfo
 test('synchronizeVendorFiles owns the complete sync and check lifecycle inside a temp fixture', () => {
   const syncVendor = require('../scripts/sync-audio-vendor');
   const trackedPaths = [
-    'app.html',
+    'App.html',
     'vendor/mediabunny-LICENSE.txt',
     'vendor/mediabunny-mp3-encoder-LICENSE.txt'
   ];
@@ -189,7 +192,7 @@ test('synchronizeVendorFiles owns the complete sync and check lifecycle inside a
     fs.readFileSync(path.join(root, relativePath))
   ]));
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hemisphere-audio-vendor-'));
-  const appPath = path.join(tempRoot, 'app.html');
+  const appPath = path.join(tempRoot, 'App.html');
   const destinationLicensePaths = [
     path.join(tempRoot, 'vendor', 'mediabunny-LICENSE.txt'),
     path.join(tempRoot, 'vendor', 'mediabunny-mp3-encoder-LICENSE.txt')
@@ -255,7 +258,7 @@ test('synchronizeVendorFiles owns the complete sync and check lifecycle inside a
       /stale/i
     );
     assert.equal(fs.readFileSync(appPath, 'utf8'), staleApp);
-    assert.equal(fs.statSync(appPath).mtimeMs, staleTime.getTime(), 'stale check must not rewrite app.html');
+    assert.equal(fs.statSync(appPath).mtimeMs, staleTime.getTime(), 'stale check must not rewrite App.html');
     assert.equal(buildCalls, 4);
   } finally {
     const resolvedTempRoot = path.resolve(tempRoot);
@@ -273,7 +276,7 @@ test('synchronizeVendorFiles owns the complete sync and check lifecycle inside a
 });
 
 test('audio editor remains vanilla, preserves its public API, and keeps viewer audio lifecycle guards', () => {
-  const app = read('app.html');
+  const app = read('App.html');
   const editorScript = extractMarkedScript(app, {
     name: 'audio editor',
     startMarker: '<!-- HEMISPHERE_AUDIO_EDITOR_START -->',
@@ -322,15 +325,15 @@ test('audio editor remains vanilla, preserves its public API, and keeps viewer a
 });
 
 test('audio vendor loader is an authenticated retryable singleton with exact runtime validation', () => {
-  const app = read('app.html');
+  const app = read('App.html');
   const loaderStart = app.indexOf('function loadAudioVendorBundle(');
   const openStart = app.indexOf('function openHotspotAudioEditor(');
   assert.ok(loaderStart >= 0, 'client must define an internal audio vendor loader');
-  assert.ok(openStart > loaderStart, 'editor opening must use the loader defined earlier in app.html');
+  assert.ok(openStart > loaderStart, 'editor opening must use the loader defined earlier in App.html');
 
   const loader = app.slice(loaderStart, openStart);
   assert.match(app, /var audioVendorBundlePromise\s*=\s*null\s*;/);
-  assert.match(loader, /runHotspotEditRequest\('getAudioVendorBundle', \{\}\)/);
+  assert.match(loader, /runEditRequest\('getAudioVendorBundle', \{\}\)/);
   assert.match(loader, /result\.version\s*!==\s*['"]1\.50\.8['"]/);
   assert.match(loader, /typeof result\.source\s*!==\s*['"]string['"]/);
   assert.match(loader, /result\.source\.trim\(\)/);
@@ -355,7 +358,7 @@ test('audio vendor loader is an authenticated retryable singleton with exact run
 });
 
 test('public hotspot audio player hides the browser download control', () => {
-  const app = read('app.html');
+  const app = read('App.html');
   const popupBody = app.slice(
     app.indexOf('function onMarkerClick('),
     app.indexOf('function closeActiveInfoPopup(')
@@ -367,7 +370,7 @@ test('public hotspot audio player hides the browser download control', () => {
 test('browser harness reads only production index, styles, and app HTML', () => {
   const harness = read('tests/browser/harness-server.js');
   const htmlReads = Array.from(harness.matchAll(/readSource\('([^']+\.html)'\)/g), (match) => match[1]);
-  assert.deepEqual(Array.from(new Set(htmlReads)), ['index.html', 'styles.html', 'app.html']);
+  assert.deepEqual(Array.from(new Set(htmlReads)), ['Index.html', 'Styles.html', 'App.html']);
   assert.doesNotMatch(harness, /audio-editor-(?:ui|styles|script)|vendor-mediabunny/);
 });
 
@@ -375,7 +378,7 @@ test('browser harness strips the real audio vendor from initial HTML and serves 
   const harnessModule = require('./browser/harness-server');
   assert.equal(typeof harnessModule.renderPage, 'function');
   const rendered = harnessModule.renderPage('/?mode=edit&sceneType=2D&storageMode=single');
-  const app = read('app.html');
+  const app = read('App.html');
   const vendorSource = extractMarkedScript(app, vendorRegion).toString('utf8');
 
   assert.doesNotMatch(rendered, /AUDIO_VENDOR_BUNDLE_(?:START|END)/);
@@ -409,12 +412,16 @@ test('server, schema, deployment filters, and README notices describe managed op
   assert.doesNotMatch(audioDataBody, /fileName/);
 
   const claspIgnore = read('.claspignore');
-  assert.match(claspIgnore, /!\*\.html/);
+  assert.deepEqual(claspIgnore.split(/\r?\n/).filter(line => line.startsWith('!')).sort(), [
+    '!App.html', '!Code.js', '!Index.html', '!Ja.js', '!Styles.html', '!appsscript.json'
+  ]);
   assert.match(claspIgnore, /node_modules\/\*\*/);
 
-  const notices = read('README.md');
-  assert.match(notices, /Mediabunny 1\.50\.8/);
-  assert.match(notices, /Mediabunny MP3 Encoder 1\.50\.8/);
-  assert.match(notices, /LAME 3\.100/);
-  assert.match(notices, /LGPL/);
+  for (const guide of ['README.md', 'README.ja.md']) {
+    const notices = read(guide);
+    assert.match(notices, /Mediabunny 1\.50\.8/);
+    assert.match(notices, /Mediabunny MP3 Encoder 1\.50\.8/);
+    assert.match(notices, /LAME 3\.100/);
+    assert.match(notices, /LGPL/);
+  }
 });

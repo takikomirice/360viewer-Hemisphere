@@ -3,10 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { createI18n } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const codePath = path.join(rootDir, 'Code.js');
-const appPath = path.join(rootDir, 'app.html');
+const appPath = path.join(rootDir, 'App.html');
 
 function readApp() {
   return fs.readFileSync(appPath, 'utf8');
@@ -115,7 +116,18 @@ test('single-image auto fallback keeps internal trigger reasons out of user-faci
   const loadSingleImageBody = getFunctionBody(app, 'loadSingleImageScene');
 
   assert.match(loadSingleImageBody, /function beginSingleImageBase64Fallback\(\)/);
-  assert.match(loadSingleImageBody, /Base64 fallback用のファイルIDも見つかりませんでした/);
+  const fallback = getFunctionBody(loadSingleImageBody, 'beginSingleImageBase64Fallback');
+  const errors = [];
+  vm.runInNewContext('(function () {' + fallback + '})()', {
+    I18n: createI18n(), config: {}, isCurrentSingleLoad: () => true,
+    autoFallbackController: { hasFallbackStarted: () => true },
+    showSingleImageDeliveryError(message) {
+      errors.push(typeof message === 'function' ? message() : message);
+    }
+  });
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0], '互換表示でも画像を読み込めませんでした。Driveの共有設定を確認してください。');
+  assert.doesNotMatch(errors[0], /Base64|fallback|fileId|ファイルID/);
 });
 
 test('delivery=base64 uses Base64 before starting the viewer', () => {

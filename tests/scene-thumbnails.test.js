@@ -18,7 +18,10 @@ function harness() {
     console: { warn() {}, error() {} },
     getReadableImageContext_: id => { if (id !== 'allowed') throw Error('outside root'); return { fileId: id, file: {} }; },
     getSceneThumbnailFolder_: create => folder,
-    assertEditToken_: p => { if (p.__editToken !== 'valid') throw Error('invalid token'); },
+    requireAction_: (name, p) => {
+      assert.equal(name, 'prepareSceneThumbnail');
+      if (p.__actor !== 'valid') throw Error('EDIT_FORBIDDEN');
+    },
     acquireLock_: () => ({ releaseLock: () => calls.releases++ }),
     Drive: { Files: { get: () => ({ md5Checksum: 'a'.repeat(32), thumbnailLink: 'https://lh3.googleusercontent.com/image=s220' }) } },
     ScriptApp: { getOAuthToken: () => 'secret' },
@@ -27,7 +30,7 @@ function harness() {
   };
   blob.setName = name => { calls.name = name; return blob; };
   vm.createContext(context);
-  for (const name of ['readJpegDimensions_', 'fileToDataUri_', 'readSceneThumbnail_', 'getSceneThumbnail', 'prepareSceneThumbnail']) {
+  for (const name of ['rethrowAccessError_', 'readJpegDimensions_', 'fileToDataUri_', 'readSceneThumbnail_', 'getSceneThumbnail', 'prepareSceneThumbnail']) {
     const match = source.match(new RegExp(`function ${name}\\([^]*?\\n\\}`));
     assert.ok(match, `${name} is available`);
     vm.runInContext(match[0], context);
@@ -35,13 +38,13 @@ function harness() {
   return { context, calls };
 }
 
-test('viewer gets a bounded thumbnail without creating files; editor persists and reuses it', () => {
+test('viewer gets a bounded thumbnail without creating files; owner persists and reuses it', () => {
   const { context: c, calls } = harness();
   assert.equal(c.getSceneThumbnail('allowed').success, true);
   assert.equal(calls.writes, 0);
-  assert.equal(c.prepareSceneThumbnail({ fileId: 'allowed', __editToken: 'valid' }).success, true);
+  assert.equal(c.prepareSceneThumbnail({ fileId: 'allowed', __actor: 'valid' }).success, true);
   assert.equal(calls.writes, 1);
-  assert.equal(c.prepareSceneThumbnail({ fileId: 'allowed', __editToken: 'valid' }).success, true);
+  assert.equal(c.prepareSceneThumbnail({ fileId: 'allowed', __actor: 'valid' }).success, true);
   assert.equal(calls.writes, 1);
   assert.equal(calls.fetch, 2);
   assert.equal(calls.releases, 1);
@@ -52,7 +55,7 @@ test('viewer gets a bounded thumbnail without creating files; editor persists an
 test('scope and edit authorization precede image fetch or persistence', () => {
   const { context: c, calls } = harness();
   assert.equal(c.getSceneThumbnail('outside').success, false);
-  assert.equal(c.prepareSceneThumbnail({ fileId: 'allowed' }).success, false);
+  assert.throws(() => c.prepareSceneThumbnail({ fileId: 'allowed' }), /EDIT_FORBIDDEN/);
   assert.equal(calls.fetch, 0);
   assert.equal(calls.writes, 0);
 });
@@ -63,7 +66,7 @@ for (const kind of ['host', 'redirect', 'large', 'mime']) {
     if (kind === 'host') c.Drive.Files.get = () => ({ md5Checksum: 'a'.repeat(32), thumbnailLink: 'https://evil.example/image=s220' });
     else c.UrlFetchApp.fetch = () => ({ getResponseCode: () => kind === 'redirect' ? 302 : 200,
       getBlob: () => ({ getContentType: () => kind === 'mime' ? 'text/html' : 'image/jpeg', getBytes: () => kind === 'large' ? new Array(200000) : [] }) });
-    const result = c.prepareSceneThumbnail({ fileId: 'allowed', __editToken: 'valid' });
+    const result = c.prepareSceneThumbnail({ fileId: 'allowed', __actor: 'valid' });
     assert.equal(result.success, false);
     assert.equal(calls.writes, 0);
     assert.equal(calls.releases, 0);

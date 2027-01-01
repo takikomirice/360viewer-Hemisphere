@@ -5,8 +5,8 @@ const test = require('node:test');
 
 const rootDir = path.resolve(__dirname, '..');
 const codePath = path.join(rootDir, 'Code.js');
-const appPath = path.join(rootDir, 'app.html');
-const readmePath = path.join(rootDir, 'README.md');
+const appPath = path.join(rootDir, 'App.html');
+const readmePath = path.join(rootDir, 'README.ja.md');
 
 function readCode() {
   return fs.readFileSync(codePath, 'utf8');
@@ -155,4 +155,12 @@ test('README documents Phase 6 performance caching behavior', () => {
   assert.match(readme, /delivery=direct.*最速/s);
   assert.match(readme, /ページの再読み込みだけでは有効なサーバーキャッシュ/);
   assert.match(readme, /すぐに反映したい場合は「シーン一覧を更新」を押し、子フォルダならその後で開き直して/);
+  const english = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
+  assert.match(english, /folder listings.*cached.*five minutes/i);
+  assert.match(english, /edits.*invalidate.*cache/i);
+  assert.match(english, /cache.*hotspots/i);
+  assert.match(english, /delivery=auto.*timeout/i);
+  assert.match(english, /delivery=direct.*fastest/i);
+  assert.match(english, /reloading.*server cache/i);
+  assert.match(english, /Refresh photo list.*reopen the subfolder/i);
 });

@@ -82,7 +82,8 @@ function baseContext(overrides = {}) {
     },
     addHotspotFolderConfigWarnings_(result) { return result; },
     assertHotspotSceneTypeUnchanged_() {},
-    assertEditToken_() {},
+    requireAction_() { return { role: 'owner', memberId: 'owner', groupId: '' }; },
+    readHotspotOwners_() { return { rows: [], sheet: { appendRow() {} } }; },
     acquireLock_() { return { releaseLock() {} }; },
     ensureInfoSheetSchema_() {},
     Utilities: {
@@ -94,8 +95,16 @@ function baseContext(overrides = {}) {
 }
 
 function installMarkerHelpers(context) {
+  if (context.SpreadsheetApp) context.SpreadsheetApp.flush = () => {};
   vm.createContext(context);
   const helperNames = [
+    'getAppSpreadsheet_',
+    'findEditableHotspot_',
+    'readHotspotIds_',
+    'validRosterId_',
+    'protectSceneDisplayNameForSheet_',
+    'unprotectSceneDisplayNameFromSheet_',
+    'rethrowHotspotAccessError_',
     'normalizeMarkerShape_',
     'normalizeMarkerColor_',
     'normalizeMarkerIcon_',
@@ -104,7 +113,8 @@ function installMarkerHelpers(context) {
   const sources = helperNames
     .filter((name) => code.includes(`function ${name}(`))
     .map(getFunctionSource);
-  vm.runInContext(sources.join('\n'), context);
+  const validationError = code.match(/^class RpcValidationError_ extends Error \{\}/m)[0];
+  vm.runInContext([validationError, getFunctionSource('rpcErrorText_'), ...sources].join('\n'), context);
 }
 
 test('server separates selectable marker icons from supported legacy values', () => {
@@ -127,7 +137,7 @@ test('server accepts all supported marker icons and normalizes only unknown valu
 test('saveHotspot and updateHotspot preserve the four new marker icon values', () => {
   ['animal', 'leaf', 'flower', 'historic'].forEach((icon) => {
     const appended = [];
-    const saveSheet = { appendRow(row) { appended.push(row.slice()); } };
+    const saveSheet = { getLastRow: () => 1, appendRow(row) { appended.push(row.slice()); } };
     const saveContext = baseContext({
       SpreadsheetApp: {
         getActiveSpreadsheet() {
@@ -263,6 +273,7 @@ test('loading legacy star data returns circle, keeps blank-label jumps, and neve
 test('saveHotspot accepts a blank label only when a jump destination is preserved', () => {
   const appended = [];
   const sheet = {
+    getLastRow() { return 1; },
     appendRow(row) { appended.push(row.slice()); }
   };
   const context = baseContext({
@@ -287,6 +298,82 @@ test('saveHotspot accepts a blank label only when a jump destination is preserve
   assert.equal(appended[0][2], '');
   assert.equal(appended[0][11], 'scene-b');
   assert.equal(emptyResult.success, false);
+});
+
+test('single images save info and quizzes but only folders allow jump destinations', () => {
+  const rows = [
+    ['date', '', '', '', '', 1, 2, 'circle', 'blue', 'info', '', 'garden', 'jump-id', ''],
+    ['date', 'scene-a', '', '', '', 1, 2, 'circle', 'blue', 'info', '', 'garden', 'jump-id', ''],
+    ['date', '', '庭', '', '', 1, 2, 'circle', 'blue', 'info', '', '', 'info-id', '']
+  ];
+  const writes = [];
+  const lookups = [];
+  const sheet = {
+    getLastRow() { return rows.length + 1; },
+    getRange(row) {
+      return {
+        getValues() { return rows.map(r => r.slice()); },
+        setValues(values) { writes.push({ row, data: values[0] }); }
+      };
+    },
+    appendRow(data) { writes.push({ data }); }
+  };
+  const context = baseContext({
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => sheet }) },
+    IMAGE_DRIVE_URL_CONFIG_KEY: 'IMAGE_DRIVE_URL',
+    SCENE_TYPE_360: '360',
+    SCENE_TYPE_2D: '2D',
+    getAppConfig_: () => ({ IMAGE_DRIVE_URL: 'scene-a' }),
+    extractDriveFolderId_: () => '',
+    extractDriveFileId_: url => url,
+    getReadableImageContext_(id) { lookups.push(id); return {}; },
+    getEditableSceneContext_(id) {
+      lookups.push(id);
+      if (id !== 'scene-a' && id !== 'garden') throw new Error('未登録の移動先');
+      return { fileId: id, rootFolderId: 'root' };
+    },
+    requireAction_(action, data) {
+      if (data.__actor !== 'valid') throw new Error('EDIT_FORBIDDEN');
+      return { role: 'owner', memberId: 'owner', groupId: '' };
+    }
+  });
+  installMarkerHelpers(context);
+  vm.runInContext(['normalizeSceneType_', 'getHotspotStorageContext_', 'validateHotspotRelatedIds_', 'buildNormalizedHotspot_',
+    'saveHotspot', 'updateHotspot'].map(getFunctionSource).join('\n'), context);
+  const data = { fileId: '', label: '庭', pitch: 3, yaw: 4, __actor: 'valid' };
+  const jump = { ...data, label: '', jumpSceneId: 'garden' };
+  assert.throws(() => context.updateHotspot({ ...jump, __actor: '' }, 'jump-id'), /EDIT_FORBIDDEN/);
+  assert.match(context.saveHotspot(jump).error, /単一画像/);
+  assert.match(context.updateHotspot(jump, 'info-id').error, /単一画像/);
+  assert.match(context.updateHotspot(jump, 'jump-id').error, /単一画像/);
+  assert.match(context.updateHotspot({ ...jump, fileId: 'scene-a' }, 'jump-id').error, /単一画像/);
+  assert.equal(context.updateHotspot({ ...jump, fileId: 'scene-b' }, 'jump-id').success, false);
+  assert.equal(context.updateHotspot({ ...jump, audioId: 'audio' }, 'jump-id').success, false);
+  assert.equal(writes.length, 0);
+
+  const info = context.updateHotspot({ ...data, description: '説明' }, 'info-id');
+  const quiz = context.saveHotspot({ ...data, markerIcon: 'quiz', description: '質問|答え' });
+  assert.equal(info.success, true, info.error);
+  assert.equal(quiz.success, true, quiz.error);
+  assert.equal(info.hotspot.fileId, 'scene-a');
+  assert.deepEqual(writes.map(({ data }) => [data[1], data[3], data[9], data[11]]), [
+    ['', '説明', 'info', ''], ['', '質問|答え', 'quiz', '']
+  ]);
+  assert.deepEqual([...new Set(lookups)], ['scene-a']);
+
+  context.extractDriveFolderId_ = () => 'root';
+  const folder = { ...jump, fileId: 'scene-a' };
+  const rejected = context.updateHotspot({ ...folder, jumpSceneId: 'other' }, 'jump-id');
+  assert.equal(lookups.at(-1), 'other');
+  assert.equal(rejected.success, false);
+  assert.equal(rejected.errorCode, 'SAVE_FAILED');
+  assert.equal(rejected.error, 'ホットスポットの変更を保存できませんでした。');
+  assert.doesNotMatch(JSON.stringify(rejected), /未登録の移動先/);
+  assert.equal(writes.length, 2);
+  assert.equal(context.updateHotspot(folder, 'jump-id').success, true);
+  assert.equal(lookups.at(-1), 'garden');
+  assert.equal(writes[2].row, 3);
+  assert.equal(writes[2].data[11], 'garden');
 });
 
 test('updateHotspot moves a blank-label jump without discarding marker metadata', () => {

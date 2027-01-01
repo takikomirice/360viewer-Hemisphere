@@ -3,11 +3,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { clientBindings, japaneseText } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
-const appPath = path.join(rootDir, 'app.html');
-const indexPath = path.join(rootDir, 'index.html');
-const stylesPath = path.join(rootDir, 'styles.html');
+const appPath = path.join(rootDir, 'App.html');
+const indexPath = path.join(rootDir, 'Index.html');
+const stylesPath = path.join(rootDir, 'Styles.html');
 
 function read(filePath) {
   return fs.readFileSync(filePath, 'utf8');
@@ -26,17 +27,15 @@ function getFunctionSource(source, functionName) {
   throw new Error(`Could not parse ${functionName}`);
 }
 
-test('scene context menu exposes the four phase 4A operations without independent rename', () => {
+test('scene context menu exposes settings, upload and both ordering operations without independent rename', () => {
   const index = read(indexPath);
   const app = read(appPath);
-  const menuStart = index.indexOf('<div id="scene-context-menu">');
-  const menuEnd = index.indexOf('</div>', menuStart);
-  const menu = index.slice(menuStart, menuEnd);
+  const menu = index.match(/<div[^>]*id="scene-context-menu"[\s\S]*?<\/div>/)[0];
   const actions = Array.from(menu.matchAll(/data-action="([^"]+)"/g), (match) => match[1]);
 
-  assert.deepEqual(actions, ['settings', 'set-home', 'properties', 'delete']);
-  assert.match(menu, /data-action="settings"[^>]*>設定の変更/);
-  assert.match(menu, /data-action="set-home"[^>]*>ホームに設定/);
+  assert.deepEqual(actions, ['settings', 'set-home', 'properties', 'upload', 'move-back', 'move-forward', 'delete']);
+  assert.equal(japaneseText(menu.match(/<button[^>]*data-action="settings"[\s\S]*?<\/button>/)[0]), '設定の変更');
+  assert.equal(japaneseText(menu.match(/<button[^>]*data-action="set-home"[\s\S]*?<\/button>/)[0]), 'ホームに設定');
   assert.doesNotMatch(app, /function requestSceneRename\s*\(/);
   assert.doesNotMatch(app, /\.renameImageFile\s*\(/);
 });
@@ -46,8 +45,8 @@ test('scene settings modal has an editable display name plus accessible type and
 
   assert.match(index, /id="scene-settings-backdrop"/);
   assert.match(index, /id="scene-settings-dialog"[^>]*role="dialog"[^>]*aria-modal="true"/);
-  assert.match(index, /id="scene-settings-title"[^>]*>設定の変更</);
-  assert.match(index, /<label[^>]*for="scene-settings-name"[^>]*>名前<\/label>/);
+  assert.equal(japaneseText(index.match(/<[^>]*id="scene-settings-title"[^>]*>[^<]*/)[0]), '設定の変更');
+  assert.equal(japaneseText(index.match(/<label[^>]*for="scene-settings-name"[\s\S]*?<\/label>/)[0]), '名前');
   assert.match(index, /<input[^>]*id="scene-settings-name"[^>]*type="text"[^>]*required/);
   assert.match(index, /id="scene-settings-type-360"[^>]*value="360"/);
   assert.match(index, /id="scene-settings-type-2d"[^>]*value="2D"/);
@@ -70,20 +69,20 @@ test('scene settings modal is responsive and scroll-safe', () => {
   assert.match(styles, /\.scene-context-menu-btn:disabled/);
 });
 
-test('scene settings requests are tokenized and saving is guarded against double submission', () => {
+test('scene settings requests are authenticated and saving is guarded against double submission', () => {
   const app = read(appPath);
   const openMenu = getFunctionSource(app, 'openSceneContextMenu');
   const openSettings = getFunctionSource(app, 'openSceneSettingsModal');
   const saveSettings = getFunctionSource(app, 'saveSceneSettings');
 
   assert.match(openMenu, /settingsButton\.disabled\s*=\s*!isEditMode/);
-  assert.match(openSettings, /if\s*\(\s*!canEdit\s*\|\|\s*!isEditMode/);
-  assert.match(openSettings, /\.getSceneSettings\(withEditToken\(\{\s*fileId:/);
-  assert.match(saveSettings, /if\s*\(\s*!canEdit\s*\|\|\s*!isEditMode/);
+  assert.match(openSettings, /if\s*\(\s*!canManage\s*\|\|\s*!isEditMode/);
+  assert.match(openSettings, /runEditRequest\('getSceneSettings', \{\s*fileId:/);
+  assert.match(saveSettings, /if\s*\(\s*!canManage\s*\|\|\s*!isEditMode/);
   assert.match(saveSettings, /if\s*\(\s*isSavingSceneSettings\s*\)\s*return/);
   assert.match(saveSettings, /isSavingSceneSettings\s*=\s*true/);
   assert.match(saveSettings, /scene-settings-save-btn/);
-  assert.match(saveSettings, /\.updateSceneSettings\(withEditToken\(/);
+  assert.match(saveSettings, /runEditRequest\('updateSceneSettings', /);
   assert.match(saveSettings, /name:\s*sceneName/);
   assert.match(saveSettings, /sceneName\s*=\s*String\([^)]*scene-settings-name/);
   assert.match(saveSettings, /[\\u0000-\\u001F\\u007F]/);
@@ -165,7 +164,12 @@ test('modal closes from Escape or backdrop, preserves errors, and disables north
   assert.match(sync, /===\s*'2D'/);
   assert.match(sync, /northFieldset\.disabled\s*=\s*is2D/);
   assert.match(sync, /manualInput\.disabled\s*=\s*is2D\s*\|\|/);
-  assert.match(sync, /2D画像では北方向補正を使用しません/);
+  const note = { setAttribute() {} };
+  vm.runInNewContext(sync + '\nsyncSceneSettingsControls()', {
+    ...clientBindings(), getSceneSettingsRadioValue: () => '2D',
+    document: { getElementById: id => id === 'scene-settings-note' ? note : {} }
+  });
+  assert.match(note.textContent, /2D画像では北方向補正を使用しません/);
   assert.match(saveSettings, /scene-settings-error/);
   assert.doesNotMatch(saveSettings, /withFailureHandler\([\s\S]{0,280}closeSceneSettingsModal\(/);
 });
@@ -197,7 +201,7 @@ test('normalized settings merge preserves image URLs and updates current display
   assert.match(reload, /loadScene\(/);
 });
 
-test('home action is edit-mode and root-only, tokenized, and never navigates immediately', () => {
+test('home action is edit-mode and root-only, authenticated, and never navigates immediately', () => {
   const app = read(appPath);
   const openMenu = getFunctionSource(app, 'openSceneContextMenu');
   const requestHome = getFunctionSource(app, 'requestSetHomeScene');
@@ -206,26 +210,34 @@ test('home action is edit-mode and root-only, tokenized, and never navigates imm
   assert.match(openMenu, /!isEditMode/);
   assert.match(openMenu, /!isRootSceneItem\(img\)/);
   assert.match(openMenu, /isSceneHome\(img\)/);
-  assert.match(requestHome, /if\s*\(\s*!canEdit\s*\|\|\s*!isEditMode/);
-  assert.match(requestHome, /\.setHomeScene\(withEditToken\(\{\s*fileId:/);
+  assert.match(requestHome, /if\s*\(\s*!canManage\s*\|\|\s*!isEditMode/);
+  assert.match(requestHome, /runEditRequest\('setHomeScene', \{\s*fileId:/);
   assert.match(requestHome, /homeImageId\s*=/);
   assert.match(requestHome, /buildSceneSidebar\(allImages\)/);
   assert.doesNotMatch(requestHome, /loadScene\(/);
 });
 
-test('upload home checkbox is root-only and its tokenized payload includes setAsHome', () => {
+test('upload home checkbox is root-only and its authenticated payload includes setAsHome', () => {
   const index = read(indexPath);
   const app = read(appPath);
   const syncUpload = getFunctionSource(app, 'syncUploadHomeOption');
   const upload = getFunctionSource(app, 'onUploadConfirm');
 
   assert.match(index, /id="upload-set-home"[^>]*type="checkbox"/);
-  assert.match(index, /この画像をホームに設定する/);
+  assert.match(japaneseText(index.match(/<label[^>]*for="upload-set-home"[\s\S]*?<\/label>/)[0]), /この画像をホームに設定する/);
   assert.match(index, /id="upload-home-help"/);
   assert.match(syncUpload, /folderStack\.length\s*===\s*0/);
   assert.match(syncUpload, /getCurrentFolderId\(\)\s*===\s*rootFolderId/);
   assert.match(syncUpload, /homeCheckbox\.disabled\s*=\s*!isRootUpload/);
-  assert.match(syncUpload, /サブフォルダ/);
+  const help = { setAttribute() {} };
+  const checkbox = { checked: true };
+  vm.runInNewContext(syncUpload + '\nsyncUploadHomeOption()', {
+    ...clientBindings(), folderStack: [{}],
+    document: { getElementById: id => id === 'upload-home-help' ? help : checkbox }
+  });
+  assert.match(help.textContent, /サブフォルダ/);
+  assert.equal(checkbox.checked, false);
+  assert.equal(checkbox.disabled, true);
   assert.match(upload, /setAsHome:\s*!!setAsHome/);
   assert.match(upload, /result\.homeSet/);
   assert.match(upload, /homeImageId\s*=/);

@@ -5,9 +5,9 @@ const test = require('node:test');
 
 const rootDir = path.resolve(__dirname, '..');
 const code = fs.readFileSync(path.join(rootDir, 'Code.js'), 'utf8');
-const index = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
-const styles = fs.readFileSync(path.join(rootDir, 'styles.html'), 'utf8');
-const app = fs.readFileSync(path.join(rootDir, 'app.html'), 'utf8');
+const index = fs.readFileSync(path.join(rootDir, 'Index.html'), 'utf8');
+const styles = fs.readFileSync(path.join(rootDir, 'Styles.html'), 'utf8');
+const app = fs.readFileSync(path.join(rootDir, 'App.html'), 'utf8');
 
 function getBlock(source, marker) {
   const markerIndex = source.indexOf(marker);
@@ -34,8 +34,6 @@ test('GAS seeds only a normalized initial mode into the HTML template', () => {
 });
 
 test('layout exposes one dynamic viewport and safe-area contract', () => {
-  assert.match(styles, /--app-toolbar-height\s*:/);
-  assert.match(styles, /--app-edit-banner-height\s*:/);
   assert.match(styles, /--app-top-offset\s*:/);
   assert.match(styles, /--app-viewport-height\s*:/);
   assert.match(styles, /100dvh/);
@@ -45,26 +43,14 @@ test('layout exposes one dynamic viewport and safe-area contract', () => {
   assert.match(styles, /env\(safe-area-inset-left/);
 });
 
-test('360, 2D, sidebar, loading, transition, and expand controls share the top offset', () => {
-  const panorama = getBlock(styles, '#panorama {');
-  const flatMap = getBlock(styles, '#flat-map-container {');
-  const sidebar = getBlock(styles, '#scene-sidebar {');
-  const loading = getBlock(styles, '#loading {');
-  const transition = getBlock(styles, '#scene-transition-overlay {');
-  const expand = getBlock(styles, '#sidebar-expand-tab {');
-
-  assert.match(panorama, /top:\s*var\(--app-top-offset\)/);
-  assert.match(panorama, /height:\s*var\(--app-viewport-height\)/);
-  assert.match(flatMap, /top:\s*var\(--app-top-offset\)/);
-  assert.match(flatMap, /height:\s*var\(--app-viewport-height\)/);
-  assert.match(sidebar, /top:\s*var\(--app-top-offset\)/);
-  assert.match(sidebar, /height:\s*var\(--app-viewport-height\)/);
-  assert.match(loading, /top:\s*var\(--app-top-offset\)/);
-  assert.match(transition, /top:\s*var\(--app-top-offset\)/);
-  assert.match(expand, /top:\s*calc\(var\(--app-top-offset\)\s*\+/);
-
-  assert.doesNotMatch(styles, /#scene-sidebar\.with-banner\s*\{[^}]*top:\s*100px/);
-  assert.doesNotMatch(styles, /#sidebar-expand-tab\.with-banner\s*\{[^}]*top:\s*110px/);
+test('360, 2D, loading and transitions fill the viewport under the controls', () => {
+  for (const id of ['panorama', 'flat-map-container', 'loading', 'scene-transition-overlay']) {
+    const block = getBlock(styles, `#${id} {`);
+    assert.match(block, /top:\s*var\(--app-top-offset\)/);
+    assert.match(block, /left:\s*0/);
+  }
+  assert.doesNotMatch(styles + app, /with-sidebar|scene-sidebar-width|sidebar-expand-tab/);
+  assert.match(styles, /#scene-nav\s*\{[^}]*position:\s*fixed/);
 });
 
 test('public and internal initial modes remove the topbar before client callbacks', () => {
@@ -75,25 +61,20 @@ test('public and internal initial modes remove the topbar before client callback
   assert.doesNotMatch(app, /topbar\.style\.display\s*=\s*'none'/);
 });
 
-test('client measures toolbar and edit banner heights and tracks editing state', () => {
-  const metrics = getBlock(app, 'function updateAppLayoutMetrics(');
-  const visibleHeight = getBlock(app, 'function getVisibleAppLayoutHeight(');
+test('edit and view toolbars overlay the unchanged viewport without measuring offsets', () => {
   const toggleMode = getBlock(app, 'function toggleMode(');
-
-  assert.match(visibleHeight, /getBoundingClientRect\(\)\.height/);
-  assert.match(metrics, /--app-toolbar-height/);
-  assert.match(metrics, /--app-edit-banner-height/);
-  assert.match(app, /ResizeObserver/);
-  assert.match(app, /window\.addEventListener\('resize',\s*scheduleAppLayoutMetrics\)/);
   assert.match(toggleMode, /classList\.toggle\('edit-mode-active'/);
+  assert.match(getBlock(styles, '#tour-header {'), /position:\s*fixed/);
+  assert.doesNotMatch(app, /scheduleAppLayoutMetrics|sceneSidebarWidth/);
+  assert.doesNotMatch(styles, /--app-toolbar-height|--app-edit-banner-height/);
 });
 
 test('narrow editing controls wrap and keep touch-sized interactive areas', () => {
-  const topbar = getBlock(styles, '#topbar {');
+  const topbar = getBlock(styles, '#tour-actions {');
 
   assert.match(topbar, /flex-wrap:\s*wrap/);
   assert.match(styles, /@media\s*\(max-width:\s*420px\)/);
-  assert.match(styles, /@media\s*\(max-height:\s*420px\)/);
+  assert.match(styles, /@media[^{}]*\(max-height:\s*420px\)/);
   assert.match(styles, /min-height:\s*44px/);
   assert.match(styles, /:focus-visible/);
   assert.match(index, /id="mode-toggle"[^>]+aria-label=/);

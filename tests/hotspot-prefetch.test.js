@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync(require('node:path').join(__dirname, '..', 'app.html'), 'utf8');
+const source = fs.readFileSync(require('node:path').join(__dirname, '..', 'App.html'), 'utf8');
 
 function harness(realAudio = false) {
   const requests = [], timers = new Map();

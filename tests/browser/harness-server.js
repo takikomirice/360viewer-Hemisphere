@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const vm = require('node:vm');
 const { extractAppVendorSource, locateVendorRegion } = require('../../scripts/sync-audio-vendor');
 
 const rootDir = path.resolve(__dirname, '..', '..');
@@ -56,6 +57,7 @@ function browserHarnessBootstrap(options) {
   window.__HARNESS_IMAGE_BEHAVIOR__ = {};
   window.__HARNESS_VIEWER_CREATIONS__ = [];
   window.__HARNESS_VIEWER_LOADS__ = [];
+  window.__HARNESS_AUTO_ROTATE_STARTS__ = [];
   var savedHotspotCounter = 0;
   var uploadedPhotoCounter = 0;
   var uploadedAudioCounter = 0;
@@ -169,7 +171,7 @@ function browserHarnessBootstrap(options) {
     var submitted = data && typeof data === 'object' ? data : {};
     var hotspot = {};
     Object.keys(submitted).forEach(function (key) {
-      if (key === '__editToken' || key === 'photoUpload' || key === 'audioUpload') return;
+      if (key === '__actor' || key === 'photoUpload' || key === 'audioUpload') return;
       hotspot[key] = submitted[key];
     });
     var photoId = String(submitted.photoId || '');
@@ -195,23 +197,87 @@ function browserHarnessBootstrap(options) {
     };
   }
 
+  // Synthetic data scoped to one page. The harness behavior queue can delay or fail any step.
+  const roster = {
+    revision: 'r0',
+    groups: [{ groupId: 'blue', name: '青班', disabled: false }],
+    members: [{ memberId: 'm1', email: 'old@example.test', groupId: '', scope: 'self', disabled: false }]
+  };
+  let revision = 0;
+  let preview;
+  function memberResponse(method, payload) {
+    const role = new URLSearchParams(location.search).get('role') || 'owner';
+    if (requestedMode !== 'edit' || role !== 'owner' || !payload.__actor) throw new Error('OWNER_ONLY');
+    if (method === 'listMembers') return structuredClone(roster);
+    if (method === 'listClassroomCourses') {
+      return { courses: [{ id: 'one', name: '地理', section: '1組' }, { id: 'two', name: '地理', section: '2組' }] };
+    }
+    if (method === 'listClassroomStudents') {
+      return { students: Array.from({ length: payload.courseId === 'one' ? 35 : 0 }, (_, i) => ({
+        id: 's' + (i + 1), email: 'pupil' + (i + 1) + '@example.test',
+        name: ['佐藤 葵', '佐藤 葵', '', '<b>生徒4</b>'][i] ?? '生徒' + (i + 1)
+      })) };
+    }
+    const { groupId, scope, disabled, memberId, name } = payload;
+    if (method === 'previewMemberImport') {
+      const plan = { groupId, scope, newEmails: [], existingEmails: [], duplicates: [], invalid: [],
+        confirmation: 'confirm-' + roster.revision };
+      const seen = new Set();
+      for (const value of payload.emails || payload.students.map(item => item.email)) {
+        const email = value.trim().toLowerCase();
+        if (!/^[\w.]+@[\w.-]+\.\w+$/.test(email)) plan.invalid.push(value);
+        else if (seen.has(email)) plan.duplicates.push(email);
+        else if (roster.members.some(item => item.email === email)) plan.existingEmails.push(email);
+        else plan.newEmails.push(email);
+        seen.add(email);
+      }
+      preview = plan;
+      return structuredClone(plan);
+    }
+    const result = {};
+    if (method === 'commitMemberImport') {
+      if (!preview || payload.confirmation !== preview.confirmation) throw new Error('ROSTER_CHANGED');
+      for (const email of preview.newEmails) {
+        roster.members.push({ memberId: 'm' + (roster.members.length + 1), email, groupId, scope, disabled: false });
+      }
+      result.added = preview.newEmails.length;
+    } else {
+      if (payload.revision !== roster.revision) throw new Error('ROSTER_CHANGED');
+      if (method === 'updateGroup') {
+        if (groupId) roster.groups.find(item => item.groupId === groupId).disabled = disabled;
+        else roster.groups.push({ groupId: 'g' + roster.groups.length, name, disabled: false });
+      } else {
+        const member = roster.members.find(item => item.memberId === memberId);
+        if (disabled === undefined) Object.assign(member, { groupId, scope });
+        else member.disabled = disabled;
+      }
+    }
+    preview = null;
+    roster.revision = 'r' + (++revision);
+    return { ...structuredClone(roster), ...result };
+  }
+
   function responseFor(method, args) {
+    if (['listMembers', 'previewMemberImport', 'commitMemberImport', 'updateMember', 'updateGroup',
+      'listClassroomCourses', 'listClassroomStudents'].includes(method)) return memberResponse(method, args[0]);
     if (method === 'getConfig') {
       if (storageMode === 'single') {
         return {
-          execUrl: 'http://127.0.0.1:4173/',
+          execUrl: window.location.origin + '/',
           fileId: 'fixture-single-scene',
           imageUrl: fixtureImage
         };
       }
       return {
-        execUrl: 'http://127.0.0.1:4173/',
+        execUrl: window.location.origin + '/',
         rootFolderId: fixtureRootId,
         images: fixtureScenes()
       };
     }
     if (method === 'loadHotspots') {
-      return { hotspots: [], northOffset: 0 };
+      return args[0] && args[0].__actor
+        ? { hotspots: [], northOffset: 0, editableIds: [] }
+        : { hotspots: [], northOffset: 0 };
     }
     if (method === 'navigateToFolder') {
       return { images: fixtureScenes().slice(0, 2) };
@@ -303,6 +369,11 @@ function browserHarnessBootstrap(options) {
           window.setTimeout(function () {
             try {
               var behavior = configuredBehavior || window.__HARNESS_BEHAVIOR__[method] || 'success';
+              if (typeof behavior === 'function') {
+                // Playwright bindings can run the distributed GAS code with synthetic services.
+                behavior(...args).then(successHandler, failureHandler);
+                return;
+              }
               var outcome = typeof behavior === 'object' ? (behavior.outcome || 'success') : behavior;
               call.completedAt = performance.now();
               call.outcome = outcome;
@@ -383,8 +454,8 @@ function browserHarnessBootstrap(options) {
       var pitch = 0;
       var hotspots = new Map();
 
-      // Pannellum 2.5.6のmergeConfigと同様に、scene設定へdefault、
-      // scene固有設定、トップレベル設定の順で適用する。
+      // Match Pannellum 2.5.6 mergeConfig by applying defaults first,
+      // then scene-specific settings, then top-level settings.
       function resolveSceneConfig(sceneId) {
         var resolved = {};
         if (initialConfig.default && typeof initialConfig.default === 'object') {
@@ -402,6 +473,7 @@ function browserHarnessBootstrap(options) {
       var initialSceneConfig = currentScene && sceneConfigs.has(currentScene)
         ? resolveSceneConfig(currentScene)
         : initialConfig;
+      var hfov = initialSceneConfig.hfov || 100;
       window.__HARNESS_VIEWER_CREATIONS__.push({
         createdAt: performance.now(),
         hotspotCount: Array.isArray(initialSceneConfig.hotSpots) ? initialSceneConfig.hotSpots.length : 0,
@@ -559,12 +631,14 @@ function browserHarnessBootstrap(options) {
           container.innerHTML = '';
         },
         stopAutoRotate: function () {},
-        startAutoRotate: function () {},
+        startAutoRotate: function (speed) { window.__HARNESS_AUTO_ROTATE_STARTS__.push(speed); },
         startOrientation: function () {},
         stopOrientation: function () {},
         resize: function () { renderHotspots(); },
         getYaw: function () { return yaw; },
         getPitch: function () { return pitch; },
+        getHfov: function () { return hfov; },
+        setHfov: function (value) { hfov = Number(value); },
         setYaw: function (value) { yaw = Number(value) || 0; renderHotspots(); },
         setPitch: function (value) { pitch = Number(value) || 0; renderHotspots(); },
         addHotSpot: addHarnessHotspot,
@@ -627,10 +701,21 @@ function browserHarnessReady(options) {
   });
 }
 
-function renderPage(requestUrl) {
+// Run the same scope and serialization code as doGet. A supplied template already
+// contains the result of the authenticated deployment's decision.
+function harnessI18n(access, withPack) {
+  const gas = vm.createContext({});
+  vm.runInContext(readSource('Code.js'), gas);
+  if (withPack && fs.existsSync(path.join(rootDir, 'Ja.js'))) {
+    vm.runInContext(readSource('Ja.js'), gas);
+  }
+  return gas.getI18nJson_(gas.webLanguageScope_(access));
+}
+
+function renderPage(requestUrl, template) {
   const url = new URL(requestUrl, `http://${host}:${port}`);
   const options = {
-    mode: normalizeMode(url.searchParams.get('mode')),
+    mode: template ? template.initialMode : normalizeMode(url.searchParams.get('mode')),
     sceneType: normalizeSceneType(url.searchParams.get('sceneType')),
     storageMode: normalizeStorageMode(url.searchParams.get('storageMode')),
     hotspotDelay: normalizeDelay(url.searchParams.get('hotspotDelay')),
@@ -641,9 +726,15 @@ function renderPage(requestUrl) {
     viewerOutcome: normalizeOutcome(url.searchParams.get('viewerOutcome'), ['loaded', 'failed', 'failed-then-loaded'], 'loaded'),
     audioVendorEndpoint
   };
-  const editToken = options.mode === 'edit' ? 'playwright-edit-token' : '';
+  const editEntry = options.mode === 'edit' && !url.searchParams.has('editKey') &&
+    !url.searchParams.has('__editToken') && url.searchParams.get('deliveryLab') !== '1';
+  const role = editEntry ? url.searchParams.get('role') || 'owner' : 'viewer';
+  const canEdit = role === 'owner' || role === 'editor';
+  const editAccess = editEntry
+    ? { canEdit, canManage: role === 'owner', actorKey: canEdit ? 'playwright-' + role : '' }
+    : null;
 
-  let html = readSource('index.html');
+  let html = readSource('Index.html');
   html = html.replace(
     /\s*<link[^>]+pannellum@2\.5\.6[^>]*>\s*/,
     '\n'
@@ -652,12 +743,12 @@ function renderPage(requestUrl) {
     /\s*<script[^>]+pannellum@2\.5\.6[^>]*><\/script>\s*/,
     '\n'
   );
-  html = html.replace('<?!= include("styles") ?>', readSource('styles.html'));
-  html = html.replace(/<\?!=\s*initialMode\s*\?>/g, options.mode);
-  html = html.replace(
-    /window\.__EDIT_TOKEN__\s*=\s*<\?!=\s*JSON\.stringify\(editToken\s*\|\|\s*''\)\s*\?>;/,
-    `window.__EDIT_TOKEN__ = ${JSON.stringify(editToken)};`
-  );
+  const access = template ? template.editAccess : editAccess;
+  html = html.replace('<?!= include("Styles") ?>', () => readSource('Styles.html'));
+  html = html.replace(/<\?!=\s*initialMode\s*\?>/g, () => options.mode);
+  html = html.replace('<?!= JSON.stringify(editAccess) ?>', () => JSON.stringify(access));
+  html = html.replace('<?!= i18nJson ?>', () =>
+    template?.i18nJson ?? harnessI18n(access, url.searchParams.get('pack') === 'ja'));
 
   const bootstrap = [
     '<style>',
@@ -666,10 +757,10 @@ function renderPage(requestUrl) {
     '.playwright-panorama-surface span { position:relative; text-shadow:0 2px 8px rgba(0,0,0,.45); }',
     '</style>',
     `<script>(${browserHarnessBootstrap.toString()})(${JSON.stringify(options)});</script>`,
-    stripAudioVendorBundle(readSource('app.html')),
+    stripAudioVendorBundle(readSource('App.html')),
     `<script>(${browserHarnessReady.toString()})(${JSON.stringify(options)});</script>`
   ].join('\n');
-  html = html.replace('<?!= include("app") ?>', bootstrap);
+  html = html.replace('<?!= include("App") ?>', () => bootstrap);
   return html;
 }
 
@@ -687,7 +778,7 @@ function createHarnessServer() {
     }
     if (new URL(request.url || '/', `http://${host}:${port}`).pathname === audioVendorEndpoint) {
       try {
-        const source = extractAppVendorSource(readSource('app.html'));
+        const source = extractAppVendorSource(readSource('App.html'));
         response.writeHead(200, {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-store'

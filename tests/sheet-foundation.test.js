@@ -3,6 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { cloneCell, createSheet } = require('./helpers/sheet');
+const { createSession } = require('./helpers/access-fixtures');
+const { installMenuPack } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const codePath = path.join(rootDir, 'Code.js');
@@ -12,9 +15,7 @@ const EXPECTED_CONFIG_KEYS = [
   'IMAGE_DRIVE_URL',
   'HOTSPOT_FOLDER_URL',
   'STUDENT_SHEET_URL',
-  'EDIT_KEY',
-  'WEB_APP_URL',
-  'EDIT_URL'
+  'WEB_APP_URL'
 ];
 const EXPECTED_SCENE_HEADERS = ['DriveファイルID', '表示名', '親フォルダID', '種別', 'ホーム設定', '表示順', 'northOffset', 'northOffset取得元', 'Drive更新日時', 'scenes行の更新日時'];
 const STUDENT_HEADERS = ['No', '対象シーン', 'ラベル', '説明', 'リンクURL', '写真', 'ジャンプ先', '状態'];
@@ -23,160 +24,6 @@ function uncheckedSceneRow() {
   const row = Array(EXPECTED_SCENE_HEADERS.length).fill('');
   row[4] = false;
   return row;
-}
-
-function cloneCell(value) {
-  return value instanceof Date ? new Date(value.getTime()) : value;
-}
-
-function cellValue(cell) {
-  return cell && typeof cell === 'object' && Object.prototype.hasOwnProperty.call(cell, 'formula')
-    ? cell.value
-    : (typeof cell === 'string' && cell.startsWith("'=")
-        ? cell.slice(1)
-        : (typeof cell === 'string' && cell.startsWith('=') ? '' : cell));
-}
-
-function storedCell(value, previous) {
-  return typeof value === 'string' && value.startsWith('=')
-    ? {
-        value: previous && typeof previous === 'object' && previous.formula === value ? previous.value : '',
-        formula: value
-      }
-    : cloneCell(value);
-}
-
-function createSheet(name, initialRows = []) {
-  const rows = initialRows.map((row) => row.map(cloneCell));
-  const getValuesCalls = [];
-  const setValuesCalls = [];
-  const clearContentCalls = [];
-  const dataValidationCalls = [];
-  const columnWidthCalls = [];
-  let frozenRows = 0;
-
-  function ensureCell(rowIndex, colIndex) {
-    while (rows.length <= rowIndex) rows.push([]);
-    while (rows[rowIndex].length <= colIndex) rows[rowIndex].push('');
-  }
-
-  function makeRange(row, col, numRows = 1, numCols = 1) {
-    const rowIndex = row - 1;
-    const colIndex = col - 1;
-    return {
-      getValues() {
-        getValuesCalls.push({ row, col, numRows, numCols });
-        return Array.from({ length: numRows }, (_, rowOffset) =>
-          Array.from({ length: numCols }, (_, colOffset) => {
-            const sourceRow = rows[rowIndex + rowOffset] || [];
-            const value = sourceRow[colIndex + colOffset];
-            return value === undefined ? '' : cloneCell(cellValue(value));
-          })
-        );
-      },
-      getFormulas() {
-        return Array.from({ length: numRows }, (_, rowOffset) =>
-          Array.from({ length: numCols }, (_, colOffset) => {
-            const sourceRow = rows[rowIndex + rowOffset] || [];
-            const value = sourceRow[colIndex + colOffset];
-            if (value && typeof value === 'object' && value.formula) return value.formula;
-            return typeof value === 'string' && value.startsWith('=') ? value : '';
-          })
-        );
-      },
-      setValue(value) {
-        ensureCell(rowIndex, colIndex);
-        rows[rowIndex][colIndex] = storedCell(value, rows[rowIndex][colIndex]);
-        return this;
-      },
-      setValues(values) {
-        setValuesCalls.push({
-          row,
-          col,
-          numRows,
-          numCols,
-          values: values.map((sourceRow) => sourceRow.map(cloneCell))
-        });
-        values.forEach((sourceRow, rowOffset) => {
-          sourceRow.forEach((value, colOffset) => {
-            ensureCell(rowIndex + rowOffset, colIndex + colOffset);
-            const previous = rows[rowIndex + rowOffset][colIndex + colOffset];
-            rows[rowIndex + rowOffset][colIndex + colOffset] = storedCell(value, previous);
-          });
-        });
-        return this;
-      },
-      clearContent() {
-        clearContentCalls.push({ row, col, numRows, numCols });
-        for (let rowOffset = 0; rowOffset < numRows; rowOffset++) {
-          for (let colOffset = 0; colOffset < numCols; colOffset++) {
-            ensureCell(rowIndex + rowOffset, colIndex + colOffset);
-            rows[rowIndex + rowOffset][colIndex + colOffset] = '';
-          }
-        }
-        return this;
-      },
-      setFontWeight() { return this; },
-      setBackground() { return this; },
-      setDataValidation(rule) {
-        dataValidationCalls.push({ row, col, numRows, numCols, rule });
-        return this;
-      },
-      setNumberFormat() { return this; }
-    };
-  }
-
-  return {
-    __rows: rows,
-    __name: name,
-    __getValuesCalls: getValuesCalls,
-    __setValuesCalls: setValuesCalls,
-    __clearContentCalls: clearContentCalls,
-    __dataValidationCalls: dataValidationCalls,
-    __columnWidthCalls: columnWidthCalls,
-    get __frozenRows() { return frozenRows; },
-    getName() { return this.__name; },
-    setName(nextName) { this.__name = nextName; return this; },
-    getLastRow() {
-      for (let i = rows.length - 1; i >= 0; i--) {
-        if (rows[i].some((cell) => cell !== '' && cell !== null && cell !== undefined)) return i + 1;
-      }
-      return 0;
-    },
-    getLastColumn() {
-      let lastColumn = 0;
-      rows.forEach((row) => {
-        for (let i = row.length - 1; i >= 0; i--) {
-          if (row[i] !== '' && row[i] !== null && row[i] !== undefined) {
-            lastColumn = Math.max(lastColumn, i + 1);
-            break;
-          }
-        }
-      });
-      return lastColumn;
-    },
-    getMaxRows() { return Math.max(rows.length, 100); },
-    getRange(row, col, numRows, numCols) { return makeRange(row, col, numRows, numCols); },
-    appendRow(row) { rows.push(row.map(cloneCell)); return this; },
-    insertColumnAfter(afterPosition) {
-      rows.forEach((row) => row.splice(afterPosition, 0, ''));
-      return this;
-    },
-    insertColumnsAfter(afterPosition, howMany) {
-      rows.forEach((row) => row.splice(afterPosition, 0, ...Array(howMany).fill('')));
-      return this;
-    },
-    deleteRows(startRow, howMany = 1) {
-      rows.splice(startRow - 1, howMany);
-      return this;
-    },
-    deleteRow(rowNumber) {
-      rows.splice(rowNumber - 1, 1);
-      return this;
-    },
-    setColumnWidth(column, width) { columnWidthCalls.push({ column, width }); },
-    setFrozenRows(count) { frozenRows = count; }
-  };
 }
 
 function createFolderConfigSheet(folderId) {
@@ -402,14 +249,21 @@ function loadCode({
   driveOperations = [],
   rejectNestedLock = false,
   cacheRemoveError = null,
+  installed = true,
   activeSpreadsheetAvailable = true
 } = {}) {
-  const tokenCacheKeys = Object.keys(cacheValues).filter((key) => key.startsWith('EDIT_TOKEN_'));
-  if (tokenCacheKeys.length > 0) {
-    if (!scriptProperties.EDIT_KEY) scriptProperties.EDIT_KEY = 'test-edit-key';
-    tokenCacheKeys.forEach((key) => {
-      if (cacheValues[key] === '1') cacheValues[key] = `edit-key:${scriptProperties.EDIT_KEY}`;
-    });
+  const owner = 'installer@example.test';
+  const record = { spreadsheetId: 'container-spreadsheet-id', scriptId: 'script', owner, source: 'new' };
+  const metadata = [];
+  if (installed) {
+    metadata.push({ getKey: () => 'HEMISPHERE_INSTALLER', getValue: () => JSON.stringify(record) });
+    scriptProperties.HEMISPHERE_INSTALLER = JSON.stringify({ ...record, mode: 'members', actorSecret: 'secret' });
+    sheets = {
+      groups: createSheet('groups', [['groupId', 'name', 'disabled']]),
+      members: createSheet('members', [['memberId', 'email', 'groupId', 'scope', 'disabled']]),
+      hotspotOwners: createSheet('hotspotOwners', [['hotspotId', 'memberId', 'groupIdAtCreation']]),
+      ...sheets
+    };
   }
   const code = fs.readFileSync(codePath, 'utf8');
   const activeSpreadsheet = createSpreadsheet(
@@ -417,6 +271,10 @@ function loadCode({
     'https://docs.google.com/spreadsheets/d/container-spreadsheet-id/edit',
     sheets
   );
+  activeSpreadsheet.getDeveloperMetadata = () => metadata;
+  activeSpreadsheet.addDeveloperMetadata = (key, value) => {
+    metadata.push({ getKey: () => key, getValue: () => value });
+  };
   const toasts = [];
   activeSpreadsheet.toast = function(message, title, timeoutSeconds) {
     toasts.push({ message, title, timeoutSeconds });
@@ -485,6 +343,7 @@ function loadCode({
     LockService: {
       getScriptLock() {
         return {
+          hasLock() { return scriptLockHeld; },
           tryLock() {
             if (rejectNestedLock && scriptLockHeld) return false;
             scriptLockHeld = true;
@@ -497,6 +356,7 @@ function loadCode({
     PropertiesService: {
       getScriptProperties() {
         return {
+          getProperties() { return { ...scriptProperties }; },
           getProperty(key) {
             if (scriptPropertyReadError) throw new Error(String(scriptPropertyReadError));
             return Object.prototype.hasOwnProperty.call(scriptProperties, key) ? scriptProperties[key] : null;
@@ -520,7 +380,13 @@ function loadCode({
         };
       }
     },
+    Drive: {
+      Files: { get: () => ({ ownedByMe: true, shared: false }) },
+      Permissions: { list: () => ({ permissions: [{ role: 'owner', type: 'user', emailAddress: owner }] }) }
+    },
     SpreadsheetApp: {
+      DeveloperMetadataVisibility: { DOCUMENT: 'DOCUMENT' },
+      flush() {},
       getActiveSpreadsheet() { return activeSpreadsheetAvailable ? activeSpreadsheet : null; },
       create(name) {
         createdSpreadsheetCounter += 1;
@@ -652,8 +518,10 @@ function loadCode({
         throw new Error(`Drive file not found: ${id}`);
       }
     },
-    ScriptApp: { getService() { return { getUrl() { return scriptUrl; } }; } },
+    ScriptApp: { getScriptId: () => 'script', getService() { return { getUrl() { return scriptUrl; } }; } },
     Utilities: {
+      computeHmacSha256Signature: value => value,
+      base64EncodeWebSafe: () => 'owner-actor',
       getUuid() { uuidCounter += 1; return `uuid-${uuidCounter}`; },
       formatDate(date) { return date.toISOString(); },
       base64Decode(value) { return Array.from(Buffer.from(value, 'base64')); },
@@ -666,7 +534,7 @@ function loadCode({
         };
       }
     },
-    Session: { getScriptTimeZone() { return 'Asia/Tokyo'; } },
+    Session: { ...createSession(owner), getScriptTimeZone() { return 'Asia/Tokyo'; } },
     HtmlService: {
       XFrameOptionsMode: { ALLOWALL: 'ALLOWALL' },
       createHtmlOutput() { return { setWidth() { return this; }, setHeight() { return this; } }; },
@@ -689,6 +557,13 @@ function configObject(context) {
   return Object.fromEntries(configRows(context).filter((row) => row[0]).map((row) => [row[0], row[1]]));
 }
 
+function recordSheetFlushes(context, snapshot) {
+  const lock = context.LockService.getScriptLock();
+  const flushes = [];
+  context.SpreadsheetApp.flush = () => flushes.push([lock.hasLock(), snapshot()]);
+  return flushes;
+}
+
 function driveParentIds(item) {
   const ids = [];
   const parents = item.getParents();
@@ -699,7 +574,8 @@ function driveParentIds(item) {
 function getFunctionBody(source, functionName) {
   const start = source.indexOf(`function ${functionName}(`);
   assert.notEqual(start, -1, `${functionName} should exist`);
-  const bodyStart = source.indexOf('{', start);
+  // buildMenu_ destructures its bundle in the parameter list.
+  const bodyStart = source.indexOf('{', source.indexOf(')', start));
   let depth = 0;
   for (let i = bodyStart; i < source.length; i++) {
     if (source[i] === '{') depth++;
@@ -743,24 +619,229 @@ test('setupSheets is idempotent and preserves config formulas and existing info 
 
   assert.equal(twice, once);
   assert.deepEqual(configRows(context).slice(0, EXPECTED_CONFIG_KEYS.length).map((row) => row[0]), EXPECTED_CONFIG_KEYS);
-  assert.equal(configRows(context).filter((row) => row[0] === 'EDIT_KEY').length, 1);
-  assert.equal(configObject(context).EDIT_KEY, 'existing-key');
-  assert.equal(configObject(context).EDIT_URL, 'https://keep.example/exec?mode=edit&editKey=old');
-  assert.equal(context.__alerts.some((args) => String(args).includes('EDIT_URLを更新')), false);
+  assert.equal(configObject(context).EDIT_KEY, undefined);
+  assert.equal(configObject(context).EDIT_URL, undefined);
   assert.equal(configObject(context).EXTRA_SETTING, '=CONCAT("ke","ep")');
+  assert.deepEqual(context.__spreadsheet.getSheetByName('config').__rows[0], ['設定項目', '値', '説明']);
+  assert.deepEqual(context.__spreadsheet.getSheetByName('info').__rows[0], INFO_HEADERS);
   assert.deepEqual(context.__spreadsheet.getSheetByName('info').__rows[1], infoData);
   assert.deepEqual(context.__spreadsheet.getSheetByName('scenes').__rows[0].slice(0, 10), EXPECTED_SCENE_HEADERS);
 });
 
 test('a new environment creates the exact primary config order with one empty managed attachment root URL', () => {
-  const context = loadCode();
-
+  const context = loadCode({ installed: false, rejectNestedLock: true });
+  assert.equal(context.getEditAccess_().canEdit, false);
   context.setupSheets();
 
+  assert.equal(context.getEditAccess_().canManage, true);
+  assert.deepEqual(context.__spreadsheet.getSheetByName('config').__rows[0], ['Setting', 'Value', 'Description']);
+  assert.deepEqual(context.__spreadsheet.getSheetByName('info').__rows[0],
+    ['Saved at', 'Image ID', 'Label', 'Description', 'Link URL', 'Pitch', 'Yaw', 'Shape', 'Color', 'Icon', 'Photo ID', 'Jump target ID', 'ID', 'Audio ID']);
+  for (const [, , description] of configRows(context)) {
+    assert.match(description, /[a-z]+ [a-z]+/i);
+    assert.doesNotMatch(description, /[^\x20-\x7e]/);
+  }
+  assert.deepEqual(context.__spreadsheet.getSheetByName('hotspotOwners').__rows,
+    [['hotspotId', 'memberId', 'groupIdAtCreation']]);
+  assert.equal(configObject(context).EDIT_KEY, undefined);
+  assert.equal(configObject(context).EDIT_URL, undefined);
   assert.deepEqual(configRows(context).slice(0, EXPECTED_CONFIG_KEYS.length).map((row) => row[0]), EXPECTED_CONFIG_KEYS);
   assert.equal(configObject(context).HOTSPOT_FOLDER_URL, '');
   assert.equal(Object.prototype.hasOwnProperty.call(configObject(context), 'HOTSPOT_PHOTO_FOLDER_URL'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(configObject(context), 'HOTSPOT_AUDIO_FOLDER_URL'), false);
+});
+
+test('setup validates config column order before retiring legacy keys or writing any other row', () => {
+  const config = createSheet('config', [
+    ['値', '設定項目', '説明'],
+    ['EDIT_KEY', 'custom value', 'keep'],
+    ['first', 'IMAGE_DRIVE_URL', '=A2']
+  ]);
+  const context = loadCode({ sheets: { config } });
+  const before = structuredClone(config.__rows);
+  assert.throws(() => context.setupSheets(), /config/);
+  assert.deepEqual(config.__rows, before);
+  assert.deepEqual(config.__clearContentCalls, []);
+  assert.deepEqual(config.__setValuesCalls, []);
+  assert.deepEqual(config.__setValueCalls, []);
+});
+
+test('setup preserves custom config descriptions through URL repair and NORTH row removal', () => {
+  const id = 'studentSheetId123456789012345';
+  const external = createSpreadsheet(id, 'https://docs.google.com/spreadsheets/d/' + id + '/edit', {
+    'シート1': createSheet('シート1', [STUDENT_HEADERS])
+  });
+  const config = createSheet('config', [
+    ['設定項目', '値', '説明'],
+    ['STUDENT_SHEET_URL', 'old', '=A2'],
+    ['HOTSPOT_FOLDER_URL', '', '利用者の説明'],
+    ['NORTH_scene', '42', '']
+  ]);
+  const context = loadCode({ sheets: { config }, scriptProperties: { STUDENT_SHEET_ID: id },
+    externalSpreadsheets: { [id]: external } });
+  for (let i = 0; i < 2; i++) {
+    context.setupSheets();
+    assert.equal(configObject(context).NORTH_scene, undefined);
+    assert.deepEqual(configRows(context)[2], ['STUDENT_SHEET_URL', external.getUrl(), '=A2']);
+    assert.equal(configRows(context)[1][2], '利用者の説明');
+    assert.deepEqual(config.__rows[0], ['設定項目', '値', '説明']);
+  }
+});
+
+test('setup with notes adds missing keys and migrates NORTH without shifting another key into a note row', () => {
+  const config = createSheet('config', [
+    ['設定項目', '値', '説明', '備考'],
+    ['NORTH_scene', '42', '', 'original north'],
+    ['CUSTOM', '=A3', 'keep', { value: 'CUSTOM', formula: '=A3' }],
+    ['WEB_APP_URL', 'https://example.test/exec', '', 'keep web note']
+  ]);
+  const context = loadCode({ sheets: { config } });
+  for (let i = 0; i < 2; i++) {
+    context.setupSheets();
+    assert.deepEqual(config.__rows[1], ['', '', '', 'original north']);
+    assert.equal(config.__rows[2][0], 'CUSTOM');
+    assert.deepEqual(config.getRange(3, 1, 1, 4).getFormulas(), [['', '=A3', '', '=A3']]);
+    assert.deepEqual(config.__rows[3].slice(0, 2), ['WEB_APP_URL', 'https://example.test/exec']);
+    assert.equal(config.__rows[3][3], 'keep web note');
+    assert.equal(context.__spreadsheet.getSheetByName('scenes').__rows[1][6], 42);
+    for (const key of EXPECTED_CONFIG_KEYS) assert.equal(configRows(context).filter(row => row[0] === key).length, 1);
+  }
+});
+
+function createBoundedConfig(rows, capacity) {
+  const sheet = createSheet('config', rows);
+  const getRange = sheet.getRange;
+  sheet.getMaxRows = () => capacity;
+  sheet.getRange = (row, col, height = 1, width = 1) => {
+    if (row + height - 1 > capacity) throw new RangeError(`config row ${row + height - 1} exceeds ${capacity}`);
+    return getRange(row, col, height, width);
+  };
+  sheet.insertRowsAfter = (after, count) => {
+    assert.equal(after, capacity, 'existing rows and formula references must stay in place');
+    assert.ok(count > 0);
+    capacity += count;
+    return sheet;
+  };
+  return sheet;
+}
+
+for (const operation of ['setup', 'photo save']) {
+  for (const keyCount of [1, 4]) {
+    test(`${operation} with checkboxes through the last row and ${keyCount} of 4 config keys grows the grid only as needed`, () => {
+      const rootId = 'bounded-scene-root';
+      const url = 'https://drive.google.com/drive/folders/' + rootId;
+      const rows = Array.from({ length: 999 }, (_, i) => [
+        i < keyCount ? EXPECTED_CONFIG_KEYS[i] : '', i === 0 ? url : '', '', false
+      ]);
+      if (operation === 'setup') rows.at(-1).push({ formula: '=IF(D1000,"yes","")', value: '' });
+      const config = createBoundedConfig([['Setting', 'Value', 'Description'], ...rows], 1000);
+      const { context, sceneId, info } = createHotspotPhotoServerFixture({ rootId, config });
+      for (let run = 1; run <= 2; run++) {
+        if (operation === 'setup') {
+          context.setupSheets();
+          assert.equal(context.__alerts.length, run);
+          assert.equal(configObject(context).WEB_APP_URL, '');
+        } else {
+          const saved = context.saveHotspot({
+            __actor: 'owner-actor', fileId: sceneId, label: 'Spot', pitch: 1, yaw: 2,
+            photoUpload: makeHotspotPhotoUpload()
+          });
+          assert.equal(saved.success, true, saved.errorCode);
+          assert.ok(saved.photoId);
+          assert.equal(info.__rows[run][10], saved.photoId);
+          const root = context.DriveApp.getFolderById(context.__scriptProperties.HOTSPOT_FOLDER_ID);
+          assert.equal(configObject(context).HOTSPOT_FOLDER_URL, 'https://drive.google.com/drive/folders/' + root.getId());
+          assert.ok(root.__folders.find(folder => folder.getName() === 'photos').__files
+            .some(file => file.getId() === saved.photoId && !file.__trashed));
+        }
+        assert.equal(config.getMaxRows(), 1000 + EXPECTED_CONFIG_KEYS.length - keyCount);
+        assert.deepEqual(config.__rows.slice(1, 1000).map(row => row.slice(3)), rows.map(row => row.slice(3)));
+        assert.deepEqual(config.__rows[1].slice(0, 2), ['IMAGE_DRIVE_URL', url]);
+        assert.deepEqual(configRows(context).map(row => row[0]).filter(Boolean), EXPECTED_CONFIG_KEYS);
+        assert.deepEqual(config.__rows.slice(1000).map(row => row[0]), EXPECTED_CONFIG_KEYS.slice(keyCount));
+      }
+    });
+  }
+}
+
+test('config repair uses spare capacity before growing and preserves formula references and rollback positions', () => {
+  const rows = [
+    ['設定項目', '値', '説明', '備考'],
+    ['IMAGE_DRIVE_URL', 'keep', { formula: '=D4', value: 'photo note' }, false],
+    ['', '', 'standalone description', 'independent note'],
+    ['HOTSPOT_PHOTO_FOLDER_URL', 'https://drive.google.com/drive/folders/photos', 'legacy', 'photo note'],
+    ['', '', '', { formula: '=IF(D2,"yes","")', value: '' }]
+  ];
+  const config = createBoundedConfig(rows, 6);
+  const context = loadCode({ sheets: { config } });
+  const saved = context.captureHotspotFolderConfigState_(config);
+  const synced = context.syncHotspotFolderUrlConfig_('root', config, {
+    photoFolder: { getId: () => 'photos' }, audioFolder: { getId: () => 'audio' }
+  });
+  assert.equal(synced.success, true);
+  assert.equal(config.getMaxRows(), 8);
+  assert.deepEqual(config.__rows[3], ['', '', '', 'photo note']);
+  context.restoreHotspotFolderConfigState_(config, saved);
+  assert.deepEqual(config.__rows.slice(0, rows.length), rows);
+  assert.equal(context.hotspotFolderConfigStateMatches_(config, saved), true);
+});
+
+test('new setup resumes without rebinding and never repairs legacy data brought into a pending installation', () => {
+  const context = loadCode({ installed: false, rejectNestedLock: true });
+  const ss = context.__spreadsheet;
+  const insert = ss.insertSheet.bind(ss);
+  ss.insertSheet = name => {
+    if (name === 'hotspotOwners') throw new Error('interrupted');
+    return insert(name);
+  };
+  assert.throws(() => context.setupSheets(), /interrupted/);
+  assert.equal(context.getEditAccess_().canEdit, false);
+  const before = JSON.parse(context.__scriptProperties.HEMISPHERE_INSTALLER);
+  assert.equal(before.mode, 'migrating');
+
+  ss.insertSheet = insert;
+  const info = ss.getSheetByName('info');
+  info.appendRow(['date', 'scene', 'legacy data']);
+  const original = structuredClone(info.__rows);
+  assert.throws(() => context.setupSheets(), /移行|MIGRATION_REQUIRED/);
+  assert.deepEqual(info.__rows, original);
+  assert.equal(context.getEditAccess_().canEdit, false);
+  info.deleteRow(2);
+
+  context.__scriptProperties.HOTSPOT_PHOTO_FOLDER_ID = 'other-tour';
+  assert.throws(() => context.setupSheets(), /MIGRATION_REQUIRED/);
+  assert.equal(context.__scriptProperties.HOTSPOT_PHOTO_FOLDER_ID, 'other-tour');
+  assert.deepEqual(context.__driveOperations, []);
+  delete context.__scriptProperties.HOTSPOT_PHOTO_FOLDER_ID;
+
+  const config = ss.getSheetByName('config');
+  config.getRange(2, 2).setValue('old-image-root');
+  assert.throws(() => context.setupSheets(), /MIGRATION_REQUIRED/);
+  assert.equal(configObject(context).IMAGE_DRIVE_URL, 'old-image-root');
+  config.getRange(2, 2).clearContent();
+
+  context.setupSheets();
+  assert.equal(context.getEditAccess_().canManage, true);
+  assert.deepEqual(JSON.parse(context.__scriptProperties.HEMISPHERE_INSTALLER), { ...before, mode: 'members' });
+});
+
+test('maintenance keeps suspensions and ownership and cannot reinitialize missing permission sheets', () => {
+  const context = loadCode();
+  const ss = context.__spreadsheet;
+  const binding = context.__scriptProperties.HEMISPHERE_INSTALLER;
+  const members = ss.getSheetByName('members'), owners = ss.getSheetByName('hotspotOwners');
+  members.appendRow(['m1', 'student@example.test', '', 'self', true]);
+  owners.appendRow(['existing-id', 'm1', '']);
+  context.setupSheets();
+  assert.deepEqual(members.__rows[1], ['m1', 'student@example.test', '', 'self', true]);
+  assert.deepEqual(owners.__rows[1], ['existing-id', 'm1', '']);
+  for (const sheet of [members, owners]) {
+    ss.__sheets.delete(sheet.getName());
+    assert.throws(() => context.setupSheets(), /ROSTER_CHANGED/);
+    assert.equal(ss.getSheetByName(sheet.getName()), null);
+    ss.__sheets.set(sheet.getName(), sheet);
+  }
+  assert.equal(context.__scriptProperties.HEMISPHERE_INSTALLER, binding);
 });
 
 test('config repair inserts the managed hotspot root URL below IMAGE_DRIVE_URL and keeps legacy URL rows until migration verifies them', () => {
@@ -833,27 +914,37 @@ test('setup migrates an official legacy child, synchronizes the root URL, and pr
   assert.equal(configObject(uncreated).HOTSPOT_PHOTO_FOLDER_URL, 'https://drive.google.com/drive/folders/user-edited');
 });
 
-test('setup migrates a legacy edit key while preserving its existing EDIT_URL', () => {
-  const legacyKey = 'legacy-script-key';
-  const legacyUrl = 'https://example.test/exec?mode=edit&editKey=' + legacyKey;
+test('setup refuses legacy credentials until migration explicitly retires both copies', () => {
+  const studentId = 'legacyStudentSheetId123456789';
+  const studentSheet = createSheet('シート1', [
+    STUDENT_HEADERS,
+    [1, 'Scene', 'Imported', '', '', '', '', '済'],
+    [2, 'Scene', 'Pending', '', '', '', '', '']
+  ]);
+  const original = structuredClone(studentSheet.__rows);
+  const config = createSheet('config', [
+    ['設定項目', '値', '説明'], ['WEB_APP_URL', 'https://example.test/exec', ''],
+    ['EDIT_URL', 'old-url', ''], ['EDIT_KEY', '', '']
+  ]);
   const context = loadCode({
-    sheets: {
-      config: createSheet('config', [
-        ['設定項目', '値', '説明'],
-        ['WEB_APP_URL', 'https://example.test/exec', ''],
-        ['EDIT_URL', legacyUrl, ''],
-        ['EDIT_KEY', '', '']
-      ])
-    },
-    scriptProperties: { EDIT_KEY: legacyKey }
+    installed: false, sheets: { config },
+    scriptProperties: { EDIT_KEY: 'old-key', STUDENT_SHEET_ID: studentId },
+    externalSpreadsheets: {
+      [studentId]: createSpreadsheet(studentId, 'https://example.test/sheet', { 'シート1': studentSheet })
+    }
   });
 
-  context.setupSheets();
-
-  assert.equal(configObject(context).EDIT_KEY, legacyKey);
-  assert.equal(configObject(context).EDIT_URL, legacyUrl);
-  assert.equal(context.getConfiguredEditKey_(), legacyKey);
-  assert.equal(context.__alerts.some((args) => String(args).includes('EDIT_URLを更新')), false);
+  assert.throws(() => context.setupSheets(), /MIGRATION_REQUIRED|移行/);
+  assert.equal(context.__scriptProperties.EDIT_KEY, 'old-key');
+  assert.equal(configObject(context).EDIT_URL, 'old-url');
+  context.migrateMembers_();
+  assert.equal(context.__scriptProperties.EDIT_KEY, undefined);
+  assert.equal(configObject(context).EDIT_KEY, undefined);
+  assert.equal(configObject(context).EDIT_URL, undefined);
+  assert.equal(configObject(context).WEB_APP_URL, 'https://example.test/exec');
+  assert.equal(context.__scriptProperties.STUDENT_SHEET_ID, studentId);
+  assert.deepEqual(studentSheet.__rows, original);
+  assert.deepEqual(studentSheet.__setValuesCalls, []);
 });
 
 test('scenes repair applies type, home, northOffset, and source input helpers without changing values or formulas', () => {
@@ -883,7 +974,7 @@ test('scenes repair applies type, home, northOffset, and source input helpers wi
   assert.equal(latestByColumn[4].numRows, scenesSheet.getMaxRows() - 1);
 });
 
-test('setup preserves EDIT_KEY formulas but repairs the student display URL from the official property ID', () => {
+test('setup clears retired EDIT_KEY formulas but repairs the student display URL from the official property ID', () => {
   const legacyId = 'legacyStudentSheetId123456789';
   const legacySheet = createSpreadsheet(legacyId, `https://docs.google.com/spreadsheets/d/${legacyId}/edit`, {
     'シート1': createSheet('シート1', [STUDENT_HEADERS])
@@ -905,7 +996,7 @@ test('setup preserves EDIT_KEY formulas but repairs the student display URL from
 
   const rows = configRows(context);
   assert.equal(rows.find((row) => row[0] === 'STUDENT_SHEET_URL')[1], legacySheet.getUrl());
-  assert.equal(rows.find((row) => row[0] === 'EDIT_KEY')[1], '=IF(A1="", "", A1)');
+  assert.equal(configObject(context).EDIT_KEY, undefined);
 });
 
 test('info migration keeps unknown schemas untouched and aligns known five-column data safely', () => {
@@ -1063,6 +1154,7 @@ test('student sheet creation is menu-only, reuses an official existing sheet, an
   });
 
   const beforeRows = JSON.stringify(studentSheet.__rows);
+  installMenuPack(context, 'ja');
   const result = context.createStudentSheetFromMenu();
 
   assert.equal(result.success, true);
@@ -1082,6 +1174,7 @@ test('student sheet creation refuses to replace an invalid official ID', () => {
     scriptProperties: { STUDENT_SHEET_ID: 'missingOfficialStudentSheet123456' }
   });
 
+  installMenuPack(context, 'ja');
   const result = context.createStudentSheetFromMenu();
 
   assert.equal(result.success, false);
@@ -1108,7 +1201,8 @@ test('student sheet creation fails closed for malformed or unreadable official p
 
   assert.equal(unreadableResult.success, false);
   assert.deepEqual(unreadable.__spreadsheetCreateCalls, []);
-  assert.match(unreadableResult.error, /PropertiesService unavailable/);
+  // Without the installation record we cannot authorize the menu command.
+  assert.equal(unreadableResult.error, 'OWNER_ONLY');
 });
 
 test('student sheet creation serializes the authority check through reference persistence', () => {
@@ -1127,7 +1221,6 @@ test('student sheet creation serializes the authority check through reference pe
 
 test('spreadsheet-menu handlers fail before side effects in a web-app execution context', () => {
   for (const functionName of [
-    'generateOrUpdateEditUrlFromMenu',
     'createStudentSheetFromMenu',
     'updateStudentSheetDropdownsFromMenu',
     'bulkImportStudentSheetFromMenu'
@@ -1162,16 +1255,24 @@ test('student sheet creation creates only when the official ID is missing and in
     driveFiles: { 'container-spreadsheet-id': containerFile }
   });
 
+  const flushes = recordSheetFlushes(context, () => configObject(context).STUDENT_SHEET_URL);
+  const updateDropdowns = context.updateStudentSheetDropdowns_;
+  context.updateStudentSheetDropdowns_ = () => {
+    flushes.push('start dropdown update');
+    return updateDropdowns();
+  };
   const result = context.createStudentSheetFromMenu();
   const created = context.__createdSpreadsheets[0];
   const sheet = created.getSheetByName('シート1');
 
+  assert.deepEqual(flushes.slice(0, 2), [[true, created.getUrl()], 'start dropdown update']);
   assert.equal(result.success, true);
   assert.equal(result.alreadyExists, false);
-  assert.deepEqual(context.__spreadsheetCreateCalls, ['一括入力用スプシ']);
+  assert.deepEqual(context.__spreadsheetCreateCalls, ['Hemisphere Bulk Input']);
   assert.equal(context.__scriptProperties.STUDENT_SHEET_ID, created.getId());
   assert.equal(configObject(context).STUDENT_SHEET_URL, created.getUrl());
-  assert.deepEqual(sheet.__rows[0].slice(0, 8), STUDENT_HEADERS);
+  assert.deepEqual(sheet.__rows[0].slice(0, 8),
+    ['No', 'Target scene', 'Label', 'Description', 'Link URL', 'Photo', 'Jump target', 'Status']);
   assert.equal(sheet.__columnWidthCalls.length, 8);
   assert.equal(sheet.__frozenRows, 1);
   assert.equal(sheet.__dataValidationCalls.length, 3);
@@ -1236,6 +1337,38 @@ test('bulk-input dropdowns accept scenes-typed joined images instead of the lega
   assert.equal(context.__toasts.length, 1);
 });
 
+test('bulk import with data beyond H reads only the input columns and keeps notes intact', () => {
+  const rootId = 'bulk-import-notes';
+  const id = 'bulkStudentSheetWithNotes';
+  const student = createSheet('シート1', [
+    STUDENT_HEADERS,
+    [1, 'Scene.jpg', 'original', '', '', '', '', '', 'my note', { value: 'original', formula: '=C2' }]
+  ]);
+  const info = createSheet('info', [INFO_HEADERS]);
+  const context = loadCode({
+    sheets: { config: createFolderConfigSheet(rootId), info },
+    scriptProperties: { STUDENT_SHEET_ID: id },
+    externalSpreadsheets: { [id]: createSpreadsheet(id, 'https://docs.google.com/spreadsheets/d/' + id + '/edit', { 'シート1': student }) },
+    driveFolders: { [rootId]: createDriveFolder({
+      id: rootId, files: [createDriveFile({ id: 'bulk-notes-scene', name: 'Scene.jpg' })]
+    }) }
+  });
+  for (const expected of [1, 0]) {
+    const result = context.bulkImportStudentSheet({ __actor: 'owner-actor' });
+    assert.equal(result.success, true, result.errorCode);
+    assert.equal(result.count, expected);
+    assert.equal(info.getLastRow(), 2);
+    assert.deepEqual(info.__rows[1].slice(1, 3), ['bulk-notes-scene', 'original']);
+    assert.deepEqual(student.__rows[1].slice(7), ['済', 'my note', { value: 'original', formula: '=C2' }]);
+    assert.ok(student.__getValuesCalls.every(call => call.col + call.numCols - 1 <= 8));
+    assert.equal(student.__setValuesCalls.length, 1);
+    assert.equal(student.__setValuesCalls[0].col, 8);
+    assert.equal(student.__setValuesCalls[0].numCols, 1);
+    assert.deepEqual(student.__setValueCalls, []);
+    assert.deepEqual(student.__clearContentCalls, []);
+  }
+});
+
 test('bulk import reuses its existing script lock while synchronizing scenes', () => {
   const rootId = 'bulk-import-folder';
   const studentId = 'bulkImportSheet12345678901';
@@ -1270,6 +1403,7 @@ test('bulk import reuses its existing script lock while synchronizing scenes', (
     rejectNestedLock: true
   });
 
+  installMenuPack(context, 'ja');
   const result = context.bulkImportStudentSheetFromMenu();
 
   assert.equal(result.success, true);
@@ -1281,29 +1415,45 @@ test('bulk import reuses its existing script lock while synchronizing scenes', (
   assert.match(context.__toasts[0].message, /1件/);
 });
 
-test('EDIT_URL is unchanged by setup or ordinary config writes and generated only by the explicit menu action', () => {
-  const context = loadCode({
-    sheets: { config: createSheet('config', [
-      ['設定項目', '値', '説明'],
-      ['WEB_APP_URL', 'https://example.test/exec?old=1', ''],
-      ['EDIT_KEY', 'a b&c', ''],
-      ['EDIT_URL', 'keep-this-value', '']
-    ]) }
+for (const method of ['updateStudentSheetDropdowns', 'bulkImportStudentSheet']) {
+  test(method + ' flushes repairs on early return and always releases the lock', () => {
+    const studentId = 'bulkRepairSheet12345678901';
+    const student = createSpreadsheet(studentId, `https://docs.google.com/spreadsheets/d/${studentId}/edit`, {
+      'シート1': createSheet('シート1', [STUDENT_HEADERS])
+    });
+    const context = loadCode({
+      sheets: { config: createSheet('config', [['設定項目', '値', '説明'], ['STUDENT_SHEET_URL', 'stale', '']]) },
+      scriptProperties: { STUDENT_SHEET_ID: studentId },
+      externalSpreadsheets: { [studentId]: student }
+    });
+    const lock = context.LockService.getScriptLock();
+    const flushes = [];
+    context.SpreadsheetApp.flush = () => {
+      flushes.push([lock.hasLock(), configObject(context).STUDENT_SHEET_URL]);
+      throw new Error('simulated flush failure');
+    };
+    assert.throws(() => context[method]({ __actor: 'other-actor' }), /ACCOUNT_CHANGED/);
+    assert.deepEqual(flushes, []);
+    assert.throws(() => context[method]({ __actor: 'owner-actor' }), error => {
+      assert.equal(error.message, 'IMPORT_FAILED');
+      assert.doesNotMatch(String(error), /simulated flush failure/);
+      return true;
+    });
+    assert.deepEqual(flushes, [[true, student.getUrl()]]);
+    assert.equal(lock.hasLock(), false);
   });
+}
 
+test('setup and ordinary WEB_APP_URL writes never issue an editing key or URL', () => {
+  const context = loadCode({ installed: false });
   context.setupSheets();
-  assert.equal(context.buildEditUrl_('https://example.test/exec?old=1', 'a b&c'), 'https://example.test/exec?mode=edit&editKey=a%20b%26c');
-  assert.equal(configObject(context).EDIT_URL, 'keep-this-value');
-
   context.setConfigValue_('WEB_APP_URL', 'https://new.example/exec', '');
-  assert.equal(configObject(context).EDIT_URL, 'keep-this-value');
-  context.setConfigValue_('EDIT_KEY', 'new/key', '');
-  assert.equal(configObject(context).EDIT_URL, 'keep-this-value');
-
-  const result = context.generateOrUpdateEditUrlFromMenu();
-  assert.equal(result.success, true);
-  assert.equal(configObject(context).EDIT_URL, 'https://new.example/exec?mode=edit&editKey=new%2Fkey');
-  assert.equal(context.__toasts.length, 1);
+  assert.equal(configObject(context).WEB_APP_URL, 'https://new.example/exec');
+  assert.equal(configObject(context).EDIT_KEY, undefined);
+  assert.equal(configObject(context).EDIT_URL, undefined);
+  assert.equal(context.generateOrUpdateEditUrlFromMenu, undefined);
+  assert.equal(context.regenerateEditKey, undefined);
+  assert.equal(context.onEdit, undefined);
 });
 
 test('scenes upsert creates one row per file ID, preserves zero, and reports existing duplicates', () => {
@@ -1409,6 +1559,7 @@ test('setup leaves scenes data and formulas unchanged when a formula row would n
   const sheet = createSheet('scenes', sparseRows);
   const context = loadCode({ sheets: { scenes: sheet } });
   const beforeDataRegion = JSON.stringify(sheet.__rows.slice(0, 11));
+  installMenuPack(context, 'ja');
 
   context.setupSheets();
 
@@ -1481,17 +1632,28 @@ test('setup fails closed without changing scenes data when formulas cannot be re
     ['formula-file', { value: '', formula: '=A3' }, 'root', '360', false, 1, '', '', '', '']
   ]);
   const originalGetRange = sheet.getRange.bind(sheet);
+  let failedRead = false;
   sheet.getRange = function(row, col, numRows, numCols) {
     const range = originalGetRange(row, col, numRows, numCols);
     if (row === 2 && col === 1) {
-      range.getFormulas = function() { throw new Error('formulas unavailable'); };
+      range.getFormulas = function() {
+        failedRead = true;
+        throw new Error('formulas unavailable');
+      };
     }
     return range;
   };
   const context = loadCode({ sheets: { scenes: sheet } });
   const before = JSON.stringify(sheet.__rows);
 
-  assert.throws(() => context.setupSheets(), /数式|formulas unavailable/);
+  assert.throws(() => context.setupSheets(), error => {
+    assert.equal(error.message, 'Setup was interrupted. Check the config, info and scenes headers and formulas, then verify the saved data before continuing.');
+    assert.doesNotMatch(String(error), /formulas unavailable/);
+    return true;
+  });
+  assert.equal(failedRead, true);
+  assert.equal(context.LockService.getScriptLock().hasLock(), false);
+  assert.doesNotMatch(JSON.stringify(context.__alerts), /formulas unavailable/);
 
   assert.equal(JSON.stringify(sheet.__rows), before);
   assert.equal(sheet.__clearContentCalls.length, 0);
@@ -1510,6 +1672,7 @@ test('setup does not compact scenes when id-less real data or duplicate file IDs
     ['valid-file', 'Valid.jpg', 'root', '360', false, 1, '', '', '', '']
   ]);
   const orphanContext = loadCode({ sheets: { scenes: orphanSheet } });
+  installMenuPack(orphanContext, 'ja');
   const orphanBefore = JSON.stringify(orphanSheet.__rows);
 
   orphanContext.setupSheets();
@@ -1525,6 +1688,7 @@ test('setup does not compact scenes when id-less real data or duplicate file IDs
     ['duplicate-file', 'Second.jpg', 'root', '360', false, 2, '', '', '', '']
   ]);
   const duplicateContext = loadCode({ sheets: { scenes: duplicateSheet } });
+  installMenuPack(duplicateContext, 'ja');
   const duplicateBefore = JSON.stringify(duplicateSheet.__rows);
 
   duplicateContext.setupSheets();
@@ -1584,6 +1748,26 @@ test('automatic northOffset writes go to scenes and never overwrite manual value
   assert.equal(cached.value, null);
   assert.equal(cached.source, 'none');
 });
+
+for (const method of ['setCachedNorthOffset_', 'updateExistingSceneNorthOffset_']) {
+  test(method + ' flushes a changed heading under lock only once, skipping unchanged or manual values', () => {
+    const scenes = createSheet('scenes', [
+      EXPECTED_SCENE_HEADERS,
+      ['scene', 'Room.jpg', 'parent', '360', false, 1, '', '', '', ''],
+      ['manual', 'Hall.jpg', 'parent', '360', true, 2, 45, 'manual', '', '']
+    ]);
+    const context = loadCode({ sheets: { scenes } });
+    const flushes = recordSheetFlushes(context, () => scenes.__rows[1].slice(6, 8));
+    context[method]('scene', 0, 'xmp');
+    assert.deepEqual(flushes, [[true, [0, 'xmp']]]);
+    context[method]('scene', 0, 'xmp');
+    context[method]('manual', 180, 'xmp');
+    assert.equal(flushes.length, 1);
+    context.SpreadsheetApp.flush = () => { throw new Error('heading flush failed'); };
+    assert.throws(() => context[method]('scene', 90, 'xmp'), /heading flush failed/);
+    assert.equal(context.LockService.getScriptLock().hasLock(), false);
+  });
+}
 
 test('loadHotspots routes northOffset through authorized existing-scene helpers', () => {
   const code = fs.readFileSync(codePath, 'utf8');
@@ -1677,7 +1861,9 @@ test('folder sync batch-registers Drive images once with parent, order, metadata
     driveFolders: { [rootId]: folder }
   });
 
+  const flushes = recordSheetFlushes(context, () => scenesSheet.getLastRow());
   const first = context.getConfigFromFolder_(rootId, { forceRefresh: true, rootFolderId: rootId });
+  assert.deepEqual(flushes, [[true, 4]]);
   assert.equal(first.error, undefined);
   let snapshot = context.readSceneRows_(scenesSheet);
   assert.equal(snapshot.rows.length, 3);
@@ -1704,6 +1890,8 @@ test('folder sync batch-registers Drive images once with parent, order, metadata
   assert.equal(cachedJoined.images.find((item) => item.id === 'drive-home').isHome, true);
 
   context.getConfigFromFolder_(rootId, { forceRefresh: true, rootFolderId: rootId });
+  context.getConfigFromFolder_(rootId);
+  assert.equal(flushes.length, 1, 'neither unchanged sync nor a cache hit should flush');
   snapshot = context.readSceneRows_(scenesSheet);
   assert.equal(JSON.stringify(scenesSheet.__rows), rowsAfterFirstSync);
   assert.equal(snapshot.rows.length, 3);
@@ -1715,6 +1903,28 @@ test('folder sync batch-registers Drive images once with parent, order, metadata
   assert.equal(returnedMap['drive-map'].sceneType, '2D');
   assert.equal(returnedMap['drive-home'].isHome, true);
   assert.equal(returnedMap['drive-room'].parentFolderId, rootId);
+});
+
+test('folder sync flushes preceding updates before unlocking if the append fails', () => {
+  const id = 'partial-scenes-root';
+  const scenes = createSheet('scenes', [
+    EXPECTED_SCENE_HEADERS,
+    ['existing', 'Old.jpg', id, '360', true, 1, '', '', '', '']
+  ]);
+  const getRange = scenes.getRange;
+  scenes.getRange = (...args) => {
+    const range = getRange(...args);
+    if (args[0] === 3) range.setValues = () => { throw new Error('append failed'); };
+    return range;
+  };
+  const files = [createDriveFile({ id: 'existing', name: 'Renamed.jpg' }), createDriveFile({ id: 'new', name: 'New.jpg' })];
+  const context = loadCode({ sheets: { scenes }, driveFolders: { [id]: createDriveFolder({ id, files }) } });
+  const flushes = recordSheetFlushes(context, () => scenes.__rows[1][1]);
+  const result = context.getConfigFromFolder_(id, { rootFolderId: id });
+  assert.equal(result.errorStage, 'scenes-sync');
+  assert.deepEqual(flushes, [[true, 'Renamed.jpg']]);
+  assert.equal(context.LockService.getScriptLock().hasLock(), false);
+  assert.equal(context.__cache.has('FOLDER_LIST_V2_' + id), false);
 });
 
 test('Drive folder sync uses the common logical scenes insertion row', () => {
@@ -2085,12 +2295,12 @@ test('uploads keep the original filename and register the UI-selected 2D or 360 
       scenes: scenesSheet
     },
     driveFolders: { [rootId]: folder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' },
     driveOperations: operations
   });
 
+  const flushes = recordSheetFlushes(context, () => scenesSheet.getLastRow());
   const mapResult = context.uploadImageToDrive({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     base64: 'data:image/png;base64,YQ==',
     fileName: 'Floor.png',
     mimeType: 'image/png',
@@ -2098,7 +2308,7 @@ test('uploads keep the original filename and register the UI-selected 2D or 360 
     targetFolderId: rootId
   });
   const panoramaResult = context.uploadImageToDrive({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     base64: 'data:image/jpeg;base64,Yg==',
     fileName: 'Lobby.jpg',
     mimeType: 'image/jpeg',
@@ -2108,6 +2318,7 @@ test('uploads keep the original filename and register the UI-selected 2D or 360 
 
   assert.equal(mapResult.success, true);
   assert.equal(panoramaResult.success, true);
+  assert.deepEqual(flushes, [[true, 2], [true, 3]]);
   assert.equal(mapResult.file.name, 'Floor.png');
   assert.equal(panoramaResult.file.name, 'Lobby.jpg');
   assert.equal(mapResult.file.type, '2D');
@@ -2138,11 +2349,10 @@ test('upload registration uses the common logical scenes insertion row', () => {
       scenes: scenesSheet
     },
     driveFolders: { [rootId]: folder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
 
   const result = context.uploadImageToDrive({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     base64: 'data:image/jpeg;base64,YQ==',
     fileName: 'Uploaded.jpg',
     mimeType: 'image/jpeg',
@@ -2170,12 +2380,11 @@ test('upload reports partial success and never trashes a created Drive file when
       scenes: failingScenes
     },
     driveFolders: { [rootId]: folder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' },
     driveOperations: operations
   });
 
   const result = context.uploadImageToDrive({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     base64: 'data:image/jpeg;base64,YQ==',
     fileName: 'Created.jpg',
     mimeType: 'image/jpeg',
@@ -2206,13 +2415,12 @@ test('upload does not report Drive failure after file creation when cache invali
       scenes: scenesSheet
     },
     driveFolders: { [rootId]: folder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' },
     driveOperations: operations,
     cacheRemoveError: 'cache unavailable'
   });
 
   const result = context.uploadImageToDrive({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     base64: 'data:image/jpeg;base64,YQ==',
     fileName: 'Created.jpg',
     mimeType: 'image/jpeg',
@@ -2247,11 +2455,10 @@ test('upload rejects a target folder outside the configured root subtree', () =>
       [rootId]: rootFolder,
       [outsideId]: outsideFolder
     },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
 
   const result = context.uploadImageToDrive({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     base64: 'data:image/jpeg;base64,YQ==',
     fileName: 'Outside.jpg',
     mimeType: 'image/jpeg',
@@ -2328,12 +2535,11 @@ test('scene settings preserve unchanged alphabetic dotted basenames without a Dr
     const context = loadCode({
       sheets: { config: createFolderConfigSheet(folderId), scenes: scenesSheet },
       driveFolders: { [folderId]: createDriveFolder({ id: folderId, files: [file] }) },
-      cacheValues: { 'EDIT_TOKEN_valid-token': '1' },
       driveOperations: operations
     });
 
     const result = context.updateSceneSettings({
-      __editToken: 'valid-token',
+      __actor: 'owner-actor',
       fileId: scenario.fileId,
       name: scenario.baseName,
       type: '360',
@@ -2361,12 +2567,11 @@ test('scene settings preserve a dotted basename without a redundant Drive rename
   const context = loadCode({
     sheets: { config: createFolderConfigSheet(folderId), scenes: scenesSheet },
     driveFolders: { [folderId]: createDriveFolder({ id: folderId, files: [file] }) },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' },
     driveOperations: operations
   });
 
   const result = context.updateSceneSettings({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     fileId: fileId,
     name: 'Map.v2',
     type: '360',
@@ -2393,12 +2598,11 @@ test('scene settings rename Drive first and save name, type, and northOffset tog
   const context = loadCode({
     sheets: { config: createFolderConfigSheet(folderId), scenes: scenesSheet },
     driveFolders: { [folderId]: folder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' },
     driveOperations: operations
   });
 
   const result = context.updateSceneSettings({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     fileId: 'rename-file',
     name: 'After.PNG',
     type: '360',
@@ -2418,7 +2622,7 @@ test('scene settings rename Drive first and save name, type, and northOffset tog
   assert.ok(context.__cacheRemovals.includes('FOLDER_LIST_V2_' + folderId));
 
   const unchangedName = context.updateSceneSettings({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     fileId: 'rename-file',
     name: 'After',
     type: '2D'
@@ -2451,14 +2655,13 @@ test('scene settings reject a type change with stored hotspots before renaming D
       info: infoSheet
     },
     driveFolders: { [folderId]: folder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' },
     driveOperations: operations
   });
   const beforeScenes = JSON.stringify(scenesSheet.__rows);
   const beforeInfo = JSON.stringify(infoSheet.__rows);
 
   const result = context.updateSceneSettings({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     fileId: fileId,
     name: 'After',
     type: '2D'
@@ -2483,11 +2686,10 @@ test('scene settings store a renamed equals-prefixed Drive name as literal scene
   const context = loadCode({
     sheets: { config: createFolderConfigSheet(folderId), scenes: scenesSheet },
     driveFolders: { [folderId]: createDriveFolder({ id: folderId, files: [file] }) },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
 
   const result = context.updateSceneSettings({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     fileId: fileId,
     name: '=1+1',
     type: '360'
@@ -2512,7 +2714,6 @@ test('scene settings validates every name input before mutating Drive or scenes'
   const context = loadCode({
     sheets: { config: createFolderConfigSheet(folderId), scenes: scenesSheet },
     driveFolders: { [folderId]: folder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' },
     driveOperations: operations
   });
   const before = JSON.stringify(scenesSheet.__rows);
@@ -2521,7 +2722,7 @@ test('scene settings validates every name input before mutating Drive or scenes'
     '', 'Bad\u0000Name', 'After.png', 'After.jpeg', 'After.bmp', '資料.pdf', '資料.txt', '資料.docx', '資料.zip'
   ]) {
     const result = context.updateSceneSettings({
-      __editToken: 'valid-token',
+      __actor: 'owner-actor',
       fileId: 'rename-validation-file',
       name: name,
       type: '2D'
@@ -2546,10 +2747,9 @@ test('scene settings validates every name input before mutating Drive or scenes'
   const mismatchContext = loadCode({
     sheets: { config: createFolderConfigSheet('rename-mime-mismatch-folder'), scenes: mismatchScenes },
     driveFolders: { 'rename-mime-mismatch-folder': mismatchFolder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
   const mismatch = mismatchContext.updateSceneSettings({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     fileId: 'rename-mime-mismatch-file',
     name: 'After',
     type: '360'
@@ -2574,11 +2774,10 @@ test('scene settings Drive rename failure leaves all scenes settings unchanged, 
   const driveFailureContext = loadCode({
     sheets: { config: createFolderConfigSheet(folderId), scenes: driveFailureScenes },
     driveFolders: { [folderId]: failedDriveFolder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
 
   const driveFailure = driveFailureContext.updateSceneSettings({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     fileId: 'rename-drive-fail',
     name: 'After',
     type: '2D'
@@ -2607,11 +2806,10 @@ test('scene settings Drive rename failure leaves all scenes settings unchanged, 
   const partialContext = loadCode({
     sheets: { config: createFolderConfigSheet(folderId), scenes: failingScenes },
     driveFolders: { [folderId]: partialFolder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
 
   const partial = partialContext.updateSceneSettings({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     fileId: 'rename-scene-fail',
     name: 'After.jpg',
     type: '2D'
@@ -2642,12 +2840,11 @@ test('integrated scene settings reports cache invalidation failure after Drive a
   const context = loadCode({
     sheets: { config: createFolderConfigSheet(folderId), scenes: scenesSheet },
     driveFolders: { [folderId]: folder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' },
     cacheRemoveError: 'cache unavailable'
   });
 
   const result = context.updateSceneSettings({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     fileId: 'rename-cache-file',
     name: 'After',
     type: '360'
@@ -2679,12 +2876,19 @@ test('explicit delete removes hotspots and scenes only after Drive trash succeed
   const context = loadCode({
     sheets: { config: createFolderConfigSheet(folderId), scenes: scenesSheet, info: infoSheet },
     driveFolders: { [folderId]: folder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' },
     driveOperations: operations
   });
 
-  const result = context.deleteImageFile({ __editToken: 'valid-token', fileId: 'delete-file' });
+  const flushes = recordSheetFlushes(context, () => [infoSheet.getLastRow(), scenesSheet.getLastRow()]);
+  const prune = context.pruneHotspotOwners_;
+  context.pruneHotspotOwners_ = ss => {
+    flushes.push('start owner cleanup');
+    return prune(ss);
+  };
+  const result = context.deleteImageFile({ __actor: 'owner-actor', fileId: 'delete-file' });
 
+  assert.deepEqual(flushes.slice(0, 2), [[true, [2, 3]], 'start owner cleanup']);
+  assert.deepEqual(flushes.at(-1), [true, [2, 2]]);
   assert.equal(result.success, true);
   assert.equal(result.partialSuccess, false);
   assert.equal(result.driveDeleted, true);
@@ -2721,13 +2925,12 @@ test('Drive delete failure preserves info and scenes, and a later scenes cleanup
       info: driveFailureInfo
     },
     driveFolders: { [folderId]: failedFolder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
   const beforeScenes = JSON.stringify(driveFailureScenes.__rows);
   const beforeInfo = JSON.stringify(driveFailureInfo.__rows);
 
   const failed = driveFailureContext.deleteImageFile({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     fileId: 'delete-drive-fail'
   });
   assert.equal(failed.success, false);
@@ -2752,11 +2955,10 @@ test('Drive delete failure preserves info and scenes, and a later scenes cleanup
       info: partialInfo
     },
     driveFolders: { [folderId]: partialFolder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
 
   const partial = partialContext.deleteImageFile({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     fileId: 'delete-scene-fail'
   });
   assert.equal(partial.success, true);
@@ -2784,12 +2986,11 @@ test('delete reports cache invalidation failure after Drive and sheet cleanup as
   const context = loadCode({
     sheets: { config: createFolderConfigSheet(folderId), scenes: scenesSheet, info: infoSheet },
     driveFolders: { [folderId]: folder },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' },
     cacheRemoveError: 'cache unavailable'
   });
 
   const result = context.deleteImageFile({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     fileId: 'delete-cache-file'
   });
 
@@ -3050,19 +3251,18 @@ test('integrated settings, delete, and properties reject unregistered or root-ou
       [outsideId]: createDriveFolder({ id: outsideId, files: [deleteFile] })
     },
     driveFiles: { [renameId]: renameFile, [deleteId]: deleteFile, [propertiesId]: propertiesFile },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
   const scenesBefore = JSON.stringify(scenesSheet.__rows);
 
   const renameResult = context.updateSceneSettings({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     fileId: renameId,
     name: 'Changed',
     type: '360'
   });
-  const deleteResult = context.deleteImageFile({ __editToken: 'valid-token', fileId: deleteId });
+  const deleteResult = context.deleteImageFile({ __actor: 'owner-actor', fileId: deleteId });
   const propertiesResult = context.getImageFileProperties({
-    __editToken: 'valid-token',
+    __actor: 'owner-actor',
     fileId: propertiesId
   });
 
@@ -3075,7 +3275,7 @@ test('integrated settings, delete, and properties reject unregistered or root-ou
   assert.equal(JSON.stringify(scenesSheet.__rows), scenesBefore);
 });
 
-test('image properties require a valid edit token and remain available to the edit screen', () => {
+test('image properties require the current installer and remain available to the edit screen', () => {
   const rootFolderId = 'properties-root-folder-123';
   const fileId = 'properties-image-file-123';
   const file = createDriveFile({ id: fileId, name: 'Properties.jpg' });
@@ -3094,19 +3294,18 @@ test('image properties require a valid edit token and remain available to the ed
       [rootFolderId]: createDriveFolder({ id: rootFolderId, files: [file] })
     },
     driveFiles: { [fileId]: file },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
 
   assert.throws(
     () => context.getImageFileProperties({ fileId: fileId }),
-    /編集権限が確認できません/
+    /EDIT_FORBIDDEN/
   );
   assert.throws(
-    () => context.getImageFileProperties({ fileId: fileId, __editToken: 'invalid-token' }),
-    /編集権限が確認できません/
+    () => context.getImageFileProperties({ fileId: fileId, __actor: 'other-actor' }),
+    /ACCOUNT_CHANGED/
   );
 
-  const result = context.getImageFileProperties({ fileId: fileId, __editToken: 'valid-token' });
+  const result = context.getImageFileProperties({ fileId: fileId, __actor: 'owner-actor' });
   assert.equal(result.success, true);
   assert.equal(result.properties.id, fileId);
   assert.equal(result.properties.url, `https://drive.google.com/file/d/${fileId}/view`);
@@ -3114,7 +3313,7 @@ test('image properties require a valid edit token and remain available to the ed
   assert.equal(file.__blobReads, 0);
 });
 
-test('scene settings get requires an edit token and returns one normalized registered scene', () => {
+test('scene settings get requires the current installer and returns one normalized registered scene', () => {
   const rootFolderId = 'settings-root-folder-123';
   const fileId = 'settings-scene-file-123';
   const file = createDriveFile({ id: fileId, name: 'Settings.jpg' });
@@ -3132,19 +3331,18 @@ test('scene settings get requires an edit token and returns one normalized regis
     },
     driveFolders: { [rootFolderId]: rootFolder },
     driveFiles: { [fileId]: file },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
 
   assert.throws(
     () => context.getSceneSettings({ fileId: fileId }),
-    /編集権限が確認できません/
+    /EDIT_FORBIDDEN/
   );
   assert.throws(
-    () => context.getSceneSettings({ fileId: fileId, __editToken: 'invalid-token' }),
-    /編集権限が確認できません/
+    () => context.getSceneSettings({ fileId: fileId, __actor: 'other-actor' }),
+    /ACCOUNT_CHANGED/
   );
 
-  const result = context.getSceneSettings({ fileId: fileId, __editToken: 'valid-token' });
+  const result = context.getSceneSettings({ fileId: fileId, __actor: 'owner-actor' });
   assert.equal(result.success, true);
   assert.equal(result.scene.fileId, fileId);
   assert.equal(result.scene.displayName, 'Settings scene');
@@ -3198,16 +3396,14 @@ test('scene settings reject unregistered, root-outside, parent-mismatched, and n
       [mismatchFileId]: mismatch,
       [textFileId]: textFile
     },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
   const before = JSON.stringify(scenesSheet.__rows);
-  const token = '__editToken';
 
-  assert.equal(context.getSceneSettings({ fileId: unregisteredId, [token]: 'valid-token' }).success, false);
-  assert.equal(context.updateSceneSettings({ fileId: unregisteredId, type: '2D', [token]: 'valid-token' }).success, false);
-  assert.equal(context.updateSceneSettings({ fileId: outsideFileId, type: '2D', [token]: 'valid-token' }).success, false);
-  assert.equal(context.updateSceneSettings({ fileId: mismatchFileId, type: '2D', [token]: 'valid-token' }).success, false);
-  assert.equal(context.updateSceneSettings({ fileId: textFileId, type: '2D', [token]: 'valid-token' }).success, false);
+  assert.equal(context.getSceneSettings({ fileId: unregisteredId, __actor: 'owner-actor' }).success, false);
+  assert.equal(context.updateSceneSettings({ fileId: unregisteredId, type: '2D', __actor: 'owner-actor' }).success, false);
+  assert.equal(context.updateSceneSettings({ fileId: outsideFileId, type: '2D', __actor: 'owner-actor' }).success, false);
+  assert.equal(context.updateSceneSettings({ fileId: mismatchFileId, type: '2D', __actor: 'owner-actor' }).success, false);
+  assert.equal(context.updateSceneSettings({ fileId: textFileId, type: '2D', __actor: 'owner-actor' }).success, false);
   assert.equal(JSON.stringify(scenesSheet.__rows), before);
   assert.equal(unregistered.__blobReads + outside.__blobReads + mismatch.__blobReads + textFile.__blobReads, 0);
 });
@@ -3232,7 +3428,6 @@ test('scene type switches only between 360 and 2D, preserves stored northOffset,
     driveFolders: { [rootId]: rootFolder },
     driveFiles: { [fileId]: file },
     cacheValues: {
-      'EDIT_TOKEN_valid-token': '1',
       ['FOLDER_LIST_V2_' + rootId]: JSON.stringify({ images: [] })
     }
   });
@@ -3240,7 +3435,7 @@ test('scene type switches only between 360 and 2D, preserves stored northOffset,
   const twoD = context.updateSceneSettings({
     fileId: fileId,
     type: '2D',
-    __editToken: 'valid-token'
+    __actor: 'owner-actor'
   });
   assert.equal(twoD.success, true);
   assert.equal(twoD.scene.type, '2D');
@@ -3253,7 +3448,7 @@ test('scene type switches only between 360 and 2D, preserves stored northOffset,
   const panorama = context.updateSceneSettings({
     fileId: fileId,
     type: '360',
-    __editToken: 'valid-token'
+    __actor: 'owner-actor'
   });
   assert.equal(panorama.success, true);
   assert.equal(panorama.scene.type, '360');
@@ -3265,7 +3460,7 @@ test('scene type switches only between 360 and 2D, preserves stored northOffset,
   const invalid = context.updateSceneSettings({
     fileId: fileId,
     type: 'flat',
-    __editToken: 'valid-token'
+    __actor: 'owner-actor'
   });
   assert.equal(invalid.success, false);
   assert.match(invalid.error, /種別|360|2D/);
@@ -3291,7 +3486,6 @@ test('manual northOffset accepts zero and decimals but rejects every invalid bou
     },
     driveFolders: { [rootId]: rootFolder },
     driveFiles: { [fileId]: file },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
 
   for (const value of [0, 12.5]) {
@@ -3300,7 +3494,7 @@ test('manual northOffset accepts zero and decimals but rejects every invalid bou
       type: '360',
       northOffsetMode: 'manual',
       northOffset: value,
-      __editToken: 'valid-token'
+      __actor: 'owner-actor'
     });
     assert.equal(result.success, true);
     assert.equal(result.scene.northOffset, value);
@@ -3314,7 +3508,7 @@ test('manual northOffset accepts zero and decimals but rejects every invalid bou
       type: '360',
       northOffsetMode: 'manual',
       northOffset: value,
-      __editToken: 'valid-token'
+      __actor: 'owner-actor'
     });
     assert.equal(result.success, false, `manual value should be rejected: ${String(value)}`);
   }
@@ -3341,7 +3535,6 @@ test('auto clears manual for lazy XMP refresh while none blocks every later Blob
     },
     driveFolders: { [rootId]: rootFolder },
     driveFiles: { [fileId]: file },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
   context.extractHeadingFromBlob_ = function () { return 123.25; };
 
@@ -3349,7 +3542,7 @@ test('auto clears manual for lazy XMP refresh while none blocks every later Blob
     fileId: fileId,
     type: '360',
     northOffsetMode: 'auto',
-    __editToken: 'valid-token'
+    __actor: 'owner-actor'
   });
   assert.equal(auto.success, true);
   assert.equal(auto.scene.northOffset, null);
@@ -3364,7 +3557,7 @@ test('auto clears manual for lazy XMP refresh while none blocks every later Blob
     fileId: fileId,
     type: '360',
     northOffsetMode: 'none',
-    __editToken: 'valid-token'
+    __actor: 'owner-actor'
   });
   assert.equal(none.success, true);
   assert.equal(none.scene.northOffset, null);
@@ -3407,22 +3600,21 @@ test('home settings atomically select one root 2D scene, preserve subfolders and
     driveFolders: { [rootId]: rootFolder, [childId]: childFolder },
     driveFiles: { [oldHomeId]: oldHomeFile, [newHomeId]: newHomeFile, [childFileId]: childFile },
     cacheValues: {
-      'EDIT_TOKEN_valid-token': '1',
       ['FOLDER_LIST_V2_' + rootId]: JSON.stringify({ images: [] })
     }
   });
 
   assert.throws(
     () => context.setHomeScene({ fileId: newHomeId }),
-    /編集権限が確認できません/
+    /EDIT_FORBIDDEN/
   );
   assert.throws(
-    () => context.setHomeScene({ fileId: newHomeId, __editToken: 'invalid-token' }),
-    /編集権限が確認できません/
+    () => context.setHomeScene({ fileId: newHomeId, __actor: 'other-actor' }),
+    /ACCOUNT_CHANGED/
   );
 
   const infoBefore = JSON.stringify(infoSheet.__rows);
-  const first = context.setHomeScene({ fileId: newHomeId, __editToken: 'valid-token' });
+  const first = context.setHomeScene({ fileId: newHomeId, __actor: 'owner-actor' });
   let snapshot = context.readSceneRows_(scenesSheet);
   assert.equal(first.success, true);
   assert.equal(first.homeImageId, newHomeId);
@@ -3440,7 +3632,7 @@ test('home settings atomically select one root 2D scene, preserve subfolders and
   const cacheRemovalsAfterFirst = context.__cacheRemovals.filter((key) =>
     key === 'FOLDER_LIST_V2_' + rootId
   ).length;
-  const second = context.setHomeScene({ fileId: newHomeId, __editToken: 'valid-token' });
+  const second = context.setHomeScene({ fileId: newHomeId, __actor: 'owner-actor' });
   assert.equal(second.success, true);
   assert.deepEqual(Array.from(second.changedFileIds), []);
   assert.equal(JSON.stringify(scenesSheet.__rows), rowsAfterFirst);
@@ -3451,7 +3643,7 @@ test('home settings atomically select one root 2D scene, preserve subfolders and
   );
 
   const beforeChildAttempt = JSON.stringify(scenesSheet.__rows);
-  const childResult = context.setHomeScene({ fileId: childFileId, __editToken: 'valid-token' });
+  const childResult = context.setHomeScene({ fileId: childFileId, __actor: 'owner-actor' });
   assert.equal(childResult.success, false);
   assert.match(childResult.error, /ルートフォルダ直下|サブフォルダ/);
   assert.equal(JSON.stringify(scenesSheet.__rows), beforeChildAttempt);
@@ -3479,7 +3671,6 @@ test('root upload can become home and clears the previous home', () => {
     },
     driveFolders: { [rootId]: rootFolder },
     driveOperations: operations,
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
 
   const result = context.uploadImageToDrive({
@@ -3489,7 +3680,7 @@ test('root upload can become home and clears the previous home', () => {
     is2D: true,
     setAsHome: true,
     targetFolderId: rootId,
-    __editToken: 'valid-token'
+    __actor: 'owner-actor'
   });
   const snapshot = context.readSceneRows_(scenesSheet);
 
@@ -3521,7 +3712,6 @@ test('subfolder upload rejects home selection before creating a Drive file', () 
     },
     driveFolders: { [rootId]: rootFolder, [childId]: childFolder },
     driveOperations: operations,
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
 
   const result = context.uploadImageToDrive({
@@ -3530,7 +3720,7 @@ test('subfolder upload rejects home selection before creating a Drive file', () 
     mimeType: 'image/jpeg',
     setAsHome: true,
     targetFolderId: childId,
-    __editToken: 'valid-token'
+    __actor: 'owner-actor'
   });
 
   assert.equal(result.success, false);
@@ -3554,7 +3744,6 @@ test('upload keeps Drive and scenes success when only home setting fails', () =>
     },
     driveFolders: { [rootId]: rootFolder },
     driveOperations: operations,
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' }
   });
   context.setHomeSceneInternal_ = function () { throw new Error('simulated home failure'); };
 
@@ -3564,7 +3753,7 @@ test('upload keeps Drive and scenes success when only home setting fails', () =>
     mimeType: 'image/jpeg',
     setAsHome: true,
     targetFolderId: rootId,
-    __editToken: 'valid-token'
+    __actor: 'owner-actor'
   });
 
   assert.equal(result.success, true);
@@ -3597,6 +3786,48 @@ test('saving a lazy northOffset invalidates the joined cache for the scene paren
   assert.equal(context.getCachedNorthOffset_('north-cache-file').value, 0);
 });
 
+for (const [action, changes] of [
+  ['setHomeScene', { fileId: 'flush-second' }],
+  ['updateSceneSettings', { fileId: 'flush-second', type: '2D' }],
+  ['reorderScenes', { folderId: 'flush-root-folder', orderedFileIds: ['flush-second', 'flush-first'] }]
+]) {
+  test(action + ' flushes changed rows under lock and releases the lock even if flush fails', () => {
+    for (const fail of [false, true]) {
+      const files = ['flush-first', 'flush-second'].map(id => createDriveFile({ id, name: id + '.jpg' }));
+      const scenes = createSheet('scenes', [
+        EXPECTED_SCENE_HEADERS,
+        ['flush-first', 'flush-first.jpg', 'flush-root-folder', '360', true, 1, '', '', '', ''],
+        ['flush-second', 'flush-second.jpg', 'flush-root-folder', '360', false, 2, '', '', '', '']
+      ]);
+      const context = loadCode({
+        sheets: { config: createFolderConfigSheet('flush-root-folder'), scenes },
+        driveFolders: { 'flush-root-folder': createDriveFolder({ id: 'flush-root-folder', files }) },
+        driveFiles: { 'flush-first': files[0], 'flush-second': files[1] }
+      });
+      const lock = context.LockService.getScriptLock();
+      const flushes = [];
+      context.SpreadsheetApp.flush = () => {
+        flushes.push([lock.hasLock(), scenes.__setValuesCalls.length]);
+        if (fail) throw new Error('simulated flush failure');
+      };
+      const result = context[action]({ ...changes, __actor: 'owner-actor' });
+      assert.equal(result.success, !fail);
+      if (fail) {
+        assert.equal(result.errorCode, 'SAVE_FAILED');
+        assert.equal(result.error, {
+          setHomeScene: 'ホームシーンを更新できませんでした。',
+          updateSceneSettings: 'シーン設定を更新できませんでした。',
+          reorderScenes: 'シーンの並び順を保存できませんでした。'
+        }[action]);
+        assert.doesNotMatch(JSON.stringify(result), /simulated flush failure/);
+      }
+      assert.ok(scenes.__setValuesCalls.length > 0);
+      assert.deepEqual(flushes.at(-1), [true, scenes.__setValuesCalls.length]);
+      assert.equal(lock.hasLock(), false);
+    }
+  });
+}
+
 test('scene reorder updates only display order in one batch and invalidates the folder cache', () => {
   const folderId = 'reorder-root-folder';
   const first = createDriveFile({ id: 'reorder-first', name: 'First.jpg' });
@@ -3615,7 +3846,6 @@ test('scene reorder updates only display order in one batch and invalidates the 
       'other-folder': createDriveFolder({ id: 'other-folder', files: [outside] })
     },
     cacheValues: {
-      'EDIT_TOKEN_valid-token': '1',
       ['FOLDER_LIST_V2_' + folderId]: JSON.stringify({ images: [] })
     }
   });
@@ -3624,7 +3854,7 @@ test('scene reorder updates only display order in one batch and invalidates the 
   const result = context.reorderScenes({
     folderId,
     orderedFileIds: ['reorder-second', 'reorder-first'],
-    __editToken: 'valid-token'
+    __actor: 'owner-actor'
   });
 
   assert.equal(result.success, true);
@@ -3660,7 +3890,6 @@ test('scene reorder rejects duplicate, missing, extra, and other-folder image id
       [folderId]: createDriveFolder({ id: folderId, files: [first, second] }),
       'validation-other': createDriveFolder({ id: 'validation-other', files: [outside] })
     },
-    cacheValues: { 'EDIT_TOKEN_valid-token': '1' },
     rejectNestedLock: true
   });
   const before = JSON.stringify(scenes.__rows);
@@ -3672,7 +3901,7 @@ test('scene reorder rejects duplicate, missing, extra, and other-folder image id
   ];
 
   invalidOrders.forEach((orderedFileIds) => {
-    const result = context.reorderScenes({ folderId, orderedFileIds, __editToken: 'valid-token' });
+    const result = context.reorderScenes({ folderId, orderedFileIds, __actor: 'owner-actor' });
     assert.equal(result.success, false, orderedFileIds.join(','));
     assert.match(result.error, /一致|重複|対象|画像/);
     assert.equal(JSON.stringify(scenes.__rows), before);
@@ -3681,7 +3910,7 @@ test('scene reorder rejects duplicate, missing, extra, and other-folder image id
   });
 });
 
-test('scene reorder rejects an invalid edit token before acquiring the mutation lock', () => {
+test('scene reorder rejects a different account before acquiring the mutation lock', () => {
   const folderId = 'reorder-token-root';
   const file = createDriveFile({ id: 'reorder-token-file', name: 'Token.jpg' });
   const scenes = createSheet('scenes', [
@@ -3694,8 +3923,8 @@ test('scene reorder rejects an invalid edit token before acquiring the mutation 
   });
 
   assert.throws(
-    () => context.reorderScenes({ folderId, orderedFileIds: ['reorder-token-file'], __editToken: 'invalid' }),
-    /編集権限/
+    () => context.reorderScenes({ folderId, orderedFileIds: ['reorder-token-file'], __actor: 'other-actor' }),
+    /ACCOUNT_CHANGED/
   );
   assert.equal(scenes.__setValuesCalls.filter((call) => call.col === 6).length, 0);
 });
@@ -3712,15 +3941,16 @@ test('folder sync has no path to explicit deletion, info mutation, recursion, or
   assert.match(syncBody, /upsertScenes_\(plan\.updates,\s*scenesSheet,\s*snapshot\)/);
 });
 
-test('onOpen remains menu-only and editing API token guards remain in place', () => {
+test('onOpen remains menu-only and editing API action guards remain in place', () => {
   const code = fs.readFileSync(codePath, 'utf8');
-  const onOpenBody = getFunctionBody(code, 'onOpen');
+  const onOpenBody = getFunctionBody(code, 'onOpen') + getFunctionBody(code, 'buildMenu_');
 
   assert.doesNotMatch(onOpenBody, /getConfigFromFolder_|extractHeadingFromBlob_|migrateLegacyNorthOffsets_|setupSheets\(/);
-  assert.match(onOpenBody, /createMenu\(['"]設定['"]\)/);
+  assert.match(onOpenBody, /buildMenu_\(/);
+  assert.match(onOpenBody, /createMenu\(MENU_NAME\)/);
   assert.doesNotMatch(onOpenBody, /addSubMenu\(/);
-  assert.match(onOpenBody, /初期設定・更新/);
-  assert.match(onOpenBody, /一括入力データを取り込む/);
+  assert.match(onOpenBody, /'server\.setup'/);
+  assert.match(onOpenBody, /'server\.import'/);
   assert.match(code, /function bulkImportStudentSheetFromMenu\(\)[\s\S]*?importDataFromStudentSheet_\(\)/);
   assert.doesNotMatch(code, /function createStudentSheet\(/);
   assert.match(code, /function createStudentSheet_\(/);
@@ -3729,33 +3959,39 @@ test('onOpen remains menu-only and editing API token guards remain in place', ()
   for (const name of ['saveHotspot', 'updateHotspot', 'deleteHotspot', 'uploadImageToDrive', 'deleteImageFile', 'updateStudentSheetDropdowns', 'bulkImportStudentSheet']) {
     const start = code.indexOf(`function ${name}(`);
     assert.notEqual(start, -1);
-    assert.match(code.slice(code.indexOf('{', start) + 1, code.indexOf('{', start) + 180), /assertEditToken_\(/);
+    const bodyStart = code.indexOf('{', start);
+    assert.match(code.slice(bodyStart + 1, bodyStart + 180), new RegExp("requireAction_\\(['\"]" + name + "['\"]"));
   }
 });
 
-test('onOpen builds the exact flat Settings menu with two separators', () => {
-  const context = loadCode();
+test('onOpen builds one flat Hemisphere menu and offers a language switch only with a pack', () => {
+  for (const [pack, language] of [[false, null], [true, null], [true, 'ja']]) {
+    const context = loadCode();
+    if (pack) installMenuPack(context, language);
+    context.onOpen();
 
-  context.onOpen();
-
-  assert.equal(context.__menus.length, 1);
-  const root = context.__menus[0];
-  assert.equal(root.label, '設定');
-  assert.equal(root.submenus.length, 0);
-  assert.deepEqual(Array.from(root.items, (item) => item.separator
-    ? ['separator']
-    : [item.label, item.functionName]), [
-    ['初期設定・更新', 'setupSheets'],
-    ['separator'],
-    ['編集用URLを生成・更新', 'generateOrUpdateEditUrlFromMenu'],
-    ['編集キーを再生成', 'regenerateEditKey'],
-    ['separator'],
-    ['一括入力用スプシを作成', 'createStudentSheetFromMenu'],
-    ['一括入力用スプシを更新', 'updateStudentSheetDropdownsFromMenu'],
-    ['一括入力データを取り込む', 'bulkImportStudentSheetFromMenu']
-  ]);
-  assert.equal(root.addedToUi, true);
-  assert.equal(context.__spreadsheet.getSheetByName('scenes'), null);
+    assert.equal(context.__menus.length, 1);
+    const root = context.__menus[0];
+    assert.equal(root.label, 'Hemisphere');
+    assert.equal(root.submenus.length, 0);
+    const ja = language === 'ja';
+    const expected = [
+      [ja ? '初期設定・更新' : 'Set up or update', 'setupSheets'],
+      ['separator'],
+      [ja ? '移行前の点検（読取のみ）' : 'Inspect before migration (read only)', 'inspectMemberMigration_'],
+      [ja ? '既存ツアーを移行・再開' : 'Migrate an existing tour or resume migration', 'migrateMembers_'],
+      ['separator'],
+      [ja ? '一括入力用スプシを作成' : 'Create a bulk input spreadsheet', 'createStudentSheetFromMenu'],
+      [ja ? '一括入力用スプシを更新' : 'Refresh bulk input dropdowns', 'updateStudentSheetDropdownsFromMenu'],
+      [ja ? '一括入力データを取り込む' : 'Import bulk input rows', 'bulkImportStudentSheetFromMenu']
+    ];
+    if (pack) expected.push(['separator'], ja
+      ? ['English に切り替える', 'useEnglishMenu_']
+      : ['Switch to 日本語', 'useJapaneseMenu_']);
+    assert.deepEqual(root.items.map(item => item.separator ? ['separator'] : [item.label, item.functionName]), expected);
+    assert.equal(root.addedToUi, true);
+    assert.equal(context.__spreadsheet.getSheetByName('scenes'), null);
+  }
 });
 
 function reviewSceneRow(fileId, displayName, parentFolderId, options = {}) {
@@ -3905,16 +4141,17 @@ test('hotspot CRUD rejects cross-scene ownership and unregistered storage keys',
     },
     driveFolders: { [rootId]: root }
   });
-  context.assertEditToken_ = function () {};
 
-  const deleted = context.deleteHotspot({ id: 'owned-hotspot', fileId: sceneB });
+  const deleted = context.deleteHotspot({ __actor: 'owner-actor', id: 'owned-hotspot', fileId: sceneB });
   const updated = context.updateHotspot({
+    __actor: 'owner-actor',
     fileId: sceneB,
     label: 'Moved across scenes',
     pitch: 1,
     yaw: 2
   }, 'owned-hotspot');
   const saved = context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: 'review-unregistered-scene',
     label: 'Orphan',
     pitch: 1,
@@ -3945,15 +4182,16 @@ test('hotspot coordinates reject non-numbers, non-finite values, and scene-type 
     },
     driveFolders: { [rootId]: root }
   });
-  context.assertEditToken_ = function () {};
 
   const stringCoordinate = context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: sceneId,
     label: 'String coordinate',
     pitch: '12',
     yaw: 20
   });
   const outOfRange = context.updateHotspot({
+    __actor: 'owner-actor',
     fileId: sceneId,
     label: 'Out of range',
     pitch: 91,
@@ -3982,9 +4220,9 @@ test('hotspot save rejects coordinates captured for a scene type that changed be
     },
     driveFolders: { [rootId]: createDriveFolder({ id: rootId, files: [file] }) }
   });
-  context.assertEditToken_ = function () {};
 
   const result = context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: sceneId,
     sceneType: '360',
     label: 'Captured as panorama',
@@ -3997,28 +4235,15 @@ test('hotspot save rejects coordinates captured for a scene type that changed be
   assert.equal(info.getLastRow(), 1);
 });
 
-test('edit-key regeneration immediately invalidates tokens issued by the previous key', () => {
+test('old tokens and keys cannot authorize a save even with the current installer marker', () => {
   const context = loadCode({
-    sheets: {
-      config: createSheet('config', [
-        ['設定項目', '値', '説明'],
-        ['WEB_APP_URL', 'https://example.test/exec', ''],
-        ['EDIT_KEY', 'old-edit-key', ''],
-        ['EDIT_URL', 'https://example.test/exec?mode=edit&editKey=old-edit-key', '']
-      ])
-    },
-    scriptProperties: { EDIT_KEY: 'old-edit-key' }
+    scriptProperties: { EDIT_KEY: 'old-key' },
+    cacheValues: { 'EDIT_TOKEN_old-token': 'edit-key:old-key' }
   });
-
-  context.doGet({ parameter: { mode: 'edit', editKey: 'old-edit-key' } });
-  assert.doesNotThrow(() => context.assertEditToken_({ __editToken: 'uuid-1' }));
-
-  context.regenerateEditKey();
-
-  assert.throws(
-    () => context.assertEditToken_({ __editToken: 'uuid-1' }),
-    /編集権限/
-  );
+  for (const old of [{ __editToken: 'old-token' }, { editKey: 'old-key' }]) {
+    assert.throws(() => context.saveHotspot({ ...old, __actor: 'owner-actor' }), /EDIT_FORBIDDEN/);
+  }
+  assert.equal(context.__spreadsheet.getSheetByName('info'), null);
 });
 
 test('bulk import leaves invalid or ambiguous references pending and preserves blank jump labels', () => {
@@ -4190,9 +4415,8 @@ test('setHomeScene rejects any duplicate scene IDs before changing home flags', 
     sheets: { config: createFolderConfigSheet(rootId), scenes },
     driveFolders: { [rootId]: root }
   });
-  context.assertEditToken_ = function () {};
 
-  const result = context.setHomeScene({ fileId: targetId });
+  const result = context.setHomeScene({ __actor: 'owner-actor', fileId: targetId });
 
   assert.equal(result.success, false);
   assert.match(result.error, /重複/);
@@ -4232,11 +4456,10 @@ test('single-image mode keeps the legacy blank info key for valid hotspot CRUD',
     },
     driveFiles: { [fileId]: file }
   });
-  context.assertEditToken_ = function () {};
 
-  const saved = context.saveHotspot({ fileId: '', label: 'New single hotspot', pitch: 1, yaw: 2 });
-  const updated = context.updateHotspot({ fileId: '', label: 'Updated single hotspot', pitch: 3, yaw: 4 }, 'single-existing');
-  const deleted = context.deleteHotspot({ fileId: '', id: 'single-existing' });
+  const saved = context.saveHotspot({ __actor: 'owner-actor', fileId: '', label: 'New single hotspot', pitch: 1, yaw: 2 });
+  const updated = context.updateHotspot({ __actor: 'owner-actor', fileId: '', label: 'Updated single hotspot', pitch: 3, yaw: 4 }, 'single-existing');
+  const deleted = context.deleteHotspot({ __actor: 'owner-actor', fileId: '', id: 'single-existing' });
 
   assert.equal(saved.success, true);
   assert.equal(updated.success, true);
@@ -4262,9 +4485,9 @@ test('hotspot saves reject arbitrary photo and jump references even for an autho
     },
     driveFolders: { [rootId]: root, [outsideId]: outside }
   });
-  context.assertEditToken_ = function () {};
 
   const arbitraryPhoto = context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: sceneId,
     label: 'Bad photo',
     pitch: 1,
@@ -4272,6 +4495,7 @@ test('hotspot saves reject arbitrary photo and jump references even for an autho
     photoId: outsidePhotoId
   });
   const arbitraryJump = context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: sceneId,
     label: '',
     pitch: 1,
@@ -4299,11 +4523,10 @@ test('2D hotspot coordinates accept only numeric percentages from zero through o
     },
     driveFolders: { [rootId]: root }
   });
-  context.assertEditToken_ = function () {};
 
-  const edge = context.saveHotspot({ fileId: sceneId, label: 'Edge', pitch: 100, yaw: 0 });
-  const below = context.saveHotspot({ fileId: sceneId, label: 'Below', pitch: -0.01, yaw: 50 });
-  const above = context.saveHotspot({ fileId: sceneId, label: 'Above', pitch: 50, yaw: 100.01 });
+  const edge = context.saveHotspot({ __actor: 'owner-actor', fileId: sceneId, label: 'Edge', pitch: 100, yaw: 0 });
+  const below = context.saveHotspot({ __actor: 'owner-actor', fileId: sceneId, label: 'Below', pitch: -0.01, yaw: 50 });
+  const above = context.saveHotspot({ __actor: 'owner-actor', fileId: sceneId, label: 'Above', pitch: 50, yaw: 100.01 });
 
   assert.equal(edge.success, true);
   assert.equal(below.success, false);
@@ -4422,7 +4645,6 @@ function createHotspotFolderStructureFixture(options = {}) {
     containerParentFolderIds: [containerParentId],
     driveOperations: operations
   });
-  context.assertEditToken_ = function () {};
   return { context, operations, imageRoot, containerParent, legacyPhoto, legacyAudio, info };
 }
 
@@ -4447,7 +4669,6 @@ function restartHotspotFolderStructureFixture(fixture, options = {}) {
     containerParentFolderIds: [fixture.containerParent.getId()],
     driveOperations: fixture.operations
   });
-  context.assertEditToken_ = function () {};
   return Object.assign({}, fixture, { context, info });
 }
 
@@ -5045,7 +5266,7 @@ test('public folder URL failure never exposes journal contents or internal folde
   });
   const fixture = setHotspotMigrationJournalForTest(first, state);
 
-  const result = fixture.context.getHotspotFolderUrlForEdit({ __editToken: 'accepted' });
+  const result = fixture.context.getHotspotFolderUrlForEdit({ __actor: 'owner-actor' });
   const serialized = JSON.stringify(result);
 
   assert.equal(result.success, false);
@@ -5071,13 +5292,23 @@ test('a persisted rollback journal is completed before a fresh forward migration
   assert.equal(structure.audioFolder.getId(), fixture.legacyAudio.getId());
 });
 
+for (const method of ['getHotspotFolderUrlForEdit', 'getHotspotPhotoFolderUrlForEdit', 'getHotspotAudioFolderUrlForEdit']) {
+  test(method + ' flushes the shared root URL while still holding the write lock', () => {
+    const { context } = createHotspotFolderStructureFixture({ legacyPhoto: false, legacyAudio: false });
+    const flushes = recordSheetFlushes(context, () => configObject(context).HOTSPOT_FOLDER_URL);
+    assert.equal(context[method]({ __actor: 'owner-actor' }).success, true);
+    const rootId = context.__scriptProperties.HOTSPOT_FOLDER_ID;
+    assert.deepEqual(flushes, [[true, 'https://drive.google.com/drive/folders/' + rootId]]);
+  });
+}
+
 test('the unified Hotspot folder API lazily creates one root with distinct photos and audio children', () => {
   const fixture = createHotspotFolderStructureFixture({
     legacyPhoto: false,
     legacyAudio: false
   });
 
-  const result = fixture.context.getHotspotFolderUrlForEdit({ __editToken: 'accepted' });
+  const result = fixture.context.getHotspotFolderUrlForEdit({ __actor: 'owner-actor' });
   const rootId = fixture.context.__scriptProperties.HOTSPOT_FOLDER_ID;
   const photoId = fixture.context.__scriptProperties.HOTSPOT_PHOTO_FOLDER_ID;
   const audioId = fixture.context.__scriptProperties.HOTSPOT_AUDIO_FOLDER_ID;
@@ -5106,9 +5337,9 @@ test('legacy photo and audio folders move and rename in place while file IDs and
   const info = createSheet('info', [INFO_HEADERS, infoRow]);
   const fixture = createHotspotFolderStructureFixture({ photoFiles: [photoFile], audioFiles: [audioFile], info });
 
-  const first = fixture.context.getHotspotFolderUrlForEdit({ __editToken: 'accepted' });
+  const first = fixture.context.getHotspotFolderUrlForEdit({ __actor: 'owner-actor' });
   const operationsAfterFirst = fixture.operations.slice();
-  const second = fixture.context.getHotspotFolderUrlForEdit({ __editToken: 'accepted' });
+  const second = fixture.context.getHotspotFolderUrlForEdit({ __actor: 'owner-actor' });
   const rootId = fixture.context.__scriptProperties.HOTSPOT_FOLDER_ID;
 
   assert.equal(first.success, true);
@@ -5337,12 +5568,11 @@ test('authoritative hotspot photo folder is created once beside the spreadsheet 
   assert.equal(fixture.context.__scriptProperties.HOTSPOT_FOLDER_ID, fixture.containerParent.__folders[0].getId());
 });
 
-test('the edit-token folder API creates or reuses one official folder, synchronizes config, and returns only its URL', () => {
+test('the installer folder API creates or reuses one official folder, synchronizes config, and returns only its URL', () => {
   const fixture = createHotspotPhotoServerFixture();
-  fixture.context.assertEditToken_ = function () {};
 
-  const first = fixture.context.getHotspotPhotoFolderUrlForEdit({ __editToken: 'accepted' });
-  const second = fixture.context.getHotspotPhotoFolderUrlForEdit({ __editToken: 'accepted' });
+  const first = fixture.context.getHotspotPhotoFolderUrlForEdit({ __actor: 'owner-actor' });
+  const second = fixture.context.getHotspotPhotoFolderUrlForEdit({ __actor: 'owner-actor' });
 
   assert.equal(first.success, true);
   assert.equal(second.success, true);
@@ -5373,18 +5603,14 @@ test('hotspot photo folder journal persistence failure performs no Drive change'
 
 test('the folder API requires edit authorization and sanitizes failures without creating a replacement', () => {
   const unauthorized = createHotspotPhotoServerFixture();
-  const denied = unauthorized.context.getHotspotPhotoFolderUrlForEdit({});
-
-  assert.equal(denied.success, false);
+  assert.throws(() => unauthorized.context.getHotspotPhotoFolderUrlForEdit({}), { message: 'EDIT_FORBIDDEN' });
   assert.equal(unauthorized.containerParent.__folders.length, 0);
-  assert.doesNotMatch(JSON.stringify(denied), /EDIT_TOKEN_|HOTSPOT_PHOTO_FOLDER_ID|folderId/);
 
   const brokenOfficialId = 'missing-official-photo-folder';
   const broken = createHotspotPhotoServerFixture({
     scriptProperties: { HOTSPOT_PHOTO_FOLDER_ID: brokenOfficialId }
   });
-  broken.context.assertEditToken_ = function () {};
-  const failed = broken.context.getHotspotPhotoFolderUrlForEdit({ __editToken: 'accepted' });
+  const failed = broken.context.getHotspotPhotoFolderUrlForEdit({ __actor: 'owner-actor' });
 
   assert.equal(failed.success, false);
   assert.equal(broken.containerParent.__folders.length, 0);
@@ -5425,9 +5651,9 @@ test('hotspot photo folder creation fails closed when the spreadsheet parent is 
     containerParentFolderIds: [rootId],
     driveOperations: operations
   });
-  context.assertEditToken_ = function () {};
 
   const result = context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: sceneId,
     label: 'Must stay outside root',
     pitch: 0,
@@ -5453,18 +5679,17 @@ test('a broken authoritative hotspot photo folder ID fails closed without creati
 
 test('missing edit authorization and ordinary hotspot validation create no attachment file or folder', () => {
   const fixture = createHotspotPhotoServerFixture();
-  fixture.context.assertEditToken_ = function () { throw new Error('編集権限がありません。'); };
   assert.throws(() => fixture.context.saveHotspot({
     fileId: fixture.sceneId,
     label: 'Unauthorized',
     pitch: 0,
     yaw: 0,
     photoUpload: makeHotspotPhotoUpload()
-  }), /編集権限/);
+  }), /EDIT_FORBIDDEN/);
   assert.equal(fixture.containerParent.__folders.length, 0);
 
-  fixture.context.assertEditToken_ = function () {};
   const invalidCoordinates = fixture.context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Invalid coordinates',
     pitch: 91,
@@ -5477,8 +5702,8 @@ test('missing edit authorization and ordinary hotspot validation create no attac
 
 test('photoId and photoUpload are mutually exclusive before attachment creation', () => {
   const fixture = createHotspotPhotoServerFixture();
-  fixture.context.assertEditToken_ = function () {};
   const result = fixture.context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Conflicting photo',
     pitch: 0,
@@ -5494,9 +5719,9 @@ test('photoId and photoUpload are mutually exclusive before attachment creation'
 
 test('saveHotspot stores an attachment only during save, returns normalized photoId, and never registers it in scenes', () => {
   const fixture = createHotspotPhotoServerFixture();
-  fixture.context.assertEditToken_ = function () {};
   const scenesBefore = JSON.stringify(fixture.scenes.__rows);
   const result = fixture.context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     sceneType: '360',
     label: 'Uploaded photo',
@@ -5527,9 +5752,9 @@ test('saveHotspot stores an attachment only during save, returns normalized phot
 
 test('the first two photo uploads create exactly one official folder and store both files there', () => {
   const fixture = createHotspotPhotoServerFixture();
-  fixture.context.assertEditToken_ = function () {};
 
   const first = fixture.context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'First upload',
     pitch: 1,
@@ -5537,6 +5762,7 @@ test('the first two photo uploads create exactly one official folder and store b
     photoUpload: makeHotspotPhotoUpload()
   });
   const second = fixture.context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Second upload',
     pitch: 3,
@@ -5574,9 +5800,9 @@ test('a user-edited config photo URL never changes the official upload destinati
     scriptProperties: { HOTSPOT_PHOTO_FOLDER_ID: officialId },
     driveFolders: { [officialId]: official, [tamperedId]: tampered }
   });
-  fixture.context.assertEditToken_ = function () {};
 
   const result = fixture.context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Official destination',
     pitch: 1,
@@ -5603,12 +5829,12 @@ test('config URL synchronization failure rolls back a newly created attachment s
   const hotspotConfigBefore = configRows(fixture.context)
     .filter((row) => hotspotConfigKeys.has(row[0]))
     .map((row) => row.slice());
-  fixture.context.assertEditToken_ = function () {};
   fixture.context.setConfigValueInSheet_ = function () {
     throw new Error('config write unavailable');
   };
 
   const result = fixture.context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Config sync warning',
     pitch: 1,
@@ -5637,8 +5863,8 @@ test('saveHotspot trashes a newly created attachment when the info write fails',
   info.appendRow = function () { throw new Error('info append failed'); };
   const operations = [];
   const fixture = createHotspotPhotoServerFixture({ info, driveOperations: operations });
-  fixture.context.assertEditToken_ = function () {};
   const result = fixture.context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Rollback photo',
     pitch: 1,
@@ -5676,9 +5902,9 @@ test('saveHotspot reports cleanupRequired when attachment rollback also fails', 
     };
     return rootFolder;
   };
-  fixture.context.assertEditToken_ = function () {};
 
   const result = fixture.context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Rollback failure',
     pitch: 1,
@@ -5712,9 +5938,9 @@ test('updateHotspot finds the owned row first and trashes a replacement upload w
     info,
     driveOperations: operations
   });
-  fixture.context.assertEditToken_ = function () {};
 
   const missing = fixture.context.updateHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Missing target',
     pitch: 1,
@@ -5725,6 +5951,7 @@ test('updateHotspot finds the owned row first and trashes a replacement upload w
   assert.equal(fixture.containerParent.__folders.length, 0);
 
   const failed = fixture.context.updateHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Replacement fails',
     pitch: 1,
@@ -5765,16 +5992,16 @@ test('update and delete trash only unreferenced managed attachments', () => {
     driveFolders: { [photoFolderId]: photoFolder },
     driveOperations: operations
   });
-  fixture.context.assertEditToken_ = function () {};
 
   const updated = fixture.context.updateHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Replaced',
     pitch: 1,
     yaw: 2,
     photoId: ''
   }, 'replace-id');
-  const deleted = fixture.context.deleteHotspot({ fileId: fixture.sceneId, id: 'shared-one' });
+  const deleted = fixture.context.deleteHotspot({ __actor: 'owner-actor', fileId: fixture.sceneId, id: 'shared-one' });
 
   assert.equal(updated.success, true);
   assert.equal(managed.__trashed, true);
@@ -5812,9 +6039,9 @@ test('cleanup never trashes scene images and reports cleanup failure as partial 
     driveFolders: { [photoFolderId]: photoFolder },
     driveOperations: operations
   });
-  fixture.context.assertEditToken_ = function () {};
 
   const partial = fixture.context.updateHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Managed removed',
     pitch: 1,
@@ -5822,6 +6049,7 @@ test('cleanup never trashes scene images and reports cleanup failure as partial 
     photoId: ''
   }, 'managed-id');
   const scenePhotoRemoved = fixture.context.updateHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Scene photo removed',
     pitch: 1,
@@ -5862,9 +6090,9 @@ test('cleanup never trashes a registered scene even if it also has the formal ph
   });
   photoFolder.__files.push(fixture.sceneFile);
   fixture.sceneFile.__setParents([fixture.root, photoFolder]);
-  fixture.context.assertEditToken_ = function () {};
 
   const result = fixture.context.updateHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Scene photo removed',
     pitch: 1,
@@ -5904,10 +6132,9 @@ test('deleteHotspot trashes an unreferenced managed attachment and keeps the del
     scriptProperties: { HOTSPOT_PHOTO_FOLDER_ID: photoFolderId },
     driveFolders: { [photoFolderId]: photoFolder }
   });
-  fixture.context.assertEditToken_ = function () {};
 
-  const deleted = fixture.context.deleteHotspot({ fileId: fixture.sceneId, id: 'delete-cleaned' });
-  const partial = fixture.context.deleteHotspot({ fileId: fixture.sceneId, id: 'delete-partial' });
+  const deleted = fixture.context.deleteHotspot({ __actor: 'owner-actor', fileId: fixture.sceneId, id: 'delete-cleaned' });
+  const partial = fixture.context.deleteHotspot({ __actor: 'owner-actor', fileId: fixture.sceneId, id: 'delete-partial' });
 
   assert.equal(deleted.success, true);
   assert.equal(cleaned.__trashed, true);
@@ -5960,9 +6187,8 @@ test('deleting a scene cleans its orphaned managed attachments and reports clean
     containerParentFolderIds: [containerParentId],
     driveOperations: operations
   });
-  context.assertEditToken_ = function () {};
 
-  const result = context.deleteImageFile({ fileId: sceneId });
+  const result = context.deleteImageFile({ __actor: 'owner-actor', fileId: sceneId });
 
   assert.equal(result.success, true);
   assert.equal(result.partialSuccess, true);
@@ -5992,9 +6218,9 @@ test('single-image mode saves and publicly serves managed hotspot photo uploads'
     containerParentFolderIds: [containerParentId],
     driveOperations: operations
   });
-  context.assertEditToken_ = function () {};
 
   const saved = context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: '',
     sceneType: '360',
     label: 'Single upload',
@@ -6166,13 +6392,12 @@ test('hotspot MP3 upload validation accepts ID3 or a direct Layer III frame and 
   assert.equal(context.normalizeHotspotAudioUpload_(makeHotspotAudioUpload()).mimeType, 'audio/mpeg');
 });
 
-test('the official audio folder is lazy, authoritative, protected from scene listing, and exposed only through the edit-token URL API', () => {
+test('the official audio folder is lazy, authoritative, protected from scene listing, and exposed only through the installer URL API', () => {
   const fixture = createHotspotAudioServerFixture({ precreateAudioFolder: false });
-  fixture.context.assertEditToken_ = function () {};
 
   assert.equal(fixture.context.getHotspotAudioFolder_(false), null);
-  const first = fixture.context.getHotspotAudioFolderUrlForEdit({ __editToken: 'accepted' });
-  const second = fixture.context.getHotspotAudioFolderUrlForEdit({ __editToken: 'accepted' });
+  const first = fixture.context.getHotspotAudioFolderUrlForEdit({ __actor: 'owner-actor' });
+  const second = fixture.context.getHotspotAudioFolderUrlForEdit({ __actor: 'owner-actor' });
   const officialId = fixture.context.__scriptProperties.HOTSPOT_AUDIO_FOLDER_ID;
 
   assert.equal(first.success, true);
@@ -6189,18 +6414,15 @@ test('the official audio folder is lazy, authoritative, protected from scene lis
 
 test('audio folder access is authorized and fails closed for a broken official ID without creating a replacement', () => {
   const unauthorized = createHotspotAudioServerFixture({ precreateAudioFolder: false });
-  const denied = unauthorized.context.getHotspotAudioFolderUrlForEdit({});
-  assert.equal(denied.success, false);
+  assert.throws(() => unauthorized.context.getHotspotAudioFolderUrlForEdit({}), { message: 'EDIT_FORBIDDEN' });
   assert.equal(unauthorized.containerParent.__folders.length, 0);
-  assert.doesNotMatch(JSON.stringify(denied), /EDIT_TOKEN_|HOTSPOT_AUDIO_FOLDER_ID|folderId/);
 
   const brokenId = 'missing-official-audio-folder';
   const broken = createHotspotAudioServerFixture({
     precreateAudioFolder: false,
     scriptProperties: { HOTSPOT_AUDIO_FOLDER_ID: brokenId }
   });
-  broken.context.assertEditToken_ = function () {};
-  const failed = broken.context.getHotspotAudioFolderUrlForEdit({ __editToken: 'accepted' });
+  const failed = broken.context.getHotspotAudioFolderUrlForEdit({ __actor: 'owner-actor' });
   assert.equal(failed.success, false);
   assert.equal(broken.containerParent.__folders.length, 0);
   assert.doesNotMatch(JSON.stringify(failed), new RegExp(brokenId));
@@ -6221,9 +6443,9 @@ test('audio folder journal persistence failure performs no Drive change', () => 
 
 test('audio save, load, keep, replace, and remove preserve the M-column ID and clean only superseded managed files', () => {
   const fixture = createHotspotAudioServerFixture();
-  fixture.context.assertEditToken_ = function () {};
 
   const saved = fixture.context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Audio hotspot',
     pitch: 1,
@@ -6239,6 +6461,7 @@ test('audio save, load, keep, replace, and remove preserve the M-column ID and c
   const firstFile = fixture.audioFolder.__files[0];
 
   const kept = fixture.context.updateHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Kept audio',
     pitch: 3,
@@ -6250,6 +6473,7 @@ test('audio save, load, keep, replace, and remove preserve the M-column ID and c
   assert.equal(firstFile.__trashed, false);
 
   const replaced = fixture.context.updateHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Replaced audio',
     pitch: 5,
@@ -6263,6 +6487,7 @@ test('audio save, load, keep, replace, and remove preserve the M-column ID and c
   const replacementFile = fixture.audioFolder.__files.find((file) => file.getId() === replaced.audioId);
 
   const removed = fixture.context.updateHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Removed audio',
     pitch: 7,
@@ -6276,10 +6501,35 @@ test('audio save, load, keep, replace, and remove preserve the M-column ID and c
   assert.equal(fixture.info.__rows[1][13], '');
 });
 
+for (const operation of ['save', 'update']) {
+  test(operation + ' stores photo and audio together when config has a D2 note and no D header', () => {
+    const { context, sceneId, info } = createHotspotAudioServerFixture({ precreateAudioFolder: false });
+    const config = context.__spreadsheet.getSheetByName('config');
+    const request = { __actor: 'owner-actor', fileId: sceneId, label: 'Spot', pitch: 1, yaw: 2 };
+    const original = operation === 'update' ? context.saveHotspot(request) : null;
+    if (original) assert.equal(original.success, true, original.errorCode);
+    config.getRange(2, 4).setValue('scene folder note');
+    const payload = { ...request, photoUpload: makeHotspotPhotoUpload(), audioUpload: makeHotspotAudioUpload() };
+    const result = original ? context.updateHotspot(payload, original.id) : context.saveHotspot(payload);
+    assert.equal(result.success, true, result.errorCode);
+    assert.ok(result.photoId && result.audioId);
+    assert.equal(info.getLastRow(), 2);
+    assert.deepEqual(Array.from(info.__rows[1]).slice(10), [result.photoId, '', original ? original.id : result.id, result.audioId]);
+    assert.equal(config.__rows[1][0], 'IMAGE_DRIVE_URL');
+    assert.equal(config.__rows[1][3], 'scene folder note');
+    const root = context.DriveApp.getFolderById(context.__scriptProperties.HOTSPOT_FOLDER_ID);
+    assert.equal(configObject(context).HOTSPOT_FOLDER_URL, 'https://drive.google.com/drive/folders/' + root.getId());
+    for (const [name, id] of [['photos', result.photoId], ['audio', result.audioId]]) {
+      const folder = root.__folders.find(item => item.getName() === name);
+      assert.deepEqual(folder.__files.filter(file => !file.__trashed).map(file => file.getId()), [id]);
+    }
+  });
+}
+
 test('photo and audio save together and an audio-only info failure rolls its new file back', () => {
   const savedFixture = createHotspotAudioServerFixture({ precreateAudioFolder: false });
-  savedFixture.context.assertEditToken_ = function () {};
   const saved = savedFixture.context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: savedFixture.sceneId,
     label: 'Photo and audio',
     pitch: 1,
@@ -6300,8 +6550,8 @@ test('photo and audio save together and an audio-only info failure rolls its new
   const failingInfo = createSheet('info', [INFO_HEADERS]);
   failingInfo.appendRow = function () { throw new Error('info append failed'); };
   const rollbackFixture = createHotspotAudioServerFixture({ info: failingInfo });
-  rollbackFixture.context.assertEditToken_ = function () {};
   const failed = rollbackFixture.context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: rollbackFixture.sceneId,
     label: 'Audio rollback',
     pitch: 1,
@@ -6339,9 +6589,9 @@ test('audio replacement write failure rolls back only the new file and preserves
     info,
     audioFiles: [previousAudio]
   });
-  fixture.context.assertEditToken_ = function () {};
 
   const failed = fixture.context.updateHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Replacement',
     pitch: 3,
@@ -6392,16 +6642,16 @@ test('audio cleanup preserves shared and unmanaged files, removes the final orph
   });
   fixture.root.__files.push(unmanaged);
   unmanaged.__setParents([fixture.root]);
-  fixture.context.assertEditToken_ = function () {};
 
-  const firstDelete = fixture.context.deleteHotspot({ fileId: fixture.sceneId, id: 'shared-one' });
+  const firstDelete = fixture.context.deleteHotspot({ __actor: 'owner-actor', fileId: fixture.sceneId, id: 'shared-one' });
   assert.equal(firstDelete.success, true);
   assert.equal(shared.__trashed, false);
-  const finalDelete = fixture.context.deleteHotspot({ fileId: fixture.sceneId, id: 'shared-two' });
+  const finalDelete = fixture.context.deleteHotspot({ __actor: 'owner-actor', fileId: fixture.sceneId, id: 'shared-two' });
   assert.equal(finalDelete.success, true);
   assert.equal(shared.__trashed, true);
 
   const unmanagedRemoved = fixture.context.updateHotspot({
+    __actor: 'owner-actor',
     fileId: fixture.sceneId,
     label: 'Unmanaged removed',
     pitch: 1,
@@ -6411,7 +6661,7 @@ test('audio cleanup preserves shared and unmanaged files, removes the final orph
   assert.equal(unmanagedRemoved.success, true);
   assert.equal(unmanaged.__trashed, false);
 
-  const partial = fixture.context.deleteHotspot({ fileId: fixture.sceneId, id: 'failing-one' });
+  const partial = fixture.context.deleteHotspot({ __actor: 'owner-actor', fileId: fixture.sceneId, id: 'failing-one' });
   assert.equal(partial.success, true);
   assert.equal(partial.partialSuccess, true);
   assert.match(partial.warning, /音声|整理/);
@@ -6420,8 +6670,8 @@ test('audio cleanup preserves shared and unmanaged files, removes the final orph
 
 test('new hotspot audio rejects arbitrary IDs and combined photo/audio writes roll back every newly created file', () => {
   const invalid = createHotspotAudioServerFixture();
-  invalid.context.assertEditToken_ = function () {};
   const arbitrary = invalid.context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: invalid.sceneId,
     label: 'Arbitrary ID',
     pitch: 1,
@@ -6434,8 +6684,8 @@ test('new hotspot audio rejects arbitrary IDs and combined photo/audio writes ro
   const info = createSheet('info', [INFO_HEADERS]);
   info.appendRow = function () { throw new Error('info append failed'); };
   const rollback = createHotspotAudioServerFixture({ info, precreateAudioFolder: false });
-  rollback.context.assertEditToken_ = function () {};
   const failed = rollback.context.saveHotspot({
+    __actor: 'owner-actor',
     fileId: rollback.sceneId,
     label: 'Both uploads',
     pitch: 1,

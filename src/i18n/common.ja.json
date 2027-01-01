@@ -1,0 +1,16 @@
+[
+  ["common.title", "360° ビューア - Hemisphere"],
+  ["common.more", "その他の操作"],
+  ["common.language", "English に切り替える"],
+  ["common.cancel", "キャンセル"],
+  ["common.close", "閉じる"],
+  ["common.save", "保存"],
+  ["common.saving", "保存中…"],
+  ["common.loading", "読み込み中…"],
+  ["common.retry", "再試行"],
+  ["common.error", "エラーが発生しました。もう一度お試しください。"],
+  ["common.unknownValue", "不明"],
+  ["common.hotspot", "ホットスポット"],
+  ["common.quiz", "クイズ"],
+  ["common.photo", "写真"]
+]

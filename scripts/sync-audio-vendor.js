@@ -5,7 +5,7 @@ const esbuild = require('esbuild');
 const root = path.resolve(__dirname, '..');
 const version = '1.50.8';
 const esbuildVersion = '0.25.6';
-const appRelativePath = 'app.html';
+const appRelativePath = 'App.html';
 const audioVendorEntrySource = [
   "import { canEncodeAudio, BufferTarget, Output, Mp3OutputFormat, AudioBufferSource } from 'mediabunny';",
   "import { registerMp3Encoder } from '@mediabunny/mp3-encoder';",
@@ -141,6 +141,15 @@ function buildAudioVendorBundle() {
   return source;
 }
 
+function buildAudioVendorRegion() {
+  return [
+    vendorRegion.startMarker,
+    '<script>',
+    buildAudioVendorBundle() + '</script>',
+    vendorRegion.endMarker
+  ].join('\n');
+}
+
 function synchronizeVendorFiles({
   check = false,
   rootDir = root,
@@ -195,6 +204,7 @@ if (require.main === module) {
 module.exports = {
   audioVendorEntrySource,
   buildAudioVendorBundle,
+  buildAudioVendorRegion,
   extractAppVendorSource,
   locateVendorRegion,
   synchronizeVendorFiles,

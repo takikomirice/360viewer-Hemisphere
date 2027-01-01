@@ -4,8 +4,8 @@ const path = require('node:path');
 const test = require('node:test');
 
 const rootDir = path.resolve(__dirname, '..');
-const app = fs.readFileSync(path.join(rootDir, 'app.html'), 'utf8');
-const index = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+const app = fs.readFileSync(path.join(rootDir, 'App.html'), 'utf8');
+const index = fs.readFileSync(path.join(rootDir, 'Index.html'), 'utf8');
 
 function getFunctionSource(source, functionName) {
   const start = source.indexOf(`function ${functionName}(`);

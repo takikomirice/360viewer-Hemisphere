@@ -4,9 +4,9 @@ const path = require('node:path');
 const test = require('node:test');
 
 const rootDir = path.resolve(__dirname, '..');
-const appPath = path.join(rootDir, 'app.html');
-const stylesPath = path.join(rootDir, 'styles.html');
-const readmePath = path.join(rootDir, 'README.md');
+const appPath = path.join(rootDir, 'App.html');
+const stylesPath = path.join(rootDir, 'Styles.html');
+const readmePath = path.join(rootDir, 'README.ja.md');
 
 function readApp() {
   return fs.readFileSync(appPath, 'utf8');
@@ -51,27 +51,21 @@ test('client applies body classes for public and mobile public view', () => {
   assert.match(app, /window\.addEventListener\('resize',\s*updateViewingModeClasses\)/);
 });
 
-test('mobile public scene list has bottom sheet control logic', () => {
-  const app = readApp();
-  const styles = readStyles();
-
-  assert.match(app, /function toggleMobileSceneSheet\(/);
-  assert.match(app, /function setMobileSceneSheetExpanded\(/);
-  assert.match(app, /mobile-scene-sheet-expanded/);
-  assert.match(styles, /body\.mobile-public-view[\s\S]*#scene-sidebar/);
-  assert.match(styles, /#scene-sidebar\.mobile-expanded/);
-  assert.match(styles, /#scene-sidebar-title/);
+test('mobile and desktop share a keyboard accessible scene list', () => {
+  const body = getFunctionBody(readApp(), 'setSceneListOpen');
+  assert.match(body, /aria-expanded/);
+  assert.match(body, /focus\(/);
+  assert.match(body, /guardHotspotFormOperation/);
+  assert.match(readStyles(), /#scene-list\s*\{[^}]*overflow-x:\s*auto/);
 });
 
-test('mobile public hotspot details use bottom sheet class and CSS', () => {
+test('mobile hotspot details use the same bottom sheet in every viewing mode', () => {
   const app = readApp();
   const styles = readStyles();
   const markerBody = getFunctionBody(app, 'onMarkerClick');
 
-  assert.match(markerBody, /isPublicViewingMode\(\)\s*&&\s*isSmallViewport\(\)/);
-  assert.match(markerBody, /mobile-info-sheet/);
-  assert.match(styles, /body\.mobile-public-view[\s\S]*\.info-popup\.mobile-info-sheet/);
-  assert.match(styles, /max-height:\s*min\(70dvh/);
+  assert.doesNotMatch(markerBody, /isPublicViewingMode\(|popup\.style\.(left|top)/);
+  assert.match(styles, /@media\s*\(max-width:\s*700px\)[\s\S]*\.info-popup[\s\S]*top:\s*auto/);
 });
 
 test('mobile public viewing removes topbar offset and enlarges viewer controls', () => {
@@ -81,9 +75,8 @@ test('mobile public viewing removes topbar offset and enlarges viewer controls',
   assert.match(styles, /body\[data-app-mode="internal"\][\s\S]*--app-top-offset:\s*0px/);
   assert.match(styles, /#loading[\s\S]*top:\s*var\(--app-top-offset\)/);
   assert.match(styles, /#scene-transition-overlay[\s\S]*top:\s*var\(--app-top-offset\)/);
-  assert.match(styles, /body\.mobile-public-view\s+#panorama\.with-sidebar/);
-  assert.match(styles, /body\.mobile-public-view\s+#flat-map-container\.with-sidebar/);
-  assert.match(styles, /body\.mobile-public-view\s+#fullscreen-btn/);
+  assert.doesNotMatch(styles, /with-sidebar/);
+  assert.match(styles, /#scene-nav/);
   assert.match(styles, /width:\s*44px/);
   assert.match(styles, /height:\s*44px/);
 });
@@ -107,4 +100,9 @@ test('README documents mobile public viewing assumptions', () => {
   assert.match(readme, /QR形式/);
   assert.match(readme, /編集URLのQR化は想定していません/);
   assert.match(readme, /mode=public/);
+  const english = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
+  assert.match(english, /mobile viewing/i);
+  assert.match(english, /public viewing.*mode=public/i);
+  assert.match(english, /recommend a PC for editing/i);
+  assert.match(english, /QR codes.*never include the edit URL/i);
 });

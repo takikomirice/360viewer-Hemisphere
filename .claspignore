@@ -1,10 +1,12 @@
 **/**
-!*.js
-!*.ts
-!*.gs
-!*.html
+!Code.js
+!Ja.js
+!App.html
+!Index.html
+!Styles.html
 !appsscript.json
-playwright.config.js
+src/**
+scripts/**
 tests/**
 node_modules/**
 output/**

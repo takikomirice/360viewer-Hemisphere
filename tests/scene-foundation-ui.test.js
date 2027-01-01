@@ -5,7 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const rootDir = path.resolve(__dirname, '..');
-const appPath = path.join(rootDir, 'app.html');
+const appPath = path.join(rootDir, 'App.html');
 
 function readApp() {
   return fs.readFileSync(appPath, 'utf8');
@@ -138,10 +138,13 @@ test('client discloses partial success for upload, integrated settings, and expl
   const saveSettings = getFunctionSource(app, 'saveSceneSettings');
   const requestDelete = getFunctionSource(app, 'requestSceneDelete');
 
-  assert.match(uploadConfirm, /result\.partialSuccess/);
-  assert.match(uploadConfirm, /result\.warning/);
-  assert.match(saveSettings, /result\.partialSuccess/);
-  assert.match(saveSettings, /result\.warning/);
-  assert.match(requestDelete, /result\.partialSuccess/);
-  assert.match(requestDelete, /result\.warning/);
+  for (const source of [uploadConfirm, saveSettings, requestDelete]) {
+    assert.doesNotMatch(source, /result\.warning/);
+  }
+  assert.match(uploadConfirm, /if \(result\.partialSuccess\) \{\s*warnings\+\+/);
+  assert.match(uploadConfirm, /warnings && I18n\.t\('edit\.manage\.partial', \{ count: warnings \}\)/);
+  assert.match(uploadConfirm, /showToast\(msg, warnings \|\| errors \? 'error' : 'success'\)/);
+  assert.match(saveSettings, /I18n\.t\(result\.partialSuccess \? 'edit\.manage\.settingsWarning' : 'edit\.manage\.settingsSaved'\)/);
+  assert.match(requestDelete, /result\.partialSuccess && I18n\.t\('edit\.manage\.deleteWarning'\)/);
+  assert.match(requestDelete, /result\.partialSuccess \? 'warning' : 'success'/);
 });
