@@ -116,31 +116,31 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 ### D　閲覧・共有
 
 - [x] 新規 `tests/browser/i18n-view.spec.js` で単一画像・フォルダ、360°・2D、共有・埋め込みの代表例を開き、英語→日本語→英語を試す。`npx playwright test tests/browser/i18n-view.spec.js` で既存の直書き箇所を特定する。
-- [ ] `src/i18n/view.*.json` と `index.html`、`app.html`、`styles.html` の閲覧部を担当。前後移動、場所名の代替表示、写真一覧、解説、写真拡大、音声、クイズ、共有ダイアログ、読み込み失敗を接続する。ユーザー入力を辞書IDとして扱わない。閲覧画面に編集用DOMが同梱される場合、編集専用の非表示領域を翻訳走査から除外する。
+- [x] `src/i18n/view.*.json` と `index.html`、`app.html`、`styles.html` の閲覧部を担当。前後移動、場所名の代替表示、写真一覧、解説、写真拡大、音声、クイズ、共有ダイアログ、読み込み失敗を接続する。ユーザー入力を辞書IDとして扱わない。閲覧画面に編集用DOMが同梱される場合、編集専用の非表示領域を翻訳走査から除外する。
 - [x] `formatDateTime` は選択言語で表示し、`compareSceneListItems` の整列基準は保持。言語変更で写真順・選択・視点が変わらず、`tests/share-url.test.js` と `tests/qr-code.test.js` でURLとQRの内容が同じことを確認する。
 
 ### E　編集・メディア
 
 - [x] 新規 `tests/browser/i18n-edit.spec.js` に解説AとBを用意。Bの削除確認中に言語を切り替え、取消で0件、再確認でBだけ1件の削除要求を検証。モーダルで切替操作ができない場合は共通の `setLanguage` をテストから呼び、フォーカス制御を維持する。
-- [ ] `src/i18n/edit.*.json` と `index.html`、`app.html`、`styles.html` の編集部を担当。写真管理、ホットスポット、位置、リンク、音声編集・録音、クイズ作成、プレビュー、権限変更、保存、メンバー・班管理、Classroomの選択と確認、停止・再開を翻訳する。氏名・メール・班名・クラス名を翻訳したり、言語変更で選択した人を変えたりしない。フォームや波形を作り直さず、確認対象はIDで保持する。非同期完了時にはその時点の選択言語で通知する。
+- [x] `src/i18n/edit.*.json` と `index.html`、`app.html`、`styles.html` の編集部を担当。写真管理、ホットスポット、位置、リンク、音声編集・録音、クイズ作成、プレビュー、権限変更、保存、メンバー・班管理、Classroomの選択と確認、停止・再開を翻訳する。氏名・メール・班名・クラス名を翻訳したり、言語変更で選択した人を変えたりしない。フォームや波形を作り直さず、確認対象はIDで保持する。非同期完了時にはその時点の選択言語で通知する。
 - [ ] `npx playwright test tests/browser/i18n-edit.spec.js tests/browser/audio-hotspot.spec.js` と `node --test tests/audio-editor-integration.test.js tests/hotspot-edit-session.test.js` を実行。IME変換中の入力・カーソル、未保存の添付と範囲、録音、保存失敗後の再編集、二重送信なしを確認。実機IMEを自動化できない分は手動試験に残す。
 
 ### F　GASとシートの操作案内
 
 - [x] 新規 `tests/i18n-menu.test.js` で利用者2名の設定を分ける。`node --test tests/i18n-menu.test.js tests/i18n-sheets.test.js` で、片方の言語変更による共有セルへの書込・名簿変更・一括取込が各0回と確認する。
 - [x] `src/i18n/server.*.json` と `Code.js` の `onOpen`、`setupSheets`、設置者向けのメンバー方式の案内、`createStudentSheetFromMenu`、`updateStudentSheetDropdownsFromMenu`、`bulkImportStudentSheetFromMenu` を接続する。英日メニューの行き来で二重に残らないよう同じトップレベル名 `Hemisphere` を使用。パックなしでも全操作を英語で提供する。
-- [ ] RPCの既存 `success` と `error` を維持し、必要な失敗に安定した `errorCode` と安全な引数を加える。画面側との対応は 0 の一覧で照合し、未知の失敗は一般的な案内を表示する。サーバーの生の例外、編集キー、トークン、個人のファイルパスを辞書・画面に出さない。B の自動再送禁止を維持する。
+- [x] RPCの既存 `success` と `error` を維持し、必要な失敗に安定した `errorCode` と安全な引数を加える。画面側との対応は 0 の一覧で照合し、未知の失敗は一般的な案内を表示する。サーバーの生の例外、編集キー、トークン、個人のファイルパスを辞書・画面に出さない。B の自動再送禁止を維持する。
 
 ### G　翻訳漏れと試験環境
 
 - [x] 新規 `tests/i18n-coverage.test.js` と `tests/browser/i18n-switch.spec.js` で未登録ID、変数不足、翻訳対象の属性漏れを意図的に作り、検出できることを示す。`node --test tests/i18n-coverage.test.js` と `npx playwright test tests/browser/i18n-switch.spec.js` を使う。
-- [ ] `docs/localization/coverage.md` の一覧をもとに、辞書参照の静的検査と、操作後の表示・アクセシブル名の検査を組み合わせる。ユーザーの日本語、製品名、保存互換値、生成済みベンダーは出所を限定して除外する。言語判定の正規表現だけで合格にしない。
+- [x] `docs/localization/coverage.md` の一覧をもとに、辞書参照の静的検査と、操作後の表示・アクセシブル名の検査を組み合わせる。ユーザーの日本語、製品名、保存互換値、生成済みベンダーは出所を限定して除外する。言語判定の正規表現だけで合格にしない。
 - [ ] `tests/browser/` の共通補助に言語とパック有無を指定できるようにする。既存テストの日本語依存は明示的な日本語起動、役割、安定IDで整理し、表示文言自体を検証する箇所は両言語の期待値を残す。既存テストファイルの変更は G が担当し、D・E は新規テストのみ編集する。
 
 ### J　統合
 
-- [ ] D〜G の差分を統合し、`src/i18n/common.*.json` に共通文言を集約する。同じ単語でも訳し分けが必要な用途は別IDを維持。`npm run i18n:sync`、`npm run i18n:check`、`node --test tests/i18n-coverage.test.js` を実行し、再生成しても差分が増えないことを確認する。
-- [ ] `node --check Code.js`、`node --check Ja.js`、`npm run vendor:check`、`git diff --check` を実行。閲覧・編集の辞書内容を比較し、閲覧HTMLに編集専用ID、サーバー辞書、編集情報が混在しないことを確認する。
+- [x] D〜G の差分を統合し、`src/i18n/common.*.json` に共通文言を集約する。同じ単語でも訳し分けが必要な用途は別IDを維持。`npm run i18n:sync`、`npm run i18n:check`、`node --test tests/i18n-coverage.test.js` を実行し、再生成しても差分が増えないことを確認する。
+- [x] `node --check Code.js`、`node --check Ja.js`、`npm run vendor:check`、`git diff --check` を実行。閲覧・編集の辞書内容を比較し、閲覧HTMLに編集専用ID、サーバー辞書、編集情報が混在しないことを確認する。
 
 ### K　回帰試験と性能比較
 
@@ -192,3 +192,5 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 - I　主担当が bcb7401 に共通の辞書抽出、初期HTML、Web切替、GASとWebで共有する変数展開、試験用のパック指定を接続。追加のNode 10件・画面3件で変更前の失敗を確認後、全Node 709件、関連画面41件が成功。管理者の読み上げ名の重複を追加で再現して解消し、切替3件を2回、全Node 709件を再確認。B の2項目目と D〜G の翻訳範囲は結合待ち。
 - D〜G は全員 f37664d から同時に開始し、Orca の実効設定と指定が一致。D（high、dad56cd）の閲覧・共有15件、URLとQR 13件と F（high、33895ff）の個人設定・シート38件を主担当も別のコピーで再現。E（xhigh、5426e2a）は最初の13件失敗から新規18件成功。削除取消時0件、再確認時Bだけ1件、音声編集と合成IME、名簿選択を検査した。
 - G（high、eeb3d2f）は検出器5件・画面6件が主担当の再検証でも成功。統合前の全原本検査では479件を検出。日本語パックありの右上操作の折り返しを主担当が430px・390pxで再現し、狭幅の編集入口で地球とモード表示を縦に配置。起動4件、画面幅・全画面8件、工程Iの全Node 709件が成功。Dの編集領域除外、Eの既存試験、Fの画面対応、Gの全原本と既存試験の合否はJで判定する。
+- J　主担当が共通の4項目を集約。空の写真一覧、移動取消、音声の出力形式とシートのメニュー名を照合し、翻訳漏れ検査の初回3件を解消。再生成の前後一致、辞書・構文・音声・差分、翻訳関連Node 79件、音声と切替のブラウザ61件（うち編集18件）、編集と音声のNode 38件を確認した。初期辞書は閲覧140、一般編集425、管理590項目。閲覧用に渡す日英辞書に編集用とシート用は各0件で、編集情報は null。Eの3項目目は合成IMEと録音ファイルの編集・再生・生成の範囲で確認。マイク録音機能は基準版になく、実機IMEと直接録音は未確認。
+- J　既存Nodeの初回結果は703/739。固定文面、部分実行、異常時の検査36件はGが統合結果で再確認する。Gの3項目目と全回帰は調整後に判定する。

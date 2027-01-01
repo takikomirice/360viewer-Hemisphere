@@ -3,6 +3,7 @@
 // ============================================================
 
 const MENU_LANGUAGE_KEY = 'hemisphere.language';
+const MENU_NAME = 'Hemisphere';
 
 function menuLanguage_() {
   try {
@@ -23,7 +24,7 @@ function onOpen() {
 function buildMenu_(language, { en, pack }) {
   const japanese = pack && language === 'ja';
   const t = menuTranslator_(japanese ? pack.messages : en);
-  const menu = SpreadsheetApp.getUi().createMenu('Hemisphere')
+  const menu = SpreadsheetApp.getUi().createMenu(MENU_NAME)
     .addItem(t('server.setup'), 'setupSheets')
     .addSeparator()
     .addItem(t('server.inspect'), 'inspectMemberMigration_')
@@ -50,7 +51,7 @@ function setMenuLanguage_(language) {
     PropertiesService.getUserProperties().setProperty(MENU_LANGUAGE_KEY, language);
   } catch (_) {
     const t = menuTranslator_(menuLanguage_() === 'ja' ? bundle.pack.messages : bundle.en);
-    ui.alert('Hemisphere', t('server.languageFailed'), ui.ButtonSet.OK);
+    ui.alert(MENU_NAME, t('server.languageFailed'), ui.ButtonSet.OK);
     return;
   }
   buildMenu_(language, bundle);

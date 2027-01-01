@@ -261,12 +261,12 @@ I18n.init(window.__I18N__);
   function validateFileSize(size) { return { rejected: size > MAX_SIZE, warning: size > WARN_SIZE && size <= MAX_SIZE }; }
   function validateDuration(duration) { return { rejected: duration > MAX_DURATION, warning: duration > WARN_DURATION && duration <= MAX_DURATION }; }
   function selectionText() { return (state.selectionEnd - state.selectionStart).toFixed(1) + 's'; }
-  function warningsFor(sizeWarning, durationWarning) { return (sizeWarning || durationWarning) ? '5分または50MBを超える音声は、スマートフォンでは処理に時間がかかる場合があります。' : ''; }
+  function warningsFor(sizeWarning, durationWarning) { return (sizeWarning || durationWarning) ? 'edit.longAudio' : ''; }
 
   function trimAudioBuffer(source, startSeconds, endSeconds, createBuffer) {
-    if (!source || source.numberOfChannels < 1 || source.numberOfChannels > 2) { throw new Error('3チャンネル以上の音声には現在対応していません。'); }
+    if (!source || source.numberOfChannels < 1 || source.numberOfChannels > 2) { throw new Error('Expected mono or stereo audio.'); }
     var sampleRate = finiteNumber(source.sampleRate, 0);
-    if (!sampleRate || !source.length || typeof createBuffer !== 'function') { throw new Error('音声バッファを切り出せませんでした。'); }
+    if (!sampleRate || !source.length || typeof createBuffer !== 'function') { throw new Error('Cannot trim audio buffer.'); }
     var selection = normalizeSelection(startSeconds, endSeconds, source.length / sampleRate);
     var startFrame = clamp(Math.round(selection.start * sampleRate), 0, source.length - 1);
     var endFrame = clamp(Math.round(selection.end * sampleRate), startFrame + 1, source.length);
@@ -404,7 +404,7 @@ I18n.init(window.__I18N__);
   }
 
   function applyGainToAudioBuffer(source, gainDb, createBuffer) {
-    if (!source || !source.numberOfChannels || typeof createBuffer !== 'function') { throw new TypeError('音声バッファへゲインを適用できません。'); }
+    if (!source || !source.numberOfChannels || typeof createBuffer !== 'function') { throw new TypeError('Cannot apply gain to audio buffer.'); }
     var safeGainDb = finiteNumber(gainDb, 0);
     if (Math.abs(safeGainDb) < 0.0000001) { return source; }
     var target = createBuffer(source.numberOfChannels, source.length, source.sampleRate);
@@ -462,7 +462,7 @@ I18n.init(window.__I18N__);
   }
 
   function addLoudnessStateFields(target) { target.loudnessEnabled = loudnessEnabled; target.loudnessPreset = loudnessPreset; target.manualGainDb = manualGainDb; return target; }
-  function mockState(mode) { return addLoudnessStateFields({ mode: 'editing', mockMode: true, fileName: 'forest-birds.m4a', fileSizeBytes: 8 * 1024 * 1024, mimeType: 'audio/mp4', detectedFormat: 'M4A', totalDuration: 180, selectionStart: 0, selectionEnd: 30, viewportStart: 0, viewportDuration: 120, playhead: 0, playbackMode: 'stopped', warningMessage: mode === 'warning' ? '5分または50MBを超える音声は、スマートフォンでは処理に時間がかかる場合があります。' : '', errorMessage: '' }); }
+  function mockState(mode) { return addLoudnessStateFields({ mode: 'editing', mockMode: true, fileName: 'forest-birds.m4a', fileSizeBytes: 8 * 1024 * 1024, mimeType: 'audio/mp4', detectedFormat: 'M4A', totalDuration: 180, selectionStart: 0, selectionEnd: 30, viewportStart: 0, viewportDuration: 120, playhead: 0, playbackMode: 'stopped', warningMessage: mode === 'warning' ? 'edit.longAudio' : '', errorMessage: '' }); }
   function getState() { return Object.assign({}, state); }
 
   function getLoudnessSettings() { return { enabled: loudnessEnabled, preset: loudnessPreset, manualGainDb: manualGainDb }; }
@@ -493,10 +493,10 @@ I18n.init(window.__I18N__);
     });
   }
   function setLoudnessSettings(settings) {
-    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) { throw new TypeError('音量設定はオブジェクトで指定してください。'); }
-    if (Object.prototype.hasOwnProperty.call(settings, 'enabled') && typeof settings.enabled !== 'boolean') { throw new TypeError('enabled は boolean で指定してください。'); }
-    if (Object.prototype.hasOwnProperty.call(settings, 'preset') && !Object.prototype.hasOwnProperty.call(LOUDNESS_PRESETS, settings.preset)) { throw new TypeError('preset は small、medium、large のいずれかで指定してください。'); }
-    if (Object.prototype.hasOwnProperty.call(settings, 'manualGainDb') && !Number.isFinite(settings.manualGainDb)) { throw new TypeError('manualGainDb は有限の数値で指定してください。'); }
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) { throw new TypeError('Expected a loudness settings object.'); }
+    if (Object.prototype.hasOwnProperty.call(settings, 'enabled') && typeof settings.enabled !== 'boolean') { throw new TypeError('Expected boolean enabled.'); }
+    if (Object.prototype.hasOwnProperty.call(settings, 'preset') && !Object.prototype.hasOwnProperty.call(LOUDNESS_PRESETS, settings.preset)) { throw new TypeError('Invalid loudness preset.'); }
+    if (Object.prototype.hasOwnProperty.call(settings, 'manualGainDb') && !Number.isFinite(settings.manualGainDb)) { throw new TypeError('Expected finite manualGainDb.'); }
     var nextEnabled = Object.prototype.hasOwnProperty.call(settings, 'enabled') ? settings.enabled : loudnessEnabled;
     var nextPreset = Object.prototype.hasOwnProperty.call(settings, 'preset') ? settings.preset : loudnessPreset;
     var nextManualGainDb = Object.prototype.hasOwnProperty.call(settings, 'manualGainDb') ? normalizeManualGain(settings.manualGainDb) : manualGainDb;
@@ -545,27 +545,27 @@ I18n.init(window.__I18N__);
   }
 
   async function loadFile(file) {
-    if (!file || typeof file.arrayBuffer !== 'function' || !Number.isFinite(file.size)) { return Promise.reject(new TypeError('File または Blob を指定してください。')); }
+    if (!file || typeof file.arrayBuffer !== 'function' || !Number.isFinite(file.size)) { return Promise.reject(new TypeError('Expected File or Blob.')); }
     resetForLoad(true);
     var generation = loadGeneration;
     var fileName = typeof file.name === 'string' && file.name ? file.name : 'audio';
     var mimeType = typeof file.type === 'string' ? file.type : '';
     var sizeCheck = validateFileSize(file.size);
-    if (sizeCheck.rejected) { setError('この音声は200MBを超えているため読み込めません。'); return getState(); }
+    if (sizeCheck.rejected) { setError('edit.audioTooLarge'); return getState(); }
     state = addLoudnessStateFields({ mode: 'loading', mockMode: false, fileName: fileName, fileSizeBytes: file.size, mimeType: mimeType, detectedFormat: '', totalDuration: 0, selectionStart: 0, selectionEnd: 0, viewportStart: 0, viewportDuration: 0, playhead: 0, playbackMode: 'stopped', warningMessage: '', errorMessage: '' });
     render();
     var bytes;
-    try { bytes = await file.arrayBuffer(); } catch (error) { if (generation === loadGeneration) { setError('この音声を読み込めませんでした。別の音声を選んでください。'); } return getState(); }
+    try { bytes = await file.arrayBuffer(); } catch (error) { if (generation === loadGeneration) { setError('edit.audioReadError'); } return getState(); }
     if (generation !== loadGeneration) { return getState(); }
     var format = detectAudioFormat(fileName, mimeType, new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 32)));
-    if (!format) { setError('M4A・MP3・WAV形式の音声ファイルを選んでください。'); return getState(); }
+    if (!format) { setError('edit.audioFormat'); return getState(); }
     var decoded;
-    try { decoded = await getAudioContext().decodeAudioData(bytes); } catch (error) { if (generation === loadGeneration) { setError('この音声をブラウザで読み込めませんでした。\n別の音声またはブラウザをお試しください。'); } return getState(); }
+    try { decoded = await getAudioContext().decodeAudioData(bytes); } catch (error) { if (generation === loadGeneration) { setError('edit.audioDecodeError'); } return getState(); }
     if (generation !== loadGeneration) { return getState(); }
-    if (!decoded || !Number.isFinite(decoded.duration) || decoded.duration <= 0 || decoded.numberOfChannels < 1) { setError('この音声をブラウザで読み込めませんでした。'); return getState(); }
+    if (!decoded || !Number.isFinite(decoded.duration) || decoded.duration <= 0 || decoded.numberOfChannels < 1) { setError('edit.audioInvalid'); return getState(); }
     var durationCheck = validateDuration(decoded.duration);
-    if (durationCheck.rejected) { setError('この音声は10分を超えているため読み込めません。'); return getState(); }
-    if (decoded.duration < MIN_SELECTION) { setError('この音声は短すぎるため読み込めません。0.5秒以上の音声を選んでください。'); return getState(); }
+    if (durationCheck.rejected) { setError('edit.audioTooLong'); return getState(); }
+    if (decoded.duration < MIN_SELECTION) { setError('edit.audioTooShort'); return getState(); }
     audioBuffer = decoded;
     waveformPeaks = createWaveformPeaks(decoded, 720);
     if (generation !== loadGeneration) { return getState(); }
@@ -621,7 +621,7 @@ I18n.init(window.__I18N__);
     if (state.mockMode) { playbackTarget = target; state.playhead = target === 'selection' ? state.selectionStart : state.playhead; state.playbackMode = target; render(); return getState(); }
     if (!audioBuffer || state.mode !== 'editing') { return getState(); }
     var context;
-    try { context = getAudioContext(); await context.resume(); } catch (error) { setError('音声を再生できませんでした。ブラウザの音声再生設定を確認してください。'); return getState(); }
+    try { context = getAudioContext(); await context.resume(); } catch (error) { setError('edit.audioPlaybackError'); return getState(); }
     var selectionAnalysis = null;
     if (target === 'selection') {
       if (selectionPlaybackPending) { return getState(); }
@@ -679,7 +679,7 @@ I18n.init(window.__I18N__);
 
   async function encodeSelection() {
     if (state.mode !== 'editing' || state.mockMode || !audioBuffer) { return null; }
-    if (audioBuffer.numberOfChannels > 2) { state.errorMessage = '3チャンネル以上の音声には現在対応していません。\nモノラルまたはステレオへ変換してから、もう一度選択してください。'; render(); return null; }
+    if (audioBuffer.numberOfChannels > 2) { state.errorMessage = 'edit.audioChannels'; render(); return null; }
     invalidateResult();
     var generation = ++encodeGeneration;
     var selection = { start: state.selectionStart, end: state.selectionEnd };
@@ -717,7 +717,7 @@ I18n.init(window.__I18N__);
       if (typeof resultHandler === 'function') { try { resultHandler(copyResultMetadata(resultMetadata)); } catch (error) {} }
       return copyResultMetadata(resultMetadata);
     } catch (error) {
-      if (generation === encodeGeneration && inputGeneration === loadGeneration) { state.mode = 'editing'; state.errorMessage = 'MP3ファイルを生成できませんでした。\nもう一度お試しください。'; render(); }
+      if (generation === encodeGeneration && inputGeneration === loadGeneration) { state.mode = 'editing'; state.errorMessage = 'edit.encodeError'; render(); }
       return null;
     } finally {
       if (source && typeof source.close === 'function') { try { source.close(); } catch (error) {} }
@@ -800,10 +800,11 @@ I18n.init(window.__I18N__);
 
   function setDisabled(disabled) { Array.prototype.forEach.call(elements.actionButtons || [], function (button) { button.disabled = disabled; }); }
   function updateToggleButton(button, active, playLabel, stopLabel) {
-    if (!button) { return; }
+    if (!button || button.getAttribute('aria-pressed') === String(active)) { return; }
     var use = button.querySelector('use');
     if (use) { use.setAttribute('href', active ? '#hae-icon-stop' : '#hae-icon-play'); }
-    button.setAttribute('aria-label', active ? stopLabel : playLabel); button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    bindEditText(button, active ? stopLabel : playLabel, 'aria-label');
   }
   function renderPlayheads() {
     if (!state.totalDuration || !elements.fullPlayhead) { return; }
@@ -820,9 +821,13 @@ I18n.init(window.__I18N__);
     if (!root || !elements.playhead) { return; }
     elements.playhead.textContent = formatTime(state.playhead);
     elements.totalTime.textContent = formatTime(state.totalDuration);
-    elements.playbackStatus.textContent = ({ stopped: '停止中', full: '音声全体を再生中', selection: '選択範囲を再生中', paused: '一時停止中' }[state.playbackMode]) + (state.mockMode ? '（モック）' : '');
-    updateToggleButton(elements.playFull, state.playbackMode === 'full', '現在位置から音声を再生', '音声全体の再生を停止');
-    updateToggleButton(elements.playSelection, state.playbackMode === 'selection', '選択範囲を再生', '選択範囲の再生を停止');
+    const status = { stopped: 'edit.stopped', full: 'edit.playing', selection: 'edit.playingSelection', paused: 'edit.paused' };
+    if (elements.playbackStatus.dataset.mode !== state.playbackMode) {
+      elements.playbackStatus.dataset.mode = state.playbackMode;
+      bindEditText(elements.playbackStatus, status[state.playbackMode]);
+    }
+    updateToggleButton(elements.playFull, state.playbackMode === 'full', 'edit.play', 'edit.stop');
+    updateToggleButton(elements.playSelection, state.playbackMode === 'selection', 'edit.playSelection', 'edit.stopSelection');
     renderPlayheads();
   }
   function renderSelectionValues() {
@@ -842,9 +847,8 @@ I18n.init(window.__I18N__);
     elements.manualGainValue.textContent = manualGainDb.toFixed(1) + ' dB';
     var disabled = state.mode === 'encoding';
     elements.loudnessEnabled.disabled = disabled; elements.manualGain.disabled = disabled; elements.manualReset.disabled = disabled || manualGainDb === 0;
-    if (loudnessAnalysisStatus === 'analyzing') { elements.loudnessStatus.textContent = '音量を解析中'; }
-    else if (loudnessAnalysisStatus === 'unavailable') { elements.loudnessStatus.textContent = 'N/A'; }
-    else { elements.loudnessStatus.textContent = ''; }
+    bindEditText(elements.loudnessStatus, loudnessAnalysisStatus === 'analyzing'
+      ? 'edit.analyzing' : loudnessAnalysisStatus === 'unavailable' ? 'edit.unavailable' : '');
   }
 
   function render() {
@@ -853,21 +857,24 @@ I18n.init(window.__I18N__);
     root.setAttribute('aria-busy', state.mode === 'loading' || state.mode === 'encoding' ? 'true' : 'false');
     elements.empty.hidden = state.mode !== 'empty'; elements.loading.hidden = state.mode !== 'loading'; elements.error.hidden = state.mode !== 'error'; elements.editor.hidden = !editing;
     if (state.mode === 'loading') { elements.loadingFile.textContent = state.fileName; return; }
-    if (state.mode === 'error') { elements.errorMessage.textContent = state.errorMessage; return; }
+    if (state.mode === 'error') { bindEditText(elements.errorMessage, state.errorMessage); return; }
     if (!editing) { return; }
     elements.fileName.textContent = state.fileName; elements.fileName.title = state.fileName;
     elements.fileMeta.textContent = (state.detectedFormat || state.mimeType) + ' · ' + (state.fileSizeBytes / 1024 / 1024).toFixed(1) + 'MB · ' + formatTime(state.totalDuration);
-    elements.warning.hidden = !state.warningMessage; elements.warning.textContent = state.warningMessage;
+    elements.warning.hidden = !state.warningMessage; bindEditText(elements.warning, state.warningMessage);
     renderWaveformLayout(); renderSelectionValues(); renderLoudnessControls();
     renderPlayback();
-    elements.encodeMessage.hidden = !state.errorMessage && state.mode !== 'encoding'; elements.encodeMessage.textContent = state.mode === 'encoding' ? 'MP3を生成中…' : state.errorMessage;
+    elements.encodeMessage.hidden = !state.errorMessage && state.mode !== 'encoding';
+    bindEditText(elements.encodeMessage, state.mode === 'encoding' ? 'edit.encoding' : state.errorMessage);
     var resultReady = state.mode === 'ready' && resultMetadata && resultBlob && resultObjectUrl;
     if (state.mode === 'ready' && !resultReady) { state.mode = 'editing'; }
     elements.result.hidden = !resultReady;
     if (resultReady) {
       elements.resultName.textContent = resultMetadata.fileName + ' · ' + (resultMetadata.sizeBytes / 1024).toFixed(1) + 'KB'; elements.resultName.title = resultMetadata.fileName;
-      elements.resultRange.textContent = 'MP3 · 48kHz · 192kbps · ' + (resultMetadata.numberOfChannels === 1 ? 'mono' : 'stereo'); elements.resultAudio.src = resultObjectUrl;
-    } else { elements.resultName.textContent = ''; elements.resultName.removeAttribute('title'); elements.resultRange.textContent = ''; elements.resultAudio.removeAttribute('src'); }
+      const channels = resultMetadata.numberOfChannels === 1 ? 'edit.mono' : 'edit.stereo';
+      I18n.bind(elements.resultRange, () => I18n.t('edit.resultDetails', { channels: I18n.t(channels) }));
+      elements.resultAudio.src = resultObjectUrl;
+    } else { elements.resultName.textContent = ''; elements.resultName.removeAttribute('title'); bindEditText(elements.resultRange, ''); elements.resultAudio.removeAttribute('src'); }
     var viewportEnd = state.viewportStart + state.viewportDuration;
     var visibleStart = Math.max(state.selectionStart, state.viewportStart), visibleEnd = Math.min(state.selectionEnd, viewportEnd);
     var selectionVisible = visibleEnd > visibleStart && state.viewportDuration > 0;
@@ -877,11 +884,17 @@ I18n.init(window.__I18N__);
       var width = (visibleEnd - visibleStart) / state.viewportDuration * 100;
       elements.selection.style.left = left + '%'; elements.selection.style.width = width + '%';
     }
-    elements.selection.setAttribute('aria-valuetext', '開始 ' + formatTime(state.selectionStart) + '、終了 ' + formatTime(state.selectionEnd));
-    updateSliderAria(elements.startHandle, state.selectionStart, 0, state.selectionEnd - MIN_SELECTION, '開始 ' + formatTime(state.selectionStart));
-    updateSliderAria(elements.endHandle, state.selectionEnd, state.selectionStart + MIN_SELECTION, state.totalDuration, '終了 ' + formatTime(state.selectionEnd));
+    updateSelectionAria();
     setDisabled(state.mode !== 'editing'); elements.adjust.disabled = !resultReady;
     buildRuler(); drawWaveforms();
+  }
+
+  function updateSelectionAria() {
+    const start = formatTime(state.selectionStart);
+    const end = formatTime(state.selectionEnd);
+    elements.selection.setAttribute('aria-valuetext', I18n.t('edit.selection', { start, end }));
+    updateSliderAria(elements.startHandle, state.selectionStart, 0, state.selectionEnd - MIN_SELECTION, I18n.t('edit.selectionStart', { start }));
+    updateSliderAria(elements.endHandle, state.selectionEnd, state.selectionStart + MIN_SELECTION, state.totalDuration, I18n.t('edit.selectionEnd', { end }));
   }
 
   function updateSliderAria(element, value, minimum, maximum, text) { element.setAttribute('aria-valuemin', String(Math.max(0, minimum))); element.setAttribute('aria-valuemax', String(Math.max(0, maximum))); element.setAttribute('aria-valuenow', String(value)); element.setAttribute('aria-valuetext', text); }
@@ -1059,6 +1072,10 @@ I18n.init(window.__I18N__);
       empty: root.querySelector('[data-hae-empty]'), loading: root.querySelector('[data-hae-loading]'), loadingFile: root.querySelector('[data-hae-loading-file]'), error: root.querySelector('[data-hae-error]'), errorMessage: root.querySelector('[data-hae-error-message]'), errorChoose: root.querySelector('[data-hae-error-choose]'), editor: root.querySelector('[data-hae-editor]'), fileInput: document.querySelector('#hae-audio-file'), fileName: root.querySelector('[data-hae-file-name]'), fileMeta: root.querySelector('[data-hae-file-meta]'), warning: root.querySelector('[data-hae-warning]'), fullPanel: root.querySelector('[data-hae-full-panel]'), fullWaveform: root.querySelector('[data-hae-waveform="full"]'), fullPlayhead: root.querySelector('[data-hae-full-playhead]'), detailWaveform: root.querySelector('[data-hae-waveform="detail"]'), detailPlayhead: root.querySelector('[data-hae-detail-playhead]'), ruler: root.querySelector('[data-hae-ruler]'), rangeTrack: root.querySelector('[data-hae-range-track]'), selection: root.querySelector('[data-hae-selection]'), startHandle: root.querySelector('[data-hae-handle="start"]'), endHandle: root.querySelector('[data-hae-handle="end"]'), startTime: root.querySelector('[data-hae-start-time]'), endTime: root.querySelector('[data-hae-end-time]'), duration: root.querySelector('[data-hae-duration]'), playhead: root.querySelector('[data-hae-playhead]'), totalTime: root.querySelector('[data-hae-total-time]'), playbackStatus: root.querySelector('[data-hae-playback-status]'), encodeMessage: root.querySelector('[data-hae-encode-message]'), result: root.querySelector('[data-hae-result]'), resultName: root.querySelector('[data-hae-result-name]'), resultRange: root.querySelector('[data-hae-result-range]'), resultAudio: root.querySelector('[data-hae-result-audio]'), adjust: root.querySelector('[data-hae-adjust]'), chooseAnother: root.querySelector('[data-hae-choose-another]'), resetPlayhead: root.querySelector('[data-hae-reset-playhead]'), confirm: root.querySelector('[data-hae-confirm]'), cancel: root.querySelector('[data-hae-cancel]'), playFull: root.querySelector('[data-hae-play="full"]'), playSelection: root.querySelector('[data-hae-play="selection"]'), loudnessEnabled: root.querySelector('[data-hae-loudness-enabled]'), loudnessPresets: root.querySelectorAll('[data-hae-loudness-preset]'), manualGain: root.querySelector('[data-hae-manual-gain]'), manualGainValue: root.querySelector('[data-hae-manual-gain-value]'), manualReset: root.querySelector('[data-hae-manual-reset]'), loudnessStatus: root.querySelector('[data-hae-loudness-status]'), helpButtons: root.querySelectorAll('[data-hae-help-open]'), helpDialog: document.querySelector('[data-hae-help-dialog]'), helpClose: document.querySelector('[data-hae-help-close]')
     };
     elements.actionButtons = [elements.resetPlayhead, elements.playFull, elements.playSelection, elements.confirm, elements.cancel];
+    I18n.bind(elements.selection, () => {
+      if (root && state.totalDuration) updateSelectionAria();
+      return I18n.t('edit.moveSelection');
+    }, 'aria-label');
     bindInteractions(); var mock = new URLSearchParams(global.location ? global.location.search : '').get('mock'); if (mock === 'editing' || mock === 'warning') { loadMock(mock); } else { render(); }
   }
 
@@ -1261,7 +1278,7 @@ var hotspotAudioPrefetchTimers = [];
 var hotspotAudioRequestGeneration = 0;
 var HOTSPOT_AUDIO_CACHE_LIMIT = 2;
 var HOTSPOT_AUDIO_PREFETCH_DELAY_MS = 150;
-var HOTSPOT_FORM_GUARD_MESSAGE = 'ホットスポットの保存またはキャンセル後に操作してください。';
+var HOTSPOT_FORM_GUARD_MESSAGE = 'edit.guard';
 var photoCache           = {};    // 写真データURIのキャッシュ {fileId|hotspotId|photoId: dataUri}
 var photoCacheOrder = [];
 var photoInFlight = {};
@@ -1310,39 +1327,39 @@ var SELECTABLE_MARKER_ICONS = [
 var LEGACY_MARKER_ICONS = ['video'];
 var SUPPORTED_MARKER_ICONS = SELECTABLE_MARKER_ICONS.concat(LEGACY_MARKER_ICONS);
 var MARKER_SHAPE_LABELS = {
-  circle: '丸',
-  square: '四角',
-  diamond: '菱形'
+  circle: 'edit.circle',
+  square: 'edit.square',
+  diamond: 'edit.diamond'
 };
 var MARKER_COLOR_LABELS = {
-  blue: '青',
-  cyan: '水色',
-  teal: '青緑',
-  green: '緑',
-  lime: '黄緑',
-  yellow: '黄',
-  orange: 'オレンジ',
-  red: '赤',
-  pink: 'ピンク',
-  purple: '紫',
-  gray: '灰',
-  white: '白',
+  blue: 'edit.blue',
+  cyan: 'edit.cyan',
+  teal: 'edit.teal',
+  green: 'edit.green',
+  lime: 'edit.lime',
+  yellow: 'edit.yellow',
+  orange: 'edit.orange',
+  red: 'edit.red',
+  pink: 'edit.pink',
+  purple: 'edit.purple',
+  gray: 'edit.gray',
+  white: 'edit.white',
 };
 var MARKER_ICON_LABELS = {
-  info: '情報',
-  photo: '写真',
-  link: 'リンク',
-  wifi: 'Wi-Fi',
-  quiz: 'クイズ',
-  eye: '観察',
-  warning: '注意',
-  flag: '目的地',
-  animal: '動物',
-  leaf: '葉っぱ',
-  flower: '花',
-  historic: '史跡',
-  video: '動画',
-  audio: '音声'
+  info: 'edit.infoIcon',
+  photo: 'common.photo',
+  link: 'edit.link',
+  wifi: 'edit.wifi',
+  quiz: 'common.quiz',
+  eye: 'edit.eye',
+  warning: 'edit.warning',
+  flag: 'edit.flag',
+  animal: 'edit.animal',
+  leaf: 'edit.leaf',
+  flower: 'edit.flower',
+  historic: 'edit.historic',
+  video: 'edit.video',
+  audio: 'edit.audioIcon'
 };
 var MARKER_ICON_SVGS = {
   info: '<circle cx="12" cy="6.5" r="1.5" fill="currentColor" stroke="none"/><path d="M12 10.5v7"/>',
@@ -1388,13 +1405,16 @@ function getCurrentTheme() {
   return normalizeTheme(document.documentElement.getAttribute('data-theme')) || 'light';
 }
 
+function bindViewButton(button, render) {
+  I18n.bind(button, render, 'title');
+  I18n.bind(button, render, 'aria-label');
+}
+
 function syncThemeToggleButton(theme) {
   theme = normalizeTheme(theme) || getCurrentTheme();
   var isDark = theme === 'dark';
-  var label = isDark ? 'ライトテーマに切り替える' : 'ダークテーマに切り替える';
   var button = document.getElementById('toolbar-theme-toggle');
-  button.setAttribute('aria-label', label);
-  button.title = label;
+  bindViewButton(button, () => isDark ? I18n.t('view.themeLight') : I18n.t('view.themeDark'));
   button.setAttribute('aria-pressed', String(isDark));
 }
 
@@ -1418,7 +1438,7 @@ function toggleTheme() {
   applyTheme(nextTheme, true);
 }
 
-function endEditAccess(rejectedWrite) {
+function endEditAccess(rejectedWrite, code) {
   if (!canEdit) return;
   var drafting = isHotspotFormSessionActive() || hotspotMoveState.active || sceneSettingsOriginal;
   // 送信中のフォームを閉じて別の下書きを開くと、保存ボタンの要求IDは解除される。
@@ -1441,16 +1461,21 @@ function endEditAccess(rejectedWrite) {
     '#scene-settings-name, #scene-settings-north-value, #upload-file-input').forEach(function (field) {
     field.value = '';
   });
-  document.getElementById('upload-status').textContent = '';
+  bindEditText(document.getElementById('upload-status'), '');
   window.dispatchEvent(new Event('edit-access-lost'));
-  var message = '編集権限を確認できないため閲覧専用に切り替えました。' +
-    (completedUploadCount ? '写真は' + completedUploadCount + '枚保存済みです。アップロードを中断しました。'
-      : rejectedWrite ? 'この操作は保存できませんでした。' : '') +
-    (drafting && !draftPending ? '下書きは未保存です。入力内容を破棄しました。' : '') +
-    (pendingEditWrites || completedUploadCount
-      ? 'Google アカウントを確認し、再読み込みして送信済みの保存結果を確認してください。'
-      : 'Google アカウントを確認して再読み込みしてください。');
-  document.getElementById('edit-access-warning').textContent = message;
+  const uploaded = completedUploadCount;
+  const verifyResult = pendingEditWrites || uploaded;
+  const reason = {
+    IDENTITY_UNAVAILABLE: 'edit.identity', ACCOUNT_CHANGED: 'edit.accountChanged',
+    EDIT_FORBIDDEN: 'edit.forbidden', OWNER_ONLY: 'edit.ownerOnly'
+  }[code];
+  const message = () => [
+    I18n.t('edit.accessLost'), reason && I18n.t(reason),
+    uploaded ? I18n.t('edit.manage.uploaded', { count: uploaded }) : rejectedWrite && I18n.t('edit.notSaved'),
+    drafting && !draftPending && I18n.t('edit.draftDiscarded'),
+    I18n.t(verifyResult ? 'edit.checkResult' : 'edit.reload')
+  ].filter(Boolean).join(' ');
+  I18n.bind(document.getElementById('edit-access-warning'), message);
   updateAccessNotice();
   showToast(message, 'error');
 }
@@ -1473,16 +1498,12 @@ function runEditRequest(method, payload, extraArgs) {
     var code = String(raw || '').trim().replace(/^(?:(?:ScriptError|Exception|Error):\s*)+/, '');
     if (code === 'CLASSROOM_UNAVAILABLE' || code === 'ROSTER_CHANGED') throw denied(code);
     if (['IDENTITY_UNAVAILABLE', 'ACCOUNT_CHANGED', 'EDIT_FORBIDDEN', 'OWNER_ONLY'].includes(code)) {
-      endEditAccess(writing);
+      endEditAccess(writing, code);
       throw denied(code);
     }
-    if (code !== 'ACCESS_CHECK_FAILED' && code !== 'HOTSPOT_UNAVAILABLE') return;
-    var failure = denied(code);
-    failure.guidance = code === 'ACCESS_CHECK_FAILED'
-      ? '編集権限を一時的に確認できませんでした。少し待ってからもう一度操作すると、権限を再確認します。'
-      : 'このスポットは現在編集できません。対象のスポットと編集範囲を確認してください。';
-    if (writing) failure.guidance = '保存できませんでした。' + failure.guidance;
-    throw failure;
+    if (code === 'ACCESS_CHECK_FAILED' || code === 'HOTSPOT_UNAVAILABLE') {
+      throw Object.assign(denied(code), { writing });
+    }
   }
   return new Promise(function (resolve, reject) {
     var runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
@@ -1499,17 +1520,37 @@ function runEditRequest(method, payload, extraArgs) {
 // 写真の読込中なども含む画面の待機状態とは分け、並べ替え・削除・名簿を含む送信済みの書き込みだけを数える。
 var pendingEditWrites = 0;
 
-function showEditRequestFailure(error, fallback) {
-  if (canEdit) showToast((error && error.guidance) || fallback || '通信エラーが発生しました。再度お試しください。', 'error');
+function bindEditText(node, id, prop) {
+  I18n.bind(node, () => id ? I18n.t(id) : '', prop);
+}
+
+function bindEditButton(button, id) {
+  bindEditText(button, id, 'title');
+  bindEditText(button, id, 'aria-label');
+}
+
+// Only errors normalized by checkAccess can describe a retry or a target-specific denial.
+function editRequestGuidance(error) {
+  const code = error?.code;
+  if (code !== 'ACCESS_CHECK_FAILED' && code !== 'HOTSPOT_UNAVAILABLE') return null;
+  return () => [
+    error.writing && I18n.t('edit.notSaved'),
+    I18n.t(code === 'ACCESS_CHECK_FAILED' ? 'edit.accessCheckFailed' : 'edit.hotspotUnavailable')
+  ].filter(Boolean).join(' ');
+}
+
+function showEditRequestFailure(error, fallback = 'edit.connectionError') {
+  if (canEdit) showToast(editRequestGuidance(error) || (() => I18n.t(fallback)), 'error');
 }
 
 function getHotspotEditFailureMessage(error, formClosed) {
-  var draft = formClosed ? '' : '入力内容は保持しています。';
-  if (error && error.guidance) return error.guidance + draft;
+  var draft = formClosed ? '' : I18n.t('edit.draftKept');
+  const guidance = editRequestGuidance(error);
+  if (guidance) return [guidance(), draft].filter(Boolean).join(' ');
   if (['IDENTITY_UNAVAILABLE', 'ACCOUNT_CHANGED', 'EDIT_FORBIDDEN', 'OWNER_ONLY'].includes(error && error.code)) {
-    return '編集権限を確認できませんでした。Google アカウントを確認して再読み込みしてください。';
+    return I18n.t('edit.accessLost') + ' ' + I18n.t('edit.reload');
   }
-  return '通信エラーなどで保存結果が不明です。' + draft + '再送前に編集権限と保存結果を確認してください。';
+  return [I18n.t('edit.unknownResult'), draft, I18n.t('edit.beforeRetry')].filter(Boolean).join(' ');
 }
 
 function canEditHotspot(target) {
@@ -1558,10 +1599,10 @@ function maybeShowMobilePublicHint() {
   if (!isPublicViewingMode() || !isSmallViewport()) return;
   try {
     if (window.localStorage && localStorage.getItem(MOBILE_PUBLIC_HINT_STORAGE_KEY) === '1') return;
-    showToast('ドラッグで見回せます。ジャイロONで傾き操作もできます。', 'success');
+    showToast(() => I18n.t('view.mobileHint'), 'success');
     if (window.localStorage) localStorage.setItem(MOBILE_PUBLIC_HINT_STORAGE_KEY, '1');
   } catch (e) {
-    showToast('ドラッグで見回せます。ジャイロONで傾き操作もできます。', 'success');
+    showToast(() => I18n.t('view.mobileHint'), 'success');
   }
 }
 
@@ -1699,7 +1740,7 @@ function qrChooseVersion(bytes) {
       return version;
     }
   }
-  throw new Error('QRコードにするURLが長すぎます。');
+  throw Object.assign(new Error('QR_TOO_LONG'), { code: 'QR_TOO_LONG' });
 }
 
 function QrBitBuffer() {
@@ -2066,7 +2107,7 @@ function createQrMatrix(text) {
 function renderShareQrCode(url) {
   var container = document.getElementById('share-qr-code');
   if (!container) return false;
-  container.innerHTML = '';
+  container.replaceChildren();
 
   try {
     var qr = createQrMatrix(String(url || ''));
@@ -2076,7 +2117,7 @@ function renderShareQrCode(url) {
     var svg = document.createElementNS(svgNs, 'svg');
     svg.setAttribute('viewBox', '0 0 ' + viewSize + ' ' + viewSize);
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', '閲覧用リンクのQRコード');
+    I18n.bind(svg, () => I18n.t('view.qr'), 'aria-label');
     svg.setAttribute('shape-rendering', 'crispEdges');
 
     var background = document.createElementNS(svgNs, 'rect');
@@ -2100,7 +2141,10 @@ function renderShareQrCode(url) {
     container.appendChild(svg);
     return true;
   } catch (e) {
-    container.textContent = e && e.message ? e.message : 'QRコードを生成できませんでした。';
+    var errorLabel = document.createElement('span');
+    var tooLong = e && e.code === 'QR_TOO_LONG';
+    I18n.bind(errorLabel, () => tooLong ? I18n.t('view.qrTooLong') : I18n.t('view.qrError'));
+    container.appendChild(errorLabel);
     return false;
   }
 }
@@ -2112,7 +2156,7 @@ function updateShareQrPanel(url, format) {
   panel.hidden = !isQr;
   if (!isQr) {
     var qrCode = document.getElementById('share-qr-code');
-    if (qrCode) qrCode.innerHTML = '';
+    if (qrCode) qrCode.replaceChildren();
     return;
   }
 
@@ -2129,6 +2173,16 @@ window.addEventListener('load', function () {
     if (!document.hidden && sceneMetadataPrefetchResume) sceneMetadataPrefetchResume();
   });
   applyTheme(window.__APP_THEME__ || getCurrentTheme(), false);
+  if (canEdit) {
+    // optgroup displays its label attribute, independently of its accessible name.
+    document.querySelectorAll('#marker-icon optgroup').forEach(group => {
+      const id = group.dataset.i18nAriaLabel;
+      I18n.bind(group, () => {
+        group.label = I18n.t(id);
+        return group.label;
+      }, 'aria-label');
+    });
+  }
   initializeHotspotPopupViewportTracking();
   initializePhotoLightbox();
   updateQualityToggleBtn(); // 初期ラベルを設定（デフォルト: 速度優先）
@@ -2267,7 +2321,7 @@ window.addEventListener('load', function () {
         onConfigLoaded(config);
       })
       .withFailureHandler(function () {
-        showLoadError('設定の読み込みに失敗しました。');
+        showLoadError(() => I18n.t('view.loadError'));
       })
       .getConfig(appMode, !isPublicViewingMode());
   });
@@ -2319,7 +2373,7 @@ function loadSingleImageScene(config) {
     if (!isCurrentSingleLoad()) return;
     isSwitching = false;
     finishScenePerformanceRecord(performanceRecord, 'timeout');
-    showLoadError('画像の読み込みがタイムアウトしました。再度お試しください。');
+    showLoadError(() => I18n.t('view.timeout'));
   }, IMAGE_LOAD_TIMEOUT_MS);
   if (deliveryMode === 'auto') {
     autoFallbackController = createAutoFallbackController(
@@ -2369,7 +2423,7 @@ function loadSingleImageScene(config) {
   function beginSingleImageBase64Fallback() {
     if (!isCurrentSingleLoad() || !autoFallbackController || !autoFallbackController.hasFallbackStarted()) return;
     if (!config.fileId) {
-      showSingleImageDeliveryError('直リンクで画像を読み込めず、Base64 fallback用のファイルIDも見つかりませんでした。');
+      showSingleImageDeliveryError(() => I18n.t('view.fallbackError'));
       return;
     }
     showSceneLoading();
@@ -2377,11 +2431,11 @@ function loadSingleImageScene(config) {
     Promise.all([hotspotPreparation, fallbackImagePreparation]).then(function (prepared) {
       if (!isCurrentSingleLoad() || autoFallbackController.hasDirectDisplaySucceeded()) return;
       if (prepared[1].status !== 'loaded') {
-        showSingleImageDeliveryError('直リンクで画像を読み込めず、Base64 fallbackも取得できませんでした。Driveの共有設定を確認してください。');
+        showSingleImageDeliveryError(() => I18n.t('view.fallbackError'));
         return;
       }
       startSingleImageViewer(prepared[1].imageUrl, prepared[0], 'fallback', function () {
-        showSingleImageDeliveryError('直リンクとBase64 fallbackの両方で画像を読み込めませんでした。Driveの共有設定を確認してください。');
+        showSingleImageDeliveryError(() => I18n.t('view.fallbackError'));
       });
     });
   }
@@ -2450,17 +2504,17 @@ function loadSingleImageScene(config) {
 
   if (deliveryMode === 'base64') {
     if (!config.fileId) {
-      showSingleImageDeliveryError('Base64画像を取得するためのファイルIDが見つかりませんでした。');
+      showSingleImageDeliveryError(() => I18n.t('view.noImage'));
       return;
     }
     Promise.all([hotspotPreparation, base64Preparation]).then(function (prepared) {
       if (!isCurrentSingleLoad()) return;
       if (prepared[1].status !== 'loaded') {
-        showSingleImageDeliveryError(prepared[1].message || 'Base64画像を取得できませんでした。画像ファイルまたは権限を確認してください。');
+        showSingleImageDeliveryError(() => I18n.t('view.imageError'));
         return;
       }
       startSingleImageViewer(prepared[1].imageUrl, prepared[0], 'base64', function () {
-        showSingleImageDeliveryError('Base64画像の読み込みに失敗しました。画像ファイルまたは権限を確認してください。');
+        showSingleImageDeliveryError(() => I18n.t('view.imageError'));
       });
     });
     return;
@@ -2480,7 +2534,7 @@ function loadSingleImageScene(config) {
       if (autoFallbackController) {
         autoFallbackController.startFallback('direct-display-failed');
       } else {
-        showSingleImageDeliveryError('画像を読み込めませんでした。互換表示で再試行するか、画像の共有設定を確認してください。');
+        showSingleImageDeliveryError(() => I18n.t('view.directError'));
       }
     });
   });
@@ -2563,8 +2617,12 @@ function syncSceneNavigation() {
     sceneNavigationReturnFocus = null;
   }
   var current = getSceneImageById(currentFileId);
-  document.getElementById('scene-place').textContent = current ? getSceneDisplayName(current) : '写真を選択';
-  document.getElementById('scene-count').textContent = index < 0 ? '' : (index + 1) + ' / ' + ids.length;
+  I18n.bind(document.getElementById('scene-place'), () => current
+    ? getSceneDisplayName(current) || I18n.t('view.untitled')
+    : I18n.t('view.chooseScene'));
+  var count = document.getElementById('scene-count');
+  count.textContent = index < 0 ? '' : (index + 1) + ' / ' + ids.length;
+  I18n.bind(count, () => I18n.t('view.sceneCount', { count: ids.length }), 'title');
 }
 
 /**
@@ -2826,16 +2884,16 @@ function saveSceneOrder(previousItems, folderId, orderedFileIds) {
     }).then(function (result) {
       if (!isCurrentRequest()) return;
       if (!result || result.success !== true) {
-        rollback('シーンの並び順を保存できませんでした: ' + ((result && result.error) || '不明なエラー'));
+        rollback('edit.manage.orderFailed');
         return;
       }
       finishSaving();
       showToast(
-        result.partialSuccess ? (result.warning || '並び順は保存しましたが、キャッシュ更新に失敗しました。') : 'シーンの並び順を保存しました。',
+        () => I18n.t(result.partialSuccess ? 'edit.manage.orderWarning' : 'edit.manage.orderSaved'),
         result.partialSuccess ? 'error' : 'success'
       );
     }, function (error) {
-      rollback('シーンの並び順の保存中に通信エラーが発生しました。元の順序へ戻しました。', error);
+      rollback('edit.manage.orderFailed', error);
     });
 }
 
@@ -2861,14 +2919,16 @@ function commitSceneOrder(draggedId, dropIndex) {
 }
 
 function onConfigLoaded(config) {
-  if (config.error) {
-    showLoadError(config.error);
+  var code = config && (config.errorCode || config.code);
+  if (!config || config.error || config.success === false || code) {
+    showLoadError(() => code === 'IMAGE_UNAVAILABLE' ? I18n.t('view.imageError')
+      : code === 'SCENE_UNAVAILABLE' ? I18n.t('view.sceneError') : I18n.t('view.loadError'));
     return;
   }
   appBaseUrl = config.execUrl || '';
   rootFolderId = config.rootFolderId || null;
 
-  if (config.images) {
+  if (Array.isArray(config.images)) {
     // フォルダモード: サイドバーを構築し、ホーム画像を初期ロード
     allImages = sortSceneListItems(config.images);
     currentFileId = null;
@@ -2880,11 +2940,7 @@ function onConfigLoaded(config) {
     var hasImageItems = !!homeImg;
     if (!hasImageItems) {
       syncActiveSceneItem(null);
-      if (allImages.length === 0) {
-        showSceneEmptyState('写真がありません。アップロードボタンから追加してください。');
-      } else {
-        showSceneEmptyState('フォルダをクリックして中の写真を選択してください。');
-      }
+      showSceneEmptyState(() => allImages.length ? I18n.t('view.chooseFolder') : I18n.t('view.empty'));
     } else {
       var requestedImg = getRootSceneImageById(allImages, initialSceneId);
       var startImg = requestedImg || homeImg;
@@ -2900,7 +2956,7 @@ function onConfigLoaded(config) {
     // 単一画像モード（後方互換）
     loadSingleImageScene(config);
   } else {
-    showLoadError('画像の設定が見つかりませんでした。');
+    showLoadError(() => I18n.t('view.noImage'));
   }
 }
 
@@ -3069,7 +3125,8 @@ function buildSceneSidebar(images) {
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
         '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>' +
         '</svg>' +
-        '<span class="scene-folder-item-name">' + escapeHtml(img.name) + '</span>';
+        '<span class="scene-folder-item-name"></span>';
+      I18n.bind(folderEl.querySelector('.scene-folder-item-name'), () => img.name || I18n.t('view.untitledFolder'));
       folderEl.addEventListener('click', function () {
         if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('open-subfolder')) return;
         openSubfolder(img);
@@ -3084,24 +3141,27 @@ function buildSceneSidebar(images) {
       item.tabIndex = -1;
       item.innerHTML =
         (canManage
-          ? '<button type="button" class="scene-drag-handle" draggable="true" aria-label="シーンを並び替える" aria-disabled="false" title="ドラッグして並び替え">' +
+          ? '<button type="button" class="scene-drag-handle" draggable="true" aria-disabled="false" data-i18n-scope="manage" data-i18n-aria-label="edit.manage.reorder" data-i18n-title="edit.manage.drag">' +
             '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="3" r="1"/><circle cx="11" cy="3" r="1"/><circle cx="5" cy="8" r="1"/><circle cx="11" cy="8" r="1"/><circle cx="5" cy="13" r="1"/><circle cx="11" cy="13" r="1"/></svg>' +
             '</button>'
           : '') +
         '<img class="scene-thumbnail" alt="" draggable="false" decoding="async">' +
-        '<button type="button" class="scene-item-name">' + escapeHtml(getSceneDisplayName(img)) + '</button>';
+        '<button type="button" class="scene-item-name"></button>';
+      I18n.bind(item.querySelector('.scene-item-name'), () => getSceneDisplayName(img) || I18n.t('view.untitled'));
       item.querySelector('.scene-thumbnail').dataset.fileId = img.id;
       if (canManage) {
         var menuButton = document.createElement('button');
         menuButton.type = 'button';
         menuButton.className = 'scene-menu-button';
         menuButton.textContent = '⋯';
-        menuButton.setAttribute('aria-label', getSceneDisplayName(img) + 'の操作');
+        menuButton.dataset.i18nScope = 'manage';
+        I18n.bind(menuButton, () => I18n.t('edit.manage.sceneActions', { name: getSceneDisplayName(img) }), 'aria-label');
         menuButton.setAttribute('aria-haspopup', 'true');
         menuButton.addEventListener('click', function (evt) { openSceneContextMenu(evt, img); });
         item.appendChild(menuButton);
       }
       var dragHandle = item.querySelector('.scene-drag-handle');
+      if (dragHandle) I18n.apply(dragHandle);
       if (dragHandle) {
         dragHandle.addEventListener('click', function (evt) { openSceneContextMenu(evt, img); });
         ['mousedown', 'pointerdown', 'contextmenu'].forEach(function (eventName) {
@@ -3120,7 +3180,7 @@ function buildSceneSidebar(images) {
       item.addEventListener('click', function (evt) {
         if (shouldSuppressSceneItemInteraction()) {
           evt.preventDefault();
-          if (pendingSceneWrites) showToast('写真を処理中です。完了までお待ちください。', 'warning');
+          if (pendingSceneWrites) showToast(() => I18n.t('edit.manage.wait'), 'warning');
           return;
         }
         selectScene(img);
@@ -3173,7 +3233,7 @@ function finishSceneListRequest(request) {
 function openSubfolder(folderItem) {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('open-subfolder')) return false;
   if (isSceneListBusy()) return false;
-  cancelHotspotMove('フォルダ移動のため移動をキャンセルしました。', { silent: true });
+  cancelHotspotMove('', { silent: true });
   var request = beginSceneListRequest(folderItem);
   var refreshState = foldersRefreshedAfterManualRefresh;
   var forceRefresh = !folderCacheEnabled || !isPublicViewingMode() ||
@@ -3182,8 +3242,8 @@ function openSubfolder(folderItem) {
   google.script.run
     .withSuccessHandler(function (res) {
       if (!finishSceneListRequest(request)) return;
-      if (!res || res.error || !Array.isArray(res.images)) {
-        showToast('フォルダを開けませんでした: ' + ((res && res.error) || '不明なエラー'), 'error');
+      if (!res || res.error || res.success === false || !Array.isArray(res.images)) {
+        showToast(() => I18n.t('view.folderError'), 'error');
         return;
       }
       request.items = allImages;
@@ -3195,7 +3255,7 @@ function openSubfolder(folderItem) {
     })
     .withFailureHandler(function () {
       if (!finishSceneListRequest(request)) return;
-      showToast('フォルダの読み込みに失敗しました。', 'error');
+      showToast(() => I18n.t('view.folderError'), 'error');
     })
     .navigateToFolder(folderItem.id, forceRefresh);
 }
@@ -3206,7 +3266,7 @@ function openSubfolder(folderItem) {
 function goBackFolder() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('go-back-folder')) return false;
   if (isSceneListBusy() || folderStack.length === 0) return;
-  cancelHotspotMove('フォルダ移動のため移動をキャンセルしました。', { silent: true });
+  cancelHotspotMove('', { silent: true });
   var prev = folderStack.pop();
   allImages = prev.items;
   buildSceneSidebar(allImages);
@@ -3251,19 +3311,19 @@ function refreshSceneList() {
   clearBase64ImageCache();
   clearHotspotCache();
   startSceneMetadataPrefetchQueue([]);
-  cancelHotspotMove('一覧更新のため移動をキャンセルしました。', { silent: true });
+  cancelHotspotMove('', { silent: true });
 
   var request = beginSceneListRequest();
   google.script.run
     .withSuccessHandler(function (config) {
       if (!finishSceneListRequest(request)) return;
 
-      if (!config || config.error) {
-        showToast('シーン一覧の更新に失敗しました: ' + ((config && config.error) || '不明なエラー'), 'error');
+      if (!config || config.error || config.success === false) {
+        showToast(() => I18n.t('view.refreshError'), 'error');
         return;
       }
-      if (!config.images) {
-        showToast('フォルダ内の画像一覧を取得できませんでした。', 'error');
+      if (!Array.isArray(config.images)) {
+        showToast(() => I18n.t('view.refreshError'), 'error');
         return;
       }
 
@@ -3277,37 +3337,34 @@ function refreshSceneList() {
       var hasImgItems = allImages.some(function (i) { return i.type !== 'folder'; });
       if (!hasImgItems) {
         syncActiveSceneItem(null);
-        var emptyMsg = allImages.length === 0
-          ? '写真がありません。アップロードボタンから追加してください。'
-          : 'フォルダをクリックして中の写真を選択してください。';
-        showSceneEmptyState(emptyMsg);
-        showToast('シーン一覧を更新しました。', 'success');
+        showSceneEmptyState(() => allImages.length ? I18n.t('view.chooseFolder') : I18n.t('view.empty'));
+        showToast(() => I18n.t('view.refreshed'), 'success');
         return;
       }
 
       if (!currentFileId) {
         syncActiveSceneItem(null);
-        showSceneEmptyState('シーン一覧から写真を選択してください。');
-        showToast('シーン一覧を更新しました。', 'success');
+        showSceneEmptyState(() => I18n.t('view.chooseFromList'));
+        showToast(() => I18n.t('view.refreshed'), 'success');
         return;
       }
 
       var nextCurrent = getSceneImageById(currentFileId);
       if (nextCurrent) {
         syncActiveSceneItem(currentFileId);
-        showToast('シーン一覧を更新しました。', 'success');
+        showToast(() => I18n.t('view.refreshed'), 'success');
         return;
       }
 
       currentFileId = null;
-      showToast('現在の写真が見つからなかったため、先頭の写真を表示します。', 'success');
+      showToast(() => I18n.t('view.firstPhoto'), 'success');
       previousSceneId = null;
       var firstImage = allImages.filter(function (item) { return item.type !== 'folder'; })[0];
       loadScene(firstImage);
     })
     .withFailureHandler(function () {
       if (!finishSceneListRequest(request)) return;
-      showToast('通信エラーが発生しました。再度お試しください。', 'error');
+      showToast(() => I18n.t('view.refreshError'), 'error');
     })
     .getConfig(appMode, true);
 }
@@ -3395,15 +3452,15 @@ function hasPendingHotspotMutationForScene(fileId) {
 function canStartHotspotMutation(target) {
   if (target && !canEditHotspot(target)) return false;
   if (hotspotMoveState.active && hotspotMoveState.saving) {
-    showToast('ホットスポットの移動を保存中です。完了までお待ちください。', 'error');
+    showToast(() => I18n.t('edit.movePending'), 'error');
     return false;
   }
   if (pendingSceneDeleteId && pendingSceneDeleteId === currentFileId) {
-    showToast('表示中の写真を削除中です。完了までお待ちください。', 'warning');
+    showToast(() => I18n.t('edit.manage.deleting'), 'warning');
     return false;
   }
   if (target && target.jumpSceneId && !rootFolderId) {
-    showToast('単一画像では移動先を設定できません。', 'error');
+    showToast(() => I18n.t('edit.singleImage'), 'error');
     return false;
   }
   return true;
@@ -3422,7 +3479,7 @@ function guardHotspotFormOperation(operation, options) {
     return false;
   }
   if (!opts.silent) {
-    showToast(HOTSPOT_FORM_GUARD_MESSAGE, 'error');
+    showToast(() => I18n.t(HOTSPOT_FORM_GUARD_MESSAGE), 'error');
   }
   return false;
 }
@@ -3543,13 +3600,12 @@ function validateHotspotFormScene() {
 function handleUnexpectedHotspotSceneChange() {
   if (!isHotspotFormSessionActive()) return false;
   closePopup({ silent: true });
-  showToast('表示中のシーンが変更されたため、ホットスポットの編集を終了しました。', 'error');
+  showToast(() => I18n.t('edit.sceneChanged'), 'error');
   return true;
 }
 
 function setPopupSaveButton(button, label, loading) {
-  button.title = label;
-  button.setAttribute('aria-label', label);
+  bindEditButton(button, label);
   button.disabled = !!loading;
   button.classList.toggle('loading', !!loading);
 }
@@ -3574,19 +3630,18 @@ function openSceneContextMenu(evt, img) {
   var settingsButton = menu.querySelector('[data-action="settings"]');
   if (settingsButton) {
     settingsButton.disabled = !isEditMode;
-    settingsButton.title = !isEditMode ? '編集モードで利用できます' : '';
+    bindEditText(settingsButton, !isEditMode ? 'edit.manage.editOnly' : '', 'title');
   }
   var homeButton = menu.querySelector('[data-action="set-home"]');
   if (homeButton) {
     homeButton.disabled = !isEditMode || !isRootSceneItem(img) || isSceneHome(img);
-    homeButton.title = !isEditMode
-      ? '編集モードで利用できます'
-      : (!isRootSceneItem(img) ? 'サブフォルダの画像はホームに設定できません' : '');
+    bindEditText(homeButton, !isEditMode ? 'edit.manage.editOnly'
+      : (!isRootSceneItem(img) ? 'edit.manage.noSubfolder' : ''), 'title');
   }
   var deleteButton = menu.querySelector('[data-action="delete"]');
   if (deleteButton) {
     deleteButton.disabled = !isEditMode;
-    deleteButton.title = !isEditMode ? '編集モードで利用できます' : '';
+    bindEditText(deleteButton, !isEditMode ? 'edit.manage.editOnly' : '', 'title');
   }
   var ids = getOrderedSceneImageIds(allImages);
   var index = ids.indexOf(img.id);
@@ -3663,8 +3718,7 @@ function toggleToolbar(button) {
   if (!opening) closeBulkInputDropdown();
   actions.hidden = !opening;
   button.setAttribute('aria-expanded', String(opening));
-  button.title = opening ? '操作を畳む' : '操作を開く';
-  button.setAttribute('aria-label', button.title);
+  bindViewButton(button, () => opening ? I18n.t('view.collapse') : I18n.t('view.expand'));
   button.focus({ preventScroll: true });
 }
 
@@ -3709,7 +3763,7 @@ function toggleBulkInputDropdown() {
   if (!group || !trigger) return;
   var isOpen = group.classList.toggle('open');
   placeLanguageControl(isOpen);
-  if (isOpen) cancelHotspotMove('一括入力メニューを開いたため移動をキャンセルしました。', { silent: true });
+  if (isOpen) cancelHotspotMove('', { silent: true });
   trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
 }
 
@@ -3780,7 +3834,7 @@ function onGlobalKeyDown(evt) {
     closePopup();
     return;
   }
-  cancelHotspotMove('移動をキャンセルしました。', { type: 'error', restoreFocus: true });
+  cancelHotspotMove('edit.moveCancelled', { type: 'error', restoreFocus: true });
 }
 
 // =============================================
@@ -3841,7 +3895,7 @@ function onHotspotEditClick(evt, selected) {
   closeHotspotContextMenu();
   if (!target || !canStartHotspotMutation(target)) return;
   if (hasPendingHotspotMutationForTarget(target.id)) {
-    showToast('このホットスポットの更新を処理中です。完了までお待ちください。', 'error');
+    showToast(() => I18n.t('edit.busy'), 'error');
     return;
   }
 
@@ -3859,19 +3913,19 @@ function openDeleteConfirmation(message, onConfirm) {
   dialog.setAttribute('aria-describedby', 'delete-confirmation-message');
   var title = document.createElement('h2');
   title.id = 'delete-confirmation-title';
-  title.textContent = '削除の確認';
+  bindEditText(title, 'edit.deleteTitle');
   var description = document.createElement('p');
   description.id = 'delete-confirmation-message';
-  description.textContent = message;
+  I18n.bind(description, message);
   var actions = document.createElement('div');
   actions.className = 'delete-confirmation-actions';
   var cancel = document.createElement('button');
   cancel.type = 'button';
-  cancel.textContent = 'キャンセル';
+  bindEditText(cancel, 'common.cancel');
   var confirm = document.createElement('button');
   confirm.type = 'button';
   confirm.className = 'delete-confirmation-submit';
-  confirm.textContent = '削除する';
+  bindEditText(confirm, 'edit.deleteConfirm');
   actions.append(cancel, confirm);
   dialog.append(title, description, actions);
   var settled = false;
@@ -3911,33 +3965,35 @@ function onHotspotDeleteClick() {
   closeHotspotContextMenu();
   if (!target || !canStartHotspotMutation(target)) return;
   if ((hotspotMoveState.active || hotspotMoveState.previewElement) &&
-      !cancelHotspotMove('削除操作のため移動をキャンセルしました。', { silent: true })) {
+      !cancelHotspotMove('', { silent: true })) {
     return;
   }
   if (hasPendingHotspotMutationForTarget(target.id)) {
-    showToast('このホットスポットの更新を処理中です。完了までお待ちください。', 'error');
+    showToast(() => I18n.t('edit.busy'), 'error');
     return;
   }
   if (!isEditMode) return;
   var confirmedSceneId = currentFileId;
   var confirmedSceneGeneration = sceneLoadGeneration;
-  openDeleteConfirmation('「' + String(target.label || 'ホットスポット') + '」を削除しますか？\n説明・リンクと添付の関連付けも削除されます。', function () {
+  const confirmedId = target.id;
+  const name = target.label;
+  openDeleteConfirmation(() => I18n.t('edit.deleteSpot', { name: name || I18n.t('common.hotspot') }), function () {
   if (!canEdit || !isEditMode || currentFileId !== confirmedSceneId || sceneLoadGeneration !== confirmedSceneGeneration ||
-      !canStartHotspotMutation(target) || hasPendingHotspotMutationForTarget(target.id)) {
-    showToast('状態が変わったため削除を中止しました。対象を確認してもう一度操作してください。', 'warning');
+      target.id !== confirmedId || !canStartHotspotMutation(target) || hasPendingHotspotMutationForTarget(target.id)) {
+    showToast(() => I18n.t('edit.deleteChanged'), 'warning');
     return;
   }
-  var mutationRequest = createHotspotMutationRequest(currentFileId || '', 'delete', target.id);
+  var mutationRequest = createHotspotMutationRequest(currentFileId || '', 'delete', confirmedId);
 
   runEditRequest('deleteHotspot', {
-      id: target.id,
+      id: confirmedId,
       fileId: mutationRequest.fileId
     }).then(function (result) {
       finishHotspotMutationRequest(mutationRequest);
       if (result && result.success) clearHotspotCache(mutationRequest.fileId);
       if (!isCurrentHotspotMutationRequest(mutationRequest)) return;
       if (result && result.success) {
-        editableHotspotIds.delete(target.id);
+        editableHotspotIds.delete(confirmedId);
         if (is2DMode) {
           // 2Dモード: current2DHotspots から削除して再描画
           current2DHotspots = current2DHotspots.filter(function (hs) { return hs !== target; });
@@ -3947,14 +4003,14 @@ function onHotspotDeleteClick() {
         }
         if (result.partialSuccess) {
           showToast(
-            'ホットスポットを削除しました。' + (result.warning || '古い添付写真の整理に失敗しました。'),
+            () => I18n.t('edit.deleted') + ' ' + I18n.t('edit.cleanupWarning'),
             'warning'
           );
         } else {
-          showToast('ホットスポットを削除しました。', 'success');
+          showToast(() => I18n.t('edit.deleted'), 'success');
         }
       } else {
-        showToast('削除に失敗しました: ' + ((result && result.error) || '不明なエラー'), 'error');
+        showToast(() => I18n.t('edit.deleteFailed'), 'error');
       }
     }, function (error) {
       finishHotspotMutationRequest(mutationRequest);
@@ -3989,34 +4045,31 @@ function requestSceneDelete(img) {
   if ((hotspotMoveState.active || hotspotMoveState.previewElement) &&
       !cancelHotspotMove('', { silent: true })) return;
   var sceneName = String((img && img.name) || '');
-  openDeleteConfirmation(
-    '「' + sceneName + '」を削除しますか？\n' +
-    '削除した写真はGoogleドライブのゴミ箱に移動され、\n' +
-    'このシーンに紐づくホットスポットも削除されます。', function () {
-  if (!canManage || !isEditMode || !getSceneImageById(img.id)) {
-    showToast('状態が変わったため削除を中止しました。', 'warning');
+  const sceneId = img.id;
+  openDeleteConfirmation(() => I18n.t('edit.manage.deleteScene', { name: sceneName }), function () {
+  if (!canManage || !isEditMode || !getSceneImageById(sceneId)) {
+    showToast(() => I18n.t('edit.deleteChanged'), 'warning');
     return;
   }
 
-  pendingSceneDeleteId = img.id;
+  pendingSceneDeleteId = sceneId;
   var finishWrite = beginSceneWrite();
   runEditRequest('deleteImageFile', {
-      fileId: img.id
+      fileId: sceneId
     }).then(function (result) {
       pendingSceneDeleteId = '';
       finishWrite();
       if (!result || !result.success) {
-        showToast('写真の削除に失敗しました: ' + ((result && result.error) || '不明なエラー'), 'error');
+        showToast(() => I18n.t('edit.manage.deleteFailed'), 'error');
         return;
       }
-      applySceneDeleteLocally(img.id);
+      applySceneDeleteLocally(sceneId);
       var deletedHotspots = Number(result.deletedHotspots || 0);
-      var detail = deletedHotspots > 0 ? '（ホットスポット ' + deletedHotspots + ' 件も削除）' : '';
-      if (result.partialSuccess) {
-        showToast('写真は削除しました。' + detail + ' ' + (result.warning || '関連データの一部を削除できませんでした。'), 'error');
-      } else {
-        showToast('写真を削除しました。' + detail, 'success');
-      }
+      showToast(() => [
+        I18n.t('edit.manage.deleted'),
+        deletedHotspots > 0 && I18n.t('edit.manage.deletedSpots', { count: deletedHotspots }),
+        result.partialSuccess && I18n.t('edit.manage.deleteWarning')
+      ].filter(Boolean).join(' '), result.partialSuccess ? 'warning' : 'success');
     }, function (error) {
       pendingSceneDeleteId = '';
       finishWrite();
@@ -4061,7 +4114,7 @@ function applySceneDeleteLocally(fileId) {
   var imageItems = allImages.filter(function (i) { return i.type !== 'folder'; });
   if (imageItems.length === 0) {
     currentFileId = null;
-    showSceneEmptyState('シーンがありません。写真をアップロードしてください。');
+    showSceneEmptyState(() => I18n.t('edit.manage.noScenes'));
     return;
   }
 
@@ -4136,7 +4189,7 @@ function renderSceneSettings(scene) {
   document.getElementById('scene-settings-north-value').value = scene.northOffset == null
     ? ''
     : String(scene.northOffset);
-  document.getElementById('scene-settings-error').textContent = '';
+  bindEditText(document.getElementById('scene-settings-error'), '');
   document.getElementById('scene-settings-dialog').setAttribute('aria-busy', 'false');
   document.getElementById('scene-settings-save-btn').disabled = false;
   syncSceneSettingsControls();
@@ -4154,13 +4207,13 @@ function syncSceneSettingsControls() {
   northFieldset.disabled = is2D;
   manualInput.disabled = is2D || northMode !== 'manual';
   if (is2D) {
-    note.textContent = '2D画像では北方向補正を使用しません。XMP解析やコンパス表示も行いません。';
+    bindEditText(note, 'edit.manage.flatNote');
   } else if (northMode === 'manual') {
-    note.textContent = '0以上360未満の数値を指定してください。0も有効です。';
+    bindEditText(note, 'edit.manage.manualNote');
   } else if (northMode === 'none') {
-    note.textContent = '補正を無効にし、次回以降もXMPを解析しません。';
+    bindEditText(note, 'edit.manage.offNote');
   } else {
-    note.textContent = '次回の360画像表示時にJPEGのXMPから自動取得します。';
+    bindEditText(note, 'edit.manage.autoNote');
   }
 }
 
@@ -4169,11 +4222,11 @@ function openSceneSettingsModal(img) {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('scene-settings')) return false;
   if (!canManage || !isEditMode || !img || !img.id) return;
   if (hasPendingHotspotMutationForScene(img.id)) {
-    showToast('このシーンのホットスポットを処理中です。完了までお待ちください。', 'error');
+    showToast(() => I18n.t('edit.manage.busy'), 'error');
     return;
   }
   if ((hotspotMoveState.active || hotspotMoveState.previewElement) &&
-      !cancelHotspotMove('設定の変更を開いたため移動をキャンセルしました。', { silent: true })) {
+      !cancelHotspotMove('', { silent: true })) {
     return;
   }
   var requestedFileId = String(img.id || '');
@@ -4186,7 +4239,7 @@ function openSceneSettingsModal(img) {
   var backdrop = document.getElementById('scene-settings-backdrop');
   var dialog = document.getElementById('scene-settings-dialog');
   document.getElementById('scene-settings-name').value = getSceneDisplayName(img);
-  document.getElementById('scene-settings-error').textContent = '設定を読み込んでいます…';
+  bindEditText(document.getElementById('scene-settings-error'), 'edit.manage.loadSettings');
   document.getElementById('scene-settings-save-btn').disabled = true;
   dialog.setAttribute('aria-busy', 'true');
   backdrop.classList.add('visible');
@@ -4197,16 +4250,14 @@ function openSceneSettingsModal(img) {
       if (!isCurrentSceneSettingsRequest(requestGeneration, requestedFileId)) return;
       if (!result || !result.success || !result.scene) {
         dialog.setAttribute('aria-busy', 'false');
-        document.getElementById('scene-settings-error').textContent =
-          '設定の取得に失敗しました: ' + ((result && result.error) || '不明なエラー');
+        bindEditText(document.getElementById('scene-settings-error'), 'edit.manage.settingsError');
         return;
       }
       renderSceneSettings(result.scene);
     }, function (error) {
       if (!isCurrentSceneSettingsRequest(requestGeneration, requestedFileId)) return;
       dialog.setAttribute('aria-busy', 'false');
-      document.getElementById('scene-settings-error').textContent = error.guidance ||
-        '通信エラーが発生しました。モーダルを閉じずに再度お試しください。';
+    I18n.bind(document.getElementById('scene-settings-error'), editRequestGuidance(error) || (() => I18n.t('edit.manage.settingsError')));
     });
 }
 
@@ -4270,14 +4321,14 @@ function saveSceneSettings() {
   var saveButton = document.getElementById('scene-settings-save-btn');
   var payload = { fileId: sceneSettingsTargetId, name: sceneName, type: type };
 
-  errorElement.textContent = '';
+  bindEditText(errorElement, '');
   if (!sceneName) {
-    errorElement.textContent = '名前を入力してください。';
+    bindEditText(errorElement, 'edit.manage.sceneNameRequired');
     document.getElementById('scene-settings-name').focus();
     return;
   }
   if (/[\u0000-\u001F\u007F]/.test(sceneName)) {
-    errorElement.textContent = '名前に制御文字は使用できません。';
+    bindEditText(errorElement, 'edit.manage.badName');
     document.getElementById('scene-settings-name').focus();
     return;
   }
@@ -4286,7 +4337,7 @@ function saveSceneSettings() {
     if (northMode === 'manual') {
       var numericValue = manualValue === '' ? NaN : Number(manualValue);
       if (!isFinite(numericValue) || numericValue < 0 || numericValue >= 360) {
-        errorElement.textContent = '手動northOffsetは0以上360未満の数値を入力してください。';
+        bindEditText(errorElement, 'edit.manage.invalidNorth');
         return;
       }
       payload.northOffset = numericValue;
@@ -4295,20 +4346,20 @@ function saveSceneSettings() {
 
   isSavingSceneSettings = true;
   syncSceneNavigation();
-  setPopupSaveButton(saveButton, '保存中…', true);
+  setPopupSaveButton(saveButton, 'common.saving', true);
   document.getElementById('scene-settings-dialog').setAttribute('aria-busy', 'true');
 
   function finishSaving() {
     isSavingSceneSettings = false;
     syncSceneNavigation();
-    setPopupSaveButton(saveButton, '保存');
+    setPopupSaveButton(saveButton, 'common.save');
     document.getElementById('scene-settings-dialog').setAttribute('aria-busy', 'false');
   }
 
   runEditRequest('updateSceneSettings', payload).then(function (result) {
       if (!result || !result.success || !result.scene) {
         finishSaving();
-        errorElement.textContent = '保存に失敗しました: ' + ((result && result.error) || '不明なエラー');
+        bindEditText(errorElement, 'edit.manage.saveError');
         return;
       }
       var previousScene = sceneSettingsOriginal;
@@ -4317,12 +4368,12 @@ function saveSceneSettings() {
       closeSceneSettingsModal(true);
       reloadCurrentSceneAfterSettings(previousScene, updatedScene);
       showToast(
-        result.partialSuccess ? (result.warning || '設定は保存しましたが、キャッシュ更新に失敗しました。') : '設定の変更を保存しました。',
+        () => I18n.t(result.partialSuccess ? 'edit.manage.settingsWarning' : 'edit.manage.settingsSaved'),
         result.partialSuccess ? 'error' : 'success'
       );
     }, function (error) {
       finishSaving();
-      if (canManage) errorElement.textContent = error.guidance || '通信エラーが発生しました。入力内容を保持したまま再度お試しください。';
+    if (canManage) I18n.bind(errorElement, editRequestGuidance(error) || (() => I18n.t('edit.manage.saveError')));
     });
 }
 
@@ -4345,7 +4396,7 @@ function requestSetHomeScene(img) {
   runEditRequest('setHomeScene', { fileId: img.id }).then(function (result) {
       finishWrite();
       if (!result || !result.success) {
-        showToast('ホーム設定に失敗しました: ' + ((result && result.error) || '不明なエラー'), 'error');
+        showToast(() => I18n.t('edit.manage.homeFailed'), 'error');
         return;
       }
       homeImageId = String(result.homeImageId || img.id);
@@ -4353,7 +4404,7 @@ function requestSetHomeScene(img) {
       buildSceneSidebar(allImages);
       syncActiveSceneItem(currentFileId);
       showToast(
-        result.partialSuccess ? (result.warning || 'ホームは変更しましたが、キャッシュ更新に失敗しました。') : 'ホームシーンを変更しました。',
+        () => I18n.t(result.partialSuccess ? 'edit.manage.homeWarning' : 'edit.manage.homeSaved'),
         result.partialSuccess ? 'error' : 'success'
       );
     }, function (error) {
@@ -4365,12 +4416,12 @@ function requestSetHomeScene(img) {
 function openSceneProperties(img) {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('scene-properties')) return false;
   if (!canManage || document.body.classList.contains('preview-mode')) return false;
-  cancelHotspotMove('プロパティを開いたため移動をキャンセルしました。', { silent: true });
+  cancelHotspotMove('', { silent: true });
   var requestGeneration = ++scenePropertiesRequestGeneration;
   runEditRequest('getImageFileProperties', { fileId: img.id }).then(function (result) {
       if (requestGeneration !== scenePropertiesRequestGeneration || !canManage) return;
       if (!result || !result.success || !result.properties) {
-        showToast('プロパティの取得に失敗しました: ' + ((result && result.error) || '不明なエラー'), 'error');
+        showToast(() => I18n.t('edit.manage.propertiesError'), 'error');
         return;
       }
       renderSceneProperties(result.properties);
@@ -4382,36 +4433,42 @@ function openSceneProperties(img) {
 
 function renderSceneProperties(props) {
   var content = document.getElementById('scene-properties-content');
-  var shotDate = props.exifDate
-    ? escapeHtml(formatDateTime(props.exifDate))
-    : escapeHtml(formatDateTime(props.lastUpdated));
-  var cameraLabel = (props.cameraMake || props.cameraModel)
-    ? escapeHtml([props.cameraMake, props.cameraModel].filter(Boolean).join(' '))
-    : '不明';
-  var resolutionLabel = (props.width != null && props.height != null)
-    ? escapeHtml(props.width + ' × ' + props.height + ' px')
-    : '不明';
-  var northLabel = (props.northOffset != null)
-    ? escapeHtml(props.northOffset + '度 (北基準)')
-    : '情報なし';
-
-  var rows = [
-    { key: '名前',       value: escapeHtml(props.name || '') },
-    { key: '撮影日時',   value: shotDate },
-    { key: 'カメラ機種', value: cameraLabel },
-    { key: '解像度',     value: resolutionLabel },
-    { key: '撮影方位',   value: northLabel },
-    { key: 'ファイルサイズ', value: escapeHtml(formatFileSize(props.sizeBytes)) },
-    { key: 'Drive URL',  value: props.url ? '<a href="' + escapeHtml(props.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(props.url) + '</a>' : 'なし' }
+  const date = props.exifDate || props.lastUpdated;
+  const camera = [props.cameraMake, props.cameraModel].filter(Boolean).join(' ');
+  const unknown = () => I18n.t('common.unknownValue');
+  const rows = [
+    ['edit.manage.name', () => props.name || ''],
+    ['edit.manage.shotDate', () => date ? formatDateTime(date) : unknown()],
+    ['edit.manage.camera', () => camera || unknown()],
+    ['edit.manage.resolution', () => props.width != null && props.height != null
+      ? props.width + ' × ' + props.height + ' px' : unknown()],
+    ['edit.manage.heading', () => props.northOffset != null
+      ? I18n.t('edit.manage.north', { degrees: props.northOffset }) : I18n.t('edit.manage.unavailable')],
+    ['edit.manage.size', () => formatFileSize(props.sizeBytes)],
+    ['edit.manage.driveUrl', () => props.url || I18n.t('edit.manage.none')]
   ];
-
-  content.innerHTML = rows.map(function (row) {
-    return '' +
-      '<div class="scene-properties-row">' +
-      '  <div class="scene-properties-key">' + row.key + '</div>' +
-      '  <div class="scene-properties-value">' + row.value + '</div>' +
-      '</div>';
-  }).join('');
+  content.replaceChildren();
+  for (const [id, render] of rows) {
+    const row = document.createElement('div');
+    row.className = 'scene-properties-row';
+    const key = document.createElement('div');
+    key.className = 'scene-properties-key';
+    bindEditText(key, id);
+    const value = document.createElement('div');
+    value.className = 'scene-properties-value';
+    if (id === 'edit.manage.driveUrl' && /^https?:\/\//i.test(props.url)) {
+      const link = document.createElement('a');
+      link.href = props.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = props.url;
+      value.append(link);
+    } else {
+      I18n.bind(value, render);
+    }
+    row.append(key, value);
+    content.append(row);
+  }
 
   document.getElementById('scene-properties-backdrop').classList.add('visible');
 }
@@ -4430,7 +4487,7 @@ function onScenePropertiesBackdropClick(evt) {
 
 function formatFileSize(bytes) {
   var size = Number(bytes);
-  if (!isFinite(size) || size < 0) return '不明';
+  if (!isFinite(size) || size < 0) return I18n.t('common.unknownValue');
   if (size < 1024) return size + ' B';
   if (size < 1024 * 1024) return (size / 1024).toFixed(1) + ' KB';
   if (size < 1024 * 1024 * 1024) return (size / (1024 * 1024)).toFixed(1) + ' MB';
@@ -4438,10 +4495,10 @@ function formatFileSize(bytes) {
 }
 
 function formatDateTime(value) {
-  if (!value) return '不明';
+  if (!value) return I18n.t('common.unknownValue');
   var date = new Date(value);
   if (isNaN(date.getTime())) return String(value);
-  return date.toLocaleString('ja-JP');
+  return date.toLocaleString(I18n.language === 'ja' ? 'ja-JP' : 'en-US');
 }
 
 /**
@@ -4653,10 +4710,10 @@ function startBase64ImagePreparation(fileId, shouldHandle, performanceRecord) {
       if (!canHandle()) return;
       markScenePerformanceRecord(performanceRecord, 'imagePreparationComplete');
       resolve({ status: 'loaded', imageUrl: imageUrl });
-    }, function (message) {
+    }, function () {
       if (!canHandle()) return;
       markScenePerformanceRecord(performanceRecord, 'imagePreparationFailure');
-      resolve({ status: 'failed', message: message || '' });
+      resolve({ status: 'failed' });
     });
   });
 }
@@ -4694,11 +4751,11 @@ function fallbackToBase64(fileId, onSuccess, onFailure) {
         }));
         onSuccess(res.imageUrl);
       } else {
-        onFailure((res && res.error) || 'Base64画像を取得できませんでした。');
+        onFailure('IMAGE_UNAVAILABLE');
       }
     })
     .withFailureHandler(function () {
-      onFailure('Base64画像の取得中に通信エラーが発生しました。');
+      onFailure('IMAGE_UNAVAILABLE');
     })
     .getImageDataUri(fileId, 'public', requestedQuality);
 }
@@ -4889,7 +4946,7 @@ function loadHotspotsCached(fileId, onSuccess, onFailure, northFileId, shouldHan
       }
       finish(normalizeHotspotResult(res));
     }, function (error) {
-      if (!pending.settled && canHandle() && error.guidance) showEditRequestFailure(error);
+      if (!pending.settled && canHandle() && editRequestGuidance(error)) showEditRequestFailure(error);
       finish(null);
     });
     return;
@@ -4975,7 +5032,7 @@ function prioritizeJumpMetadata(hotspots) {
 function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('load-scene')) return false;
   if (hotspotMoveState.active && hotspotMoveState.saving) {
-    showToast('ホットスポットの移動を保存中です。完了までシーンを切り替えられません。', 'error');
+    showToast(() => I18n.t('edit.movePending'), 'error');
     return false;
   }
   var sceneStartedAt = scenePerformanceNow_();
@@ -4983,7 +5040,7 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
   closeQuizModal({ restoreFocus: false });
   closePhotoLightbox({ restoreFocus: false });
   stopGyroIfActive('load-scene');
-  cancelHotspotMove('シーンが変更されたため移動をキャンセルしました。', { silent: true });
+  cancelHotspotMove('', { silent: true });
   closePopup();
   closeActiveInfoPopup({ restoreFocus: false });
   clearTimeout(scenePrefetchTimer);
@@ -5033,7 +5090,7 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
   var sceneLoadTimer = setTimeout(function () {
     if (isCurrentLoad() && isSwitching) {
       endSceneLoad('timeout');
-      showLoadError('画像の読み込みがタイムアウトしました。再度お試しください。');
+      showLoadError(() => I18n.t('view.timeout'));
     }
   }, 30000);
 
@@ -5118,11 +5175,11 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
     Promise.all([hotspotPreparation, fallbackImagePreparation]).then(function (prepared) {
       if (!isCurrentLoad() || autoFallbackController.hasDirectDisplaySucceeded()) return;
       if (prepared[1].status !== 'loaded') {
-        showDeliveryError('直リンクで画像を読み込めず、Base64 fallbackも取得できませんでした。Driveの共有設定を確認してください。');
+        showDeliveryError(() => I18n.t('view.fallbackError'));
         return;
       }
       displayPreparedImage(prepared[1].imageUrl, prepared[0], 'fallback', function () {
-        showDeliveryError('直リンクとBase64 fallbackの両方で画像を読み込めませんでした。Driveの共有設定を確認してください。');
+        showDeliveryError(() => I18n.t('view.fallbackError'));
       });
     });
   }
@@ -5157,7 +5214,7 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
       if (typeof onDisplayError === 'function') {
         onDisplayError();
       } else {
-        showDeliveryError('画像の読み込みに失敗しました。Driveの共有設定またはURLを確認してください。');
+        showDeliveryError(() => I18n.t('view.imageError'));
       }
     }
 
@@ -5251,11 +5308,11 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
     Promise.all([hotspotPreparation, base64Preparation]).then(function (prepared) {
       if (!isCurrentLoad()) return;
       if (prepared[1].status !== 'loaded') {
-        showDeliveryError(prepared[1].message || 'Base64画像を取得できませんでした。画像ファイルまたは権限を確認してください。');
+        showDeliveryError(() => I18n.t('view.imageError'));
         return;
       }
       displayPreparedImage(prepared[1].imageUrl, prepared[0], 'base64', function () {
-        showDeliveryError('Base64画像の読み込みに失敗しました。画像ファイルまたは権限を確認してください。');
+        showDeliveryError(() => I18n.t('view.imageError'));
       });
     });
     return;
@@ -5275,7 +5332,7 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
       if (autoFallbackController) {
         autoFallbackController.startFallback('direct-display-failed');
       } else {
-        showDeliveryError('画像を読み込めませんでした。互換表示で再試行するか、画像の共有設定を確認してください。');
+        showDeliveryError(() => I18n.t('view.directError'));
       }
     });
   });
@@ -5287,7 +5344,11 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
 function showSceneLoading() {
   setSceneDisplayReady(false);
   var loading = document.getElementById('loading');
-  loading.innerHTML = '<div class="loading-ring"></div><p>読み込んでいます...</p>';
+  var ring = document.createElement('div');
+  ring.className = 'loading-ring';
+  var status = document.createElement('p');
+  I18n.bind(status, () => I18n.t('view.loading'));
+  loading.replaceChildren(ring, status);
   loading.classList.remove('hidden');
 }
 
@@ -5298,10 +5359,9 @@ function showSceneEmptyState(message) {
   sceneGyroAvailable = false;
   setSceneDisplayReady(false);
   var loading = document.getElementById('loading');
-  loading.innerHTML =
-    '<p style="font-size:14px;color:#71717A;text-align:center;padding:0 20px">' +
-    escapeHtml(message || 'シーン一覧から写真を選択してください。') +
-    '</p>';
+  var status = document.createElement('p');
+  I18n.bind(status, typeof message === 'function' ? message : () => message || I18n.t('view.chooseFromList'));
+  loading.replaceChildren(status);
   loading.classList.remove('hidden');
   stopGyroIfActive('empty-state');
 }
@@ -5410,6 +5470,19 @@ function createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, i
     autoLoad:        true,
     autoRotate:     0,
     showControls:    false,
+    strings: {
+      loadButtonLabel: I18n.t('view.loadPanorama'),
+      loadingLabel: I18n.t('common.loading'),
+      bylineLabel: I18n.t('view.byline'),
+      noPanoramaError: I18n.t('view.noImage'),
+      // Pannellum substitutes the image URL for %s. Keep it out of error messages.
+      fileAccessError: I18n.t('view.imageError').replace(/%s/g, ''),
+      malformedURLError: I18n.t('view.imageError'),
+      iOS8WebGLError: I18n.t('view.webglError'),
+      genericWebGLError: I18n.t('view.webglError'),
+      textureSizeError: I18n.t('view.textureError'),
+      unknownError: I18n.t('view.panoramaError')
+    },
     hotSpots:        pannellumSpots
   };
 
@@ -5439,6 +5512,7 @@ function initViewer(imageUrl, spots, northOffset, initialYaw, initialPitch, init
   var initialSceneKey = '__delivery_initial';
   var initialSceneConfig = createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, initialPitch, initialHfov);
   var viewerConfig = {
+    escapeHTML: true,
     default: { firstScene: initialSceneKey },
     scenes: {}
   };
@@ -5527,7 +5601,7 @@ function initViewer(imageUrl, spots, northOffset, initialYaw, initialPitch, init
     if (typeof activeOnLoadError === 'function') {
       activeOnLoadError();
     } else {
-      showLoadError('パノラマ画像の読み込みに失敗しました。');
+      showLoadError(() => I18n.t('view.panoramaError'));
     }
   }
 
@@ -5604,9 +5678,9 @@ function updateQualityToggleBtn() {
   var btn = document.getElementById('quality-toggle-btn');
   var high = imageQualityMode === 'high';
   btn.classList.toggle('mode-high', high);
-  btn.title = high ? '現在は高画質。速度優先に切り替える' : '現在は速度優先。高画質に切り替える';
-  btn.setAttribute('aria-label', btn.title);
-  document.getElementById('quality-toggle-label').textContent = high ? '高画質' : '速度優先';
+  bindViewButton(btn, () => high ? I18n.t('view.switchToFast') : I18n.t('view.switchToHigh'));
+  I18n.bind(document.getElementById('quality-toggle-label'), () =>
+    high ? I18n.t('view.qualityHigh') : I18n.t('view.qualityFast'));
 }
 
 /**
@@ -5644,9 +5718,8 @@ function updateGyroBtn() {
   var btn = document.getElementById('gyro-toggle-btn');
   if (!btn) return;
   btn.classList.toggle('gyro-active', isGyroActive);
-  btn.title = isGyroActive ? 'ジャイロOFF' : 'ジャイロON';
-  if (gyroPermissionPending) btn.title = 'ジャイロの起動を確認中';
-  btn.setAttribute('aria-label', btn.title);
+  bindViewButton(btn, () => gyroPermissionPending ? I18n.t('view.gyroPending')
+    : isGyroActive ? I18n.t('view.gyroOff') : I18n.t('view.gyroOn'));
   btn.disabled = btn.hidden || !sceneDisplayReady || gyroPermissionPending;
   btn.setAttribute('aria-busy', gyroPermissionPending ? 'true' : 'false');
   btn.setAttribute('aria-pressed', isGyroActive ? 'true' : 'false');
@@ -5711,7 +5784,7 @@ function toggleGyro() {
       setTimeout(function () { checkStarted(attempt + 1); }, 100);
     } else {
       targetViewer.stopOrientation();
-      failStart('ジャイロを開始できませんでした。端末の対応と許可設定をご確認ください。');
+      failStart(() => I18n.t('view.gyroError'));
     }
   }
   // ---- ON ----
@@ -5721,7 +5794,7 @@ function toggleGyro() {
       targetViewer.startOrientation();
       checkStarted(0);
     } catch (e) {
-      failStart('ジャイロの起動に失敗しました');
+      failStart(() => I18n.t('view.gyroError'));
     }
   }
 
@@ -5732,7 +5805,7 @@ function toggleGyro() {
     try {
       permissionRequest = DeviceOrientationEvent.requestPermission();
     } catch (error) {
-      failStart('ジャイロの許可リクエストに失敗しました');
+      failStart(() => I18n.t('view.gyroRequestError'));
       return;
     }
     Promise.resolve(permissionRequest)
@@ -5740,11 +5813,11 @@ function toggleGyro() {
         if (permission === 'granted') {
           startGyro();
         } else {
-          failStart('ジャイロの許可が得られませんでした');
+          failStart(() => I18n.t('view.gyroDenied'));
         }
       })
       .catch(function () {
-        failStart('ジャイロの許可リクエストに失敗しました');
+        failStart(() => I18n.t('view.gyroRequestError'));
       });
   } else {
     // Android / デスクトップ等: 許可不要でそのまま開始
@@ -5958,17 +6031,14 @@ function updateFullscreenIcon_(isFullscreen) {
       '<polyline points="20 10 14 10 14 4"/>' +
       '<line x1="10" y1="14" x2="3" y2="21"/>' +
       '<line x1="21" y1="3" x2="14" y2="10"/>';
-    btn.title = '全画面を終了';
-    btn.setAttribute('aria-label', '全画面を終了');
   } else {
     icon.innerHTML =
       '<polyline points="15 3 21 3 21 9"/>' +
       '<polyline points="9 21 3 21 3 15"/>' +
       '<line x1="21" y1="3" x2="14" y2="10"/>' +
       '<line x1="3" y1="21" x2="10" y2="14"/>';
-    btn.title = '全画面表示';
-    btn.setAttribute('aria-label', '全画面表示');
   }
+  bindViewButton(btn, () => isFullscreen ? I18n.t('view.exitFullscreen') : I18n.t('view.fullscreen'));
 }
 
 // 全画面状態変化でアイコンを切り替える
@@ -6018,7 +6088,7 @@ function setMarkerIconSelectValue(icon, allowLegacy) {
   if (allowLegacy && LEGACY_MARKER_ICONS.indexOf(normalized) >= 0 && legacyGroup) {
     var option = document.createElement('option');
     option.value = normalized;
-    option.textContent = MARKER_ICON_LABELS[normalized] + '（旧アイコン）';
+    I18n.bind(option, () => I18n.t('edit.legacyIcon', { name: I18n.t(MARKER_ICON_LABELS[normalized]) }));
     legacyGroup.appendChild(option);
     legacyGroup.hidden = false;
     iconInput.value = normalized;
@@ -6355,7 +6425,7 @@ function onHotspotDraftPointerCancel(evt) {
 
 function updateHotspotDraftPositionStatus(message) {
   var status = document.getElementById('hs-position-status');
-  if (status) status.textContent = message || '';
+  if (status) bindEditText(status, message);
 }
 
 function startHotspotDraftReposition() {
@@ -6405,7 +6475,7 @@ function finishHotspotDraftReposition(cancelled) {
     cleanupHotspotDraft();
   }
   restoreHotspotPositionButton();
-  updateHotspotDraftPositionStatus(cancelled ? '位置の変更を取り消しました。' : '新しい位置を確定しました。');
+  updateHotspotDraftPositionStatus(cancelled ? 'edit.positionCancelled' : 'edit.positionApplied');
   return true;
 }
 
@@ -6629,7 +6699,7 @@ function cancelHotspotMove(message, options) {
   if (!hotspotMoveState.active && !hotspotMoveState.previewElement) return false;
   var opts = options || {};
   if (hotspotMoveState.saving && !opts.allowDuringSave) {
-    if (!opts.silent) showToast('移動を保存中です。完了までお待ちください。', 'error');
+    if (!opts.silent) showToast(() => I18n.t('edit.movingWait'), 'error');
     return false;
   }
   var marker = hotspotMoveState.sourceElement;
@@ -6643,7 +6713,7 @@ function cancelHotspotMove(message, options) {
       document.getElementById('edit-banner').focus({ preventScroll: true });
     }
   }
-  if (message && !opts.silent) showToast(message, opts.type || 'error');
+  if (message && !opts.silent) showToast(typeof message === 'function' ? message : () => I18n.t(message), opts.type || 'error');
   return true;
 }
 
@@ -6651,11 +6721,11 @@ function startHotspotMovePreview(target, sourceElement) {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('move-other-hotspot')) return false;
   if (!canEditHotspot(target)) return false;
   if (hotspotMoveState.active && hotspotMoveState.saving) {
-    showToast('別の移動を保存中です。完了までお待ちください。', 'error');
+    showToast(() => I18n.t('edit.anotherMove'), 'error');
     return false;
   }
   if (hasPendingHotspotMutationForTarget(target.id)) {
-    showToast('このホットスポットの更新を処理中です。完了までお待ちください。', 'error');
+    showToast(() => I18n.t('edit.busy'), 'error');
     return false;
   }
   if (hotspotMoveState.active) cancelHotspotMove('', { silent: true });
@@ -6695,7 +6765,7 @@ function startHotspotMovePreview(target, sourceElement) {
   }
 
   attachHotspotMoveListeners();
-  showToast('移動先をクリックまたはタップしてください。Escでも取り消せます。', 'success');
+  showToast(() => I18n.t('edit.moveHint'), 'success');
   return true;
 }
 
@@ -6747,7 +6817,7 @@ function onHotspotMovePointerUp(evt) {
 }
 
 function onHotspotMovePointerCancel() {
-  cancelHotspotMove('移動をキャンセルしました。', { type: 'error' });
+  cancelHotspotMove('edit.moveCancelled', { type: 'error' });
 }
 
 function isCurrentHotspotMoveRequest(generation, startSceneId, target) {
@@ -6769,7 +6839,7 @@ function commitHotspotMove(evt) {
   var generation = hotspotMoveState.generation;
   if (!canEditHotspot(target)) return false;
   if (String(currentFileId || '') !== startSceneId) {
-    cancelHotspotMove('シーンが変更されたため移動をキャンセルしました。', { type: 'error' });
+    cancelHotspotMove('edit.moveAborted', { type: 'error' });
     return false;
   }
 
@@ -6781,7 +6851,7 @@ function commitHotspotMove(evt) {
       document.getElementById('flat-map-img')
     );
     if (!coordinates) {
-      showToast('画像の範囲内をクリックしてください。', 'error');
+      showToast(() => I18n.t('edit.outside'), 'error');
       return false;
     }
   } else {
@@ -6789,11 +6859,11 @@ function commitHotspotMove(evt) {
       var converted = viewer.mouseEventToCoords(evt);
       coordinates = { pitch: Number(converted[0]), yaw: Number(converted[1]) };
     } catch (e) {
-      showToast('座標の取得に失敗しました。再度クリックしてください。', 'error');
+      showToast(() => I18n.t('edit.coordinatesError'), 'error');
       return false;
     }
     if (!isFinite(coordinates.pitch) || !isFinite(coordinates.yaw)) {
-      showToast('座標の取得に失敗しました。再度クリックしてください。', 'error');
+      showToast(() => I18n.t('edit.coordinatesError'), 'error');
       return false;
     }
   }
@@ -6807,7 +6877,7 @@ function commitHotspotMove(evt) {
   hotspotMoveState.saving = true;
   syncSceneNavigation();
   hotspotMoveState.pointerDown = null;
-  showToast('移動中...', 'success');
+  showToast(() => I18n.t('edit.moving'), 'success');
 
   runEditRequest('updateHotspot', saveData, [target.id]).then(function (result) {
       if (!isPendingHotspotMoveRequest(generation, startSceneId, target)) {
@@ -6821,7 +6891,7 @@ function commitHotspotMove(evt) {
       }
       if (!result || !result.success) {
         cancelHotspotMove(
-          '移動に失敗しました: ' + ((result && result.error) || '不明なエラー'),
+          'edit.moveFailed',
           { type: 'error', allowDuringSave: true }
         );
         return;
@@ -6834,9 +6904,9 @@ function commitHotspotMove(evt) {
       target.yaw = coordinates.yaw;
       updateSpotInViewer(target, confirmedHotspot);
       if (result.partialSuccess) {
-        showToast('ホットスポットを移動しました。' + (result.warning || '古い写真の整理に失敗しました。'), 'warning');
+        showToast(() => I18n.t('edit.moved') + ' ' + I18n.t('edit.cleanupWarning'), 'warning');
       } else {
-        showToast('ホットスポットを移動しました！', 'success');
+        showToast(() => I18n.t('edit.moved'), 'success');
       }
     }, function (error) {
       if (!isPendingHotspotMoveRequest(generation, startSceneId, target)) return;
@@ -6851,7 +6921,7 @@ function commitHotspotMove(evt) {
         return;
       }
       cancelHotspotMove(
-        error.guidance || '通信エラーが発生しました。元の位置へ戻しました。',
+        editRequestGuidance(error) || 'edit.restored',
         { type: 'error', allowDuringSave: true }
       );
     });
@@ -6867,7 +6937,11 @@ function updateMarkerStyleSummary(shape, color, icon) {
   var summary = document.getElementById('marker-style-summary-text');
   applyMarkerClasses(preview, normalizedShape, normalizedColor);
   applyMarkerIconClass(previewIcon, normalizedIcon);
-  summary.textContent = MARKER_SHAPE_LABELS[normalizedShape] + '・' + MARKER_COLOR_LABELS[normalizedColor] + '・' + MARKER_ICON_LABELS[normalizedIcon];
+  I18n.bind(summary, () => I18n.t('edit.marker', {
+    shape: I18n.t(MARKER_SHAPE_LABELS[normalizedShape]),
+    color: I18n.t(MARKER_COLOR_LABELS[normalizedColor]),
+    icon: I18n.t(MARKER_ICON_LABELS[normalizedIcon])
+  }));
 }
 
 function loadMarkerStylePreference() {
@@ -7019,7 +7093,7 @@ function setPopupMode(mode) {
     form.style.display         = 'none';
     typeFooter.style.display   = 'flex';
     formFooter.style.display   = 'none';
-    document.getElementById('popup-header-title').textContent = 'ホットスポットを追加';
+    bindEditText(document.getElementById('popup-header-title'), 'edit.addTitle');
   } else {
     typeSelector.style.display = 'none';
     form.style.display         = 'flex';
@@ -7033,8 +7107,7 @@ function setPopupMode(mode) {
     var canGoBack = !editingHotspot;
     if (typeBackBtn) typeBackBtn.style.display = canGoBack ? '' : 'none';
     if (!editingHotspot) {
-      document.getElementById('popup-header-title').textContent =
-        mode === 'jump' ? '移動先を追加' : '解説を追加';
+      bindEditText(document.getElementById('popup-header-title'), mode === 'jump' ? 'edit.addJump' : 'edit.addInfo');
     }
     setMarkerStylePanelExpanded(false);
     setTimeout(function () {
@@ -7065,7 +7138,7 @@ function selectHotspotType(type) {
     document.getElementById('marker-icon').value = 'quiz';
     syncMarkerStyleSummaryFromInputs();
     setQuizDescMode(true);
-    document.getElementById('popup-header-title').textContent = 'クイズスポットを追加';
+    bindEditText(document.getElementById('popup-header-title'), 'edit.addQuiz');
   } else {
     setPopupMode(type);
     var markerIconInput = document.getElementById('marker-icon');
@@ -7116,8 +7189,12 @@ function bindHotspotInteractions(container, args) {
   container.addEventListener('blur', hideJumpTooltip);
   container.tabIndex = 0;
   container.setAttribute('role', 'button');
-  var name = args.label || (args.jumpSceneId && getJumpSceneDisplayName(args.jumpSceneId));
-  container.setAttribute('aria-label', String(name || 'ホットスポット') + 'を開く');
+  I18n.bind(container, () => {
+    if (args.jumpSceneId) {
+      return I18n.t('view.jumpTo', { name: getJumpSceneDisplayName(args.jumpSceneId, args.label) });
+    }
+    return I18n.t('view.openHotspot', { name: args.label || I18n.t('common.hotspot') });
+  }, 'aria-label');
   var hold, touchStart, ignoreHoldClick;
   function showActions(evt) {
     if (!canEditHotspot(args)) return;
@@ -7168,7 +7245,7 @@ function onMarkerClick(evt, args) {
   if (isEditMode) {
     if (evt && evt.stopPropagation) evt.stopPropagation();
     if (!canEditHotspot(args)) {
-      showToast('このスポットは編集できません。プレビューで確認してください。', 'warning');
+      showToast(() => I18n.t('edit.cannotEdit'), 'warning');
       return;
     }
     if (hotspotContextTarget === args) closeHotspotContextMenu();
@@ -7186,7 +7263,7 @@ function onMarkerClick(evt, args) {
       previousSceneId = currentFileId; // 振り返り視点用: 移動前のシーンIDを記憶
       loadScene(target);
     } else {
-      showToast('ジャンプ先のシーンが見つかりません。', 'error');
+      showToast(() => I18n.t('view.jumpError'), 'error');
     }
     return;
   }
@@ -7195,13 +7272,13 @@ function onMarkerClick(evt, args) {
   if (args && args.markerIcon === 'quiz') {
     var quizOverlay = document.getElementById('quiz-modal-overlay');
     var parts       = (args.description || '').split('|');
-    var question    = parts[0].trim() || '問題が設定されていません';
-    var answer      = parts.length > 1 ? parts.slice(1).join('|').trim() : '答えが設定されていません';
+    var question    = parts[0].trim();
+    var answer      = parts.slice(1).join('|').trim();
     var linkUrl     = normalizeHttpUrl(args.linkUrl);
 
-    document.getElementById('quiz-card-title').textContent    = args.label || 'クイズ';
-    document.getElementById('quiz-card-question').innerHTML = escapeHtml(question).replace(/\r?\n|\r/g, '<br>');
-    document.getElementById('quiz-card-answer').innerHTML   = escapeHtml(answer).replace(/\r?\n|\r/g, '<br>');
+    I18n.bind(document.getElementById('quiz-card-title'), () => args.label || I18n.t('common.quiz'));
+    I18n.bind(document.getElementById('quiz-card-question'), () => question || I18n.t('view.noQuestion'));
+    I18n.bind(document.getElementById('quiz-card-answer'), () => answer || I18n.t('view.noAnswer'));
 
     var linkEl = document.getElementById('quiz-card-link');
     if (linkUrl) {
@@ -7241,28 +7318,27 @@ function onMarkerClick(evt, args) {
 
   var linkUrl = normalizeHttpUrl(args && args.linkUrl);
   var linkHtml = linkUrl
-    ? '<a href="' + escapeHtml(linkUrl) + '" target="_blank" rel="noopener noreferrer">リンクを開く</a>'
+    ? '<a href="' + escapeHtml(linkUrl) + '" target="_blank" rel="noopener noreferrer" data-i18n="view.openLink"></a>'
     : '';
 
   // 写真プレースホルダー（写真IDがあれば後から差し替え）
   var photoHtml = '';
   if (args && args.photoId) {
-    photoHtml = '<div class="info-popup-photo-placeholder" id="popup-photo-area">写真を読み込んでいます...</div>';
+    photoHtml = '<div class="info-popup-photo-placeholder" id="popup-photo-area" data-i18n="view.loadingPhoto"></div>';
   }
   var audioHtml = '';
   if (args && args.audioId) {
     audioHtml =
       '<div class="info-popup-audio is-loading" id="popup-audio-area">' +
-      '  <audio controls controlsList="nodownload" preload="none" aria-disabled="true" aria-label="' +
-           escapeHtml((args.label ? String(args.label) : 'ホットスポット') + 'の音声') + '"></audio>' +
-      '  <span class="info-popup-audio-status" role="status" aria-live="polite">音声を準備しています…</span>' +
+      '  <audio controls controlsList="nodownload" preload="none" aria-disabled="true"></audio>' +
+      '  <span class="info-popup-audio-status" role="status" aria-live="polite" data-i18n="view.audioLoading"></span>' +
       '</div>';
   }
 
   popup.innerHTML =
     '<div class="info-popup-header">' +
-    '  <span id="info-popup-title" class="info-popup-title">' + escapeHtml(args.label) + '</span>' +
-    '  <button class="info-popup-close" type="button" onclick="closeActiveInfoPopup()" aria-label="情報を閉じる">&times;</button>' +
+    '  <span id="info-popup-title" class="info-popup-title"></span>' +
+    '  <button class="info-popup-close" type="button" onclick="closeActiveInfoPopup()" data-i18n-aria-label="view.closeInfo">&times;</button>' +
     '</div>' +
     '<div class="info-popup-content">' +
     photoHtml +
@@ -7270,6 +7346,12 @@ function onMarkerClick(evt, args) {
     (args.description ? '<p class="info-popup-body">' + escapeHtml(args.description).replace(/\r?\n|\r/g, '<br>') + '</p>' : '') +
     linkHtml + '</div>';
 
+  I18n.apply(popup);
+  I18n.bind(popup.querySelector('#info-popup-title'), () => args.label || I18n.t('common.hotspot'));
+  if (args.audioId) {
+    I18n.bind(popup.querySelector('audio'), () =>
+      I18n.t('view.audioOf', { name: args.label || I18n.t('common.hotspot') }), 'aria-label');
+  }
   document.getElementById('ui-overlay').appendChild(popup);
   positionHotspotPopup();
   popup.querySelector('.info-popup-close').focus({ preventScroll: true });
@@ -7663,6 +7745,7 @@ function loadHotspotAudioForPopup(popup, args) {
     try { audio.load(); } catch (error) {}
     area.classList.remove('is-loading', 'info-popup-audio-error');
     if (status) {
+      status.removeAttribute('data-i18n');
       status.textContent = '';
       status.hidden = true;
     }
@@ -7679,7 +7762,7 @@ function loadHotspotAudioForPopup(popup, args) {
       area.classList.add('info-popup-audio-error');
       if (status) {
         status.hidden = false;
-        status.textContent = '音声を読み込めませんでした';
+        I18n.bind(status, () => I18n.t('view.audioError'));
       }
     }
   }
@@ -7708,12 +7791,11 @@ function renderPhotoInPopup(popup, args) {
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'info-popup-photo-button';
-    button.setAttribute('aria-label', '写真を拡大表示');
-    button.title = '写真を拡大表示';
+    bindViewButton(button, () => I18n.t('view.expandPhoto'));
     var img = document.createElement('img');
     img.className = 'info-popup-photo';
     img.src = dataUri;
-    img.alt = args && args.label ? String(args.label) + 'の写真' : 'ホットスポットの写真';
+    I18n.bind(img, () => I18n.t('view.photoOf', { name: args.label || I18n.t('common.hotspot') }), 'alt');
     button.appendChild(img);
     button.addEventListener('click', function () {
       openPhotoLightbox(dataUri, button, args && args.label);
@@ -7726,7 +7808,7 @@ function renderPhotoInPopup(popup, args) {
     failure: function () {
       if (!isCurrentPhotoRequest()) return;
       var area = popup.querySelector('#popup-photo-area');
-      if (area) area.textContent = '写真を読み込めませんでした';
+      if (area) I18n.bind(area, () => I18n.t('view.photoError'));
     }
   });
 }
@@ -7826,7 +7908,7 @@ function openPhotoLightbox(dataUri, trigger, label) {
   photoLightboxState.open = true;
   photoLightboxState.returnFocus = trigger && typeof trigger.focus === 'function' ? trigger : null;
   resetPhotoLightboxView();
-  image.alt = label ? String(label) + 'の拡大写真' : 'ホットスポットの拡大写真';
+  I18n.bind(image, () => I18n.t('view.enlargedPhotoOf', { name: label || I18n.t('common.hotspot') }), 'alt');
   image.src = dataUri;
   dialog.hidden = false;
   document.body.classList.add('photo-lightbox-open');
@@ -7853,7 +7935,7 @@ function closePhotoLightbox(options) {
   resetPhotoLightboxView();
   if (image) {
     image.removeAttribute('src');
-    image.alt = '';
+    I18n.bind(image, () => '', 'alt');
   }
   if (opts.restoreFocus !== false && returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function') {
     returnFocus.focus();
@@ -8055,8 +8137,10 @@ function showJumpTooltip(markerEl, jumpSceneId, savedLabel) {
   tip.innerHTML =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
     '<polyline points="9 18 15 12 9 6"/>' +
-    '</svg>' +
-    escapeHtml(sceneName) + ' へ';
+    '</svg>';
+  var label = document.createElement('span');
+  I18n.bind(label, () => I18n.t('view.jumpTo', { name: sceneName }));
+  tip.appendChild(label);
 
   placeHotspotTooltip(markerEl, tip);
 }
@@ -8116,7 +8200,7 @@ function toggleMode(options) {
     return exitFullscreenBeforeEdit_().then(function (exited) {
       editModeFullscreenExitPending = false;
       if (!exited || isEditMode) {
-        if (!exited) showToast('全画面表示を終了できないため、編集モードへ切り替えられませんでした。', 'error');
+        if (!exited) showToast(() => I18n.t('edit.exitFullscreen'), 'error');
         return false;
       }
       var nextOptions = Object.assign({}, opts, { fullscreenExitCompleted: true });
@@ -8144,8 +8228,10 @@ function toggleMode(options) {
   editBanner.setAttribute('aria-pressed', 'false');
   var panoramaEl = document.getElementById('panorama');
 
-  toggle.title = isEditMode ? 'プレビュー' : '編集に戻る';
-  toggle.setAttribute('aria-label', toggle.title);
+  bindEditButton(toggle, isEditMode ? 'edit.preview' : 'edit.return');
+  const modeId = isEditMode ? 'edit.editing' : 'view.viewing';
+  bindEditText(modeLabel, modeId);
+  bindEditText(badge, modeId, 'aria-label');
   if (is2DMode) {
     var flatImg = document.getElementById('flat-map-img');
     if (flatImg) flatImg.style.cursor = isEditMode ? 'crosshair' : 'default';
@@ -8160,8 +8246,6 @@ function toggleMode(options) {
     if (canManage && bulkInputGroup) bulkInputGroup.style.display = 'flex';
     if (canManage && uploadBtn) uploadBtn.style.display = 'block';
     badge.classList.add('edit-active');
-    modeLabel.textContent = '編集中';
-    badge.setAttribute('aria-label', '編集中');
     editBanner.classList.add('visible');
     panoramaEl.style.cursor = 'crosshair';
     if (viewer) viewer.stopAutoRotate();
@@ -8173,8 +8257,6 @@ function toggleMode(options) {
     if (bulkInputGroup) bulkInputGroup.style.display = 'none';
     if (uploadBtn) uploadBtn.style.display = 'none';
     badge.classList.remove('edit-active');
-    modeLabel.textContent = '閲覧中';
-    badge.setAttribute('aria-label', '閲覧中');
     editBanner.classList.remove('visible');
     panoramaEl.style.cursor = 'grab';
     closePopup({ silent: true });
@@ -8213,12 +8295,18 @@ function openMembersPanel() {
 
   const content = document.getElementById('members-content');
   const actions = document.getElementById('members-actions');
-  const scopes = { self: '自分のみ', group: '自分と同じ班', all: '編集者全員' };
+  const scopes = { self: 'edit.manage.self', group: 'edit.manage.sameGroup', all: 'edit.manage.all' };
+
+  function memberText(id, params) {
+    return () => I18n.t(id, params);
+  }
+
   let roster;
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
-    if (text) node.textContent = text;
+    if (typeof text === 'function') I18n.bind(node, text);
+    else if (text) node.textContent = text;
     if (className) node.className = className;
     return node;
   }
@@ -8241,13 +8329,13 @@ function openMembersPanel() {
 
   function step(title, next) {
     screen(element('h3', title));
-    actions.append(button('取消', () => overview()));
+    actions.append(button(memberText('edit.manage.cancel'), () => overview()));
     if (next) actions.append(next);
   }
 
   async function request(method, payload, show, writing = false) {
     // 操作中は同じボタンを残さない。閉じた後や別画面への遷移後は応答を破棄する。
-    const pending = element('p', writing ? '保存しています…' : '読み込んでいます…');
+    const pending = element('p', writing ? memberText('edit.manage.saving') : memberText('edit.manage.loading'));
     pending.setAttribute('role', 'status');
     screen(pending);
     const current = () => pending.isConnected && panel.open && canManage && isEditMode;
@@ -8268,15 +8356,15 @@ function openMembersPanel() {
       if (!current()) return;
       const code = error && (error.code || error.message);
       if (code === 'CLASSROOM_UNAVAILABLE') {
-        screen(element('p', 'Classroomを利用できません。メールアドレスを貼り付けて追加できます。'),
-          button('メールで追加', () => paste(), true), button('取消', () => overview()));
+        screen(element('p', memberText('edit.manage.classroomUnavailable')),
+          button(memberText('edit.manage.addByEmail'), () => paste(), true), button(memberText('edit.manage.cancel'), () => overview()));
         return;
       }
       const changed = code === 'ROSTER_CHANGED';
-      const message = changed ? '名簿や候補が変わった可能性があります。名簿を再読込して再確認してください。'
-        : writing ? '保存結果を確認できません。名簿を再読込して、反映されたか確認してください。'
-        : '読み込めませんでした。名簿を再読込してやり直してください。';
-      screen(element('p', message), button('名簿を再読込', reload, true));
+      const message = editRequestGuidance(error) || (changed ? memberText('edit.manage.rosterChanged')
+        : writing ? memberText('edit.manage.unconfirmed')
+        : memberText('edit.manage.loadFailed'));
+      screen(element('p', message), button(memberText('edit.manage.reload'), reload, true));
       return;
     }
     show(result);
@@ -8298,36 +8386,37 @@ function openMembersPanel() {
 
   function groupName(id) {
     const group = roster.groups.find(item => item.groupId === id);
-    return group ? group.name + (group.disabled ? '（班停止中）' : '') : '班なし';
+    if (!group) return I18n.t('edit.manage.noGroup');
+    return group.disabled ? I18n.t('edit.manage.suspendedGroup', { name: group.name }) : group.name;
   }
 
   function groupNameError(value) {
-    if (!value) return '班名を入力してください。';
-    if (value.length > 100) return '班名は100文字以内で入力してください。';
-    if (/^[=+\-@']/.test(value)) return "班名の先頭に = + - @ ' は使えません。";
-    if (/[\x00-\x1f\x7f]/.test(value)) return 'タブなどの制御文字は使えません。';
-    if (roster.groups.some(group => group.name === value)) return '同じ名前の班がすでにあります。';
+    if (!value) return 'edit.manage.nameRequired';
+    if (value.length > 100) return 'edit.manage.nameTooLong';
+    if (/^[=+\-@']/.test(value)) return 'edit.manage.namePrefix';
+    if (/[\x00-\x1f\x7f]/.test(value)) return 'edit.manage.controlCharacters';
+    if (roster.groups.some(group => group.name === value)) return 'edit.manage.nameTaken';
     return '';
   }
 
   function overview(message) {
     const add = element('div', '', 'member-buttons');
-    add.append(button('Classroomから追加', courses, true), button('メールで追加', () => paste()));
+    add.append(button(memberText('edit.manage.addFromClassroom'), courses, true), button(memberText('edit.manage.addByEmail'), () => paste()));
     screen(add);
     if (message) content.prepend(element('p', message));
     const name = element('input');
-    name.placeholder = '新しい班名';
-    name.setAttribute('aria-label', name.placeholder);
+    bindEditText(name, 'edit.manage.newGroup', 'placeholder');
+    bindEditText(name, 'edit.manage.newGroup', 'aria-label');
     name.autocomplete = 'off';
     const reason = element('small');
     reason.id = 'member-group-name-error';
     reason.setAttribute('aria-live', 'polite');
     name.setAttribute('aria-describedby', reason.id);
-    const create = button('班を作成', () => update('updateGroup', { name: name.value.trim() }, '班を作成しました。'));
+    const create = button(memberText('edit.manage.create'), () => update('updateGroup', { name: name.value.trim() }, memberText('edit.manage.created')));
     create.disabled = true;
     name.oninput = () => {
       const error = groupNameError(name.value.trim());
-      reason.textContent = error;
+      bindEditText(reason, error);
       name.setAttribute('aria-invalid', String(!!error));
       create.disabled = !!error;
     };
@@ -8338,21 +8427,23 @@ function openMembersPanel() {
     const groups = element('div');
     for (const group of roster.groups) {
       const row = element('div', '', 'member-row');
-      row.append(element('div', groupName(group.groupId)), button(group.disabled ? '再開' : '停止', () =>
+      row.append(element('div', () => groupName(group.groupId)), button(group.disabled ? memberText('edit.manage.resume') : memberText('edit.manage.stop'), () =>
         update('updateGroup', { groupId: group.groupId, disabled: !group.disabled },
-          group.disabled ? '班を再開しました。個人の停止は継続します。' : '班を停止しました。')));
+          group.disabled ? memberText('edit.manage.groupResumed') : memberText('edit.manage.groupStopped'))));
       groups.append(row);
     }
-    content.append(element('h3', '班'), groupForm, groups, element('h3', '編集者 ' + roster.members.length + '人'));
+    content.append(element('h3', memberText('edit.manage.groups')), groupForm, groups,
+      element('h3', memberText('edit.manage.editorCount', { count: roster.members.length })));
     const members = element('div');
     for (const member of roster.members) {
       const row = element('div', '', 'member-row');
       const info = element('div');
-      info.append(element('span', member.email), element('small', groupName(member.groupId) + ' · ' + scopes[member.scope] +
-        (member.disabled ? ' · 個人停止中' : '')));
-      row.append(info, button('設定', () => settings(member)), button(member.disabled ? '再開' : '停止', () =>
+      info.append(element('span', member.email), element('small', () => [
+        groupName(member.groupId), I18n.t(scopes[member.scope]), member.disabled && I18n.t('edit.manage.suspended')
+      ].filter(Boolean).join(' · ')));
+      row.append(info, button(memberText('edit.manage.memberSettings'), () => settings(member)), button(member.disabled ? memberText('edit.manage.resume') : memberText('edit.manage.stop'), () =>
         update('updateMember', { memberId: member.memberId, disabled: !member.disabled },
-          member.disabled ? '個人の停止を解除しました。' : '個人の編集を停止しました。')));
+          member.disabled ? memberText('edit.manage.resumed') : memberText('edit.manage.stopped'))));
       members.append(row);
     }
     content.append(members);
@@ -8360,10 +8451,10 @@ function openMembersPanel() {
 
   function courses() {
     request('listClassroomCourses', {}, ({ courses }) => {
-      step('クラスとセクションを選択');
-      if (!courses.length) content.append(element('p', '担当クラスがありません。'), button('メールで追加', () => paste()));
+      step(memberText('edit.manage.courses'));
+      if (!courses.length) content.append(element('p', memberText('edit.manage.noCourses')), button(memberText('edit.manage.addByEmail'), () => paste()));
       for (const course of courses) {
-        const title = [course.name || 'クラス名なし', course.section].filter(Boolean).join(' · ');
+        const title = () => [course.name || I18n.t('edit.manage.untitled'), course.section].filter(Boolean).join(' · ');
         content.append(button(title, () => request('listClassroomStudents', { courseId: course.id },
           result => students(course.id, title, result.students))));
       }
@@ -8372,7 +8463,7 @@ function openMembersPanel() {
 
   function students(courseId, title, candidates) {
     const inputs = [];
-    const next = button('班と範囲へ', () => {
+    const next = button(memberText('edit.manage.groupAndScope'), () => {
       const students = inputs.filter(({ input }) => input.checked).map(({ id, email }) => ({ id, email }));
       settings({ courseId, students }, title);
     }, true);
@@ -8382,14 +8473,14 @@ function openMembersPanel() {
     const all = element('input');
     all.type = 'checkbox';
     const check = element('label');
-    check.append(all, '全選択');
+    check.append(all, element('span', memberText('edit.manage.selectAll')));
     const header = element('div', '', 'member-row');
     header.append(check, count);
     const list = element('div');
     content.append(header, list);
     function refresh() {
       const size = inputs.filter(({ input }) => input.checked).length;
-      count.textContent = size + '人を選択';
+      I18n.bind(count, memberText('edit.manage.selected', { count: size }));
       next.disabled = !size;
       all.checked = size > 0 && size === inputs.length;
       all.indeterminate = size > 0 && !all.checked;
@@ -8402,14 +8493,15 @@ function openMembersPanel() {
       input.disabled = !!item.unsupported;
       if (!input.disabled) inputs.push({ input, id: item.id, email: item.email });
       const label = element('label');
-      const name = element('span', item.name || '氏名なし');
+      const name = element('span');
+      name.append(element('span', item.name || memberText('edit.manage.noName')));
       label.append(input, name);
-      if (input.disabled) label.append(element('small', 'このメールアドレスの形式は登録できません。'));
-      const reveal = button('メールを表示', () => {
-        const visible = !!name.lastElementChild;
+      if (input.disabled) label.append(element('small', memberText('edit.manage.unsupported')));
+      const reveal = button(memberText('edit.manage.reveal'), () => {
+        const visible = reveal.getAttribute('aria-expanded') === 'true';
         if (visible) name.lastElementChild.remove();
         else name.append(element('small', item.email));
-        reveal.textContent = visible ? 'メールを表示' : 'メールを隠す';
+        bindEditText(reveal, visible ? 'edit.manage.reveal' : 'edit.manage.hide');
         reveal.setAttribute('aria-expanded', String(!visible));
       });
       reveal.classList.add('member-disclose');
@@ -8418,7 +8510,7 @@ function openMembersPanel() {
       list.append(row);
     }
     all.disabled = !inputs.length;
-    if (!candidates.length) list.append(element('p', 'このクラスに生徒はいません。'));
+    if (!candidates.length) list.append(element('p', memberText('edit.manage.empty')));
     all.onchange = () => {
       inputs.forEach(({ input }) => { input.checked = all.checked; });
       refresh();
@@ -8431,58 +8523,69 @@ function openMembersPanel() {
     input.rows = 6;
     input.autocomplete = 'off';
     input.spellcheck = false;
-    input.setAttribute('aria-label', 'メールアドレス');
+    bindEditText(input, 'edit.manage.email', 'aria-label');
     const emails = () => input.value.split(/[\s,;、，]+/).filter(Boolean);
-    const next = button('班と範囲へ', () => settings({ emails: emails() }), true);
+    const next = button(memberText('edit.manage.groupAndScope'), () => settings({ emails: emails() }), true);
     next.disabled = true;
     input.oninput = () => { next.disabled = !emails().length; };
-    step('メールアドレスを貼り付け', next);
-    content.append(element('p', '改行、空白、カンマで区切って入力できます。'), input);
+    step(memberText('edit.manage.paste'), next);
+    content.append(element('p', memberText('edit.manage.separators')), input);
   }
 
   function settings(source, title) {
     const group = element('select');
-    group.setAttribute('aria-label', '所属する班');
-    group.add(new Option('班なし', ''));
-    for (const item of roster.groups) group.add(new Option(groupName(item.groupId), item.groupId));
+    bindEditText(group, 'edit.manage.group', 'aria-label');
+    for (const id of ['', ...roster.groups.map(item => item.groupId)]) {
+      const option = new Option('', id);
+      I18n.bind(option, () => groupName(id));
+      group.add(option);
+    }
     group.value = source.groupId || '';
     const scope = element('select');
-    scope.setAttribute('aria-label', '編集範囲');
-    for (const [value, text] of Object.entries(scopes)) scope.add(new Option(text, value));
+    bindEditText(scope, 'edit.manage.scope', 'aria-label');
+    for (const [value, id] of Object.entries(scopes)) {
+      const option = new Option('', value);
+      bindEditText(option, id);
+      scope.add(option);
+    }
     scope.value = source.scope || 'self';
-    const next = button(source.memberId ? '変更を保存' : '追加内容を確認', () => {
+    const next = button(source.memberId ? memberText('edit.manage.save') : memberText('edit.manage.review'), () => {
       const access = { groupId: group.value, scope: scope.value };
       if (source.memberId) {
-        update('updateMember', { memberId: source.memberId, ...access }, '班と編集範囲を変更しました。');
+        update('updateMember', { memberId: source.memberId, ...access }, memberText('edit.manage.updated'));
       } else {
         const payload = { ...source, ...access };
         request('previewMemberImport', payload, plan => confirmImport(payload, plan, title));
       }
     }, true);
-    step('班と編集範囲', next);
-    content.append(element('p', source.email || title || 'メールで追加'),
-      '所属する班', group, '編集できるスポット', scope,
-      element('p', '管理者のスポットは対象外です。班なしで「自分と同じ班」を選ぶと、自分のスポットだけを編集できます。'));
+    step(memberText('edit.manage.assign'), next);
+    content.append(element('p', source.email || title || memberText('edit.manage.addByEmail')),
+      element('span', memberText('edit.manage.group')), group, element('span', memberText('edit.manage.canEdit')), scope,
+      element('p', memberText('edit.manage.scopeHint')));
   }
 
   function confirmImport(payload, plan, title) {
     const count = plan.newEmails.length;
-    const submit = button(count + '人を登録', () => {
+    const submit = button(memberText('edit.manage.register', { count }), () => {
       request('commitMemberImport', { ...payload, confirmation: plan.confirmation }, result => {
         roster = result;
-        overview(result.added + '人を登録しました。');
+        overview(memberText('edit.manage.registered', { count: result.added }));
       }, true);
     }, true);
     submit.disabled = !count;
-    step('追加予定 ' + count + '人', submit);
-    content.append(element('p', [title, groupName(plan.groupId), scopes[plan.scope]].filter(Boolean).join(' · ')));
-    if (title) content.append(element('p', 'Classroomからの手動取込です。退会や転校は自動同期されません。必要に応じて編集を停止してください。'));
-    content.append(element('p', '登録済みの人の停止状態・班・編集範囲は変わりません。'));
-    for (const [label, values, unit] of [['登録先', plan.newEmails, '人'], ['登録済み', plan.existingEmails, '人'],
-      ['重複', plan.duplicates, '件'], ['無効', plan.invalid, '件']]) {
+    step(memberText('edit.manage.planned', { count }), submit);
+    content.append(element('p', () => [
+      title && title(), groupName(plan.groupId), I18n.t(scopes[plan.scope])
+    ].filter(Boolean).join(' · ')));
+    if (title) content.append(element('p', memberText('edit.manage.manualImport')));
+    content.append(element('p', memberText('edit.manage.existingUnchanged')));
+    for (const [id, values] of [
+      ['edit.manage.newEmails', plan.newEmails], ['edit.manage.existingEmails', plan.existingEmails],
+      ['edit.manage.duplicates', plan.duplicates], ['edit.manage.invalid', plan.invalid]
+    ]) {
       if (!values.length) continue;
       const details = element('details');
-      details.append(element('summary', label + ' ' + values.length + unit + 'のメールアドレス'));
+      details.append(element('summary', memberText(id, { count: values.length })));
       for (const value of values) details.append(element('p', value));
       content.append(details);
     }
@@ -8558,7 +8661,7 @@ function toggleHotspotAddition(evt) {
   var button = evt.currentTarget;
   var adding = button.getAttribute('aria-pressed') !== 'true';
   button.setAttribute('aria-pressed', String(adding));
-  if (adding) showToast('追加する位置を選んでください。', 'success');
+  if (adding) showToast(() => I18n.t('edit.choosePosition'), 'success');
 }
 
 function onPanoramaClick(evt) {
@@ -8596,7 +8699,7 @@ function onPanoramaClick(evt) {
     pendingYaw   = coords[1];
     openPopup(evt.clientX, evt.clientY);
   } catch (e) {
-    showToast('座標の取得に失敗しました。再度クリックしてください。', 'error');
+    showToast(() => I18n.t('edit.coordinatesError'), 'error');
   }
 }
 
@@ -8616,12 +8719,12 @@ function openPopup(clientX, clientY, editArgs) {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('open-hotspot-form')) return false;
   if (!canStartHotspotMutation(editArgs)) return false;
   if ((hotspotMoveState.active || hotspotMoveState.previewElement) &&
-      !cancelHotspotMove('編集画面を開いたため移動をキャンセルしました。', { silent: true })) {
+      !cancelHotspotMove('', { silent: true })) {
     return false;
   }
   if (!editArgs && (pendingPitch === null || pendingYaw === null ||
       !isFinite(pendingPitch) || !isFinite(pendingYaw))) {
-    showToast('座標データがありません。再度クリックしてください。', 'error');
+    showToast(() => I18n.t('edit.missingPosition'), 'error');
     return false;
   }
   var popup = document.getElementById('hotspot-popup');
@@ -8652,8 +8755,8 @@ function openPopup(clientX, clientY, editArgs) {
       document.getElementById('input-desc').value = editArgs.description || '';
     }
     setQuizDescMode(isQuizEdit);
-    document.getElementById('popup-header-title').textContent =
-      isQuizEdit ? 'クイズスポットを編集' : editArgs.jumpSceneId ? '移動先を編集' : '解説を編集';
+    bindEditText(document.getElementById('popup-header-title'),
+      isQuizEdit ? 'edit.editQuiz' : editArgs.jumpSceneId ? 'edit.editJump' : 'edit.editInfo');
   } else {
     // 新規追加モード
     editingHotspot = null;
@@ -8664,9 +8767,9 @@ function openPopup(clientX, clientY, editArgs) {
     document.getElementById('input-link-url').value      = '';
     setQuizDescMode(false);
     syncMarkerStyleInputsFromPreference();
-    document.getElementById('popup-header-title').textContent = 'ホットスポットを追加';
+    bindEditText(document.getElementById('popup-header-title'), 'edit.addTitle');
   }
-  setPopupSaveButton(document.getElementById('btn-save'), editArgs ? '更新する' : '保存する');
+  setPopupSaveButton(document.getElementById('btn-save'), editArgs ? 'edit.update' : 'edit.save');
 
   // 写真アップロードは全モード、既存シーン／ジャンプ候補はフォルダモードで構築する。
   buildPhotoSelect(editArgs ? (editArgs.photoId || '') : '');
@@ -8722,8 +8825,8 @@ function closePopup(options) {
   editingHotspot    = null;
   currentPopupMode  = null;
   // タイトル・保存ボタンをデフォルトに戻す
-  document.getElementById('popup-header-title').textContent = 'ホットスポットを追加';
-  resetHotspotSaveUi(null, '保存する');
+  bindEditText(document.getElementById('popup-header-title'), 'edit.addTitle');
+  resetHotspotSaveUi(null, 'edit.save');
   return !opts.silent;
 }
 
@@ -8739,15 +8842,15 @@ function onSaveClick() {
   if (!canStartHotspotMutation(editingHotspot)) return;
   if (!validateHotspotFormScene()) return;
   if (editingHotspot && hasPendingHotspotMutationForTarget(editingHotspot.id)) {
-    showToast('このホットスポットの更新を処理中です。完了までお待ちください。', 'error');
+    showToast(() => I18n.t('edit.busy'), 'error');
     return;
   }
   if (hotspotPhotoUploadState.processing) {
-    setHotspotPhotoError('写真の処理が終わるまでお待ちください。');
+    setHotspotPhotoError('edit.photoWait');
     return;
   }
   if (hotspotAudioAttachmentState.base64Converting) {
-    setHotspotAudioError('音声の保存用データを準備しています。完了までお待ちください。');
+    setHotspotAudioError('edit.audioWait');
     return;
   }
 
@@ -8774,7 +8877,7 @@ function onSaveClick() {
   var photoUpload = null;
   if (photoSelectValue === HOTSPOT_PHOTO_UPLOAD_OPTION) {
     if (!hotspotPhotoUploadState.blob || !hotspotPhotoUploadState.base64) {
-      setHotspotPhotoError('アップロードする写真を選択してください。');
+      setHotspotPhotoError('edit.choosePhoto');
       return;
     }
     photoUpload = {
@@ -8797,7 +8900,7 @@ function onSaveClick() {
     audioPayload = buildHotspotAudioUpload();
     setHotspotAudioError('');
   } catch (audioError) {
-    setHotspotAudioError(audioError && audioError.message ? audioError.message : '音声を保存できません。');
+    setHotspotAudioError(hotspotAudioAttachmentState.base64Converting ? 'edit.audioWait' : 'edit.mp3Error');
     return;
   }
 
@@ -8818,7 +8921,7 @@ function onSaveClick() {
   if (linkUrlInput && (!normalizeHttpUrl(linkUrlInput) || !linkInput.validity.valid)) {
     document.getElementById('hs-link').open = true;
     linkInput.focus();
-    showToast('リンクは http:// または https:// で始まるURLを入力してください。', 'error');
+    showToast(() => I18n.t('edit.linkError'), 'error');
     return;
   }
 
@@ -8828,7 +8931,7 @@ function onSaveClick() {
     : hotspotDraftState.coordinates;
   if (!saveCoordinates || saveCoordinates.pitch === null || saveCoordinates.yaw === null ||
       !isFinite(saveCoordinates.pitch) || !isFinite(saveCoordinates.yaw)) {
-    showToast('座標データがありません。再度クリックしてください。', 'error');
+    showToast(() => I18n.t('edit.missingPosition'), 'error');
     return;
   }
 
@@ -8858,14 +8961,14 @@ function onSaveClick() {
   );
   hotspotSaveUiRequestId = mutationRequest.id;
 
-  setPopupSaveButton(document.getElementById('btn-save'), targetArgs ? '更新中…' : '保存中…', true);
+  setPopupSaveButton(document.getElementById('btn-save'), targetArgs ? 'edit.updating' : 'common.saving', true);
 
   if (targetArgs) {
     // ── 更新処理 ──────────────────────────────────────
     runEditRequest('updateHotspot', saveData, [targetArgs.id]).then(function (result) {
         finishHotspotMutationRequest(mutationRequest);
         if (result && result.success) clearHotspotCache(mutationRequest.fileId);
-        var ownsSaveUi = resetHotspotSaveUi(mutationRequest, '更新する');
+        var ownsSaveUi = resetHotspotSaveUi(mutationRequest, 'edit.update');
         if (!isCurrentHotspotMutationRequest(mutationRequest)) return;
 
         if (result && result.success) {
@@ -8878,22 +8981,22 @@ function onSaveClick() {
           updateSpotInViewer(targetArgs, confirmedHotspot);
           if (ownsSaveUi) closePopup();
           if (result.partialSuccess) {
-            showToast('ホットスポットを更新しました。' + (result.warning || '古い添付ファイルの整理に失敗しました。'), 'warning');
+            showToast(() => I18n.t('edit.updated') + ' ' + I18n.t('edit.cleanupWarning'), 'warning');
           } else {
-            showToast('ホットスポットを更新しました！', 'success');
+            showToast(() => I18n.t('edit.updated'), 'success');
           }
         } else {
           showToast(
-            '更新に失敗しました: ' + ((result && result.error) || '不明なエラー') +
-              (result && result.cleanupRequired && result.warning ? ' ' + result.warning : ''),
+            () => I18n.t('edit.updateFailed') +
+              (result?.cleanupRequired ? ' ' + I18n.t('edit.cleanupRequired') : ''),
             'error'
           );
         }
       }, function (error) {
         finishHotspotMutationRequest(mutationRequest);
-        var ownsSaveUi = resetHotspotSaveUi(mutationRequest, '更新する');
+        var ownsSaveUi = resetHotspotSaveUi(mutationRequest, 'edit.update');
         if (!isCurrentHotspotMutationRequest(mutationRequest)) return;
-        showToast(getHotspotEditFailureMessage(error, !ownsSaveUi), 'error');
+        showToast(() => getHotspotEditFailureMessage(error, !ownsSaveUi), 'error');
       });
 
   } else {
@@ -8901,7 +9004,7 @@ function onSaveClick() {
     runEditRequest('saveHotspot', saveData).then(function (result) {
         finishHotspotMutationRequest(mutationRequest);
         if (result && result.success) clearHotspotCache(mutationRequest.fileId);
-        var ownsSaveUi = resetHotspotSaveUi(mutationRequest, '保存する');
+        var ownsSaveUi = resetHotspotSaveUi(mutationRequest, 'edit.save');
         if (!isCurrentHotspotMutationRequest(mutationRequest)) return;
 
         if (result && result.success) {
@@ -8917,22 +9020,22 @@ function onSaveClick() {
           addSpotToViewer(confirmedHotspot, savedId);
           if (ownsSaveUi) closePopup();
           if (result.partialSuccess) {
-            showToast('ホットスポットを保存しました。' + (result.warning || '古い添付ファイルの整理に失敗しました。'), 'warning');
+            showToast(() => I18n.t('edit.saved') + ' ' + I18n.t('edit.cleanupWarning'), 'warning');
           } else {
-            showToast('ホットスポットを保存しました！', 'success');
+            showToast(() => I18n.t('edit.saved'), 'success');
           }
         } else {
           showToast(
-            '保存に失敗しました: ' + ((result && result.error) || '不明なエラー') +
-              (result && result.cleanupRequired && result.warning ? ' ' + result.warning : ''),
+            () => I18n.t('edit.saveFailed') +
+              (result?.cleanupRequired ? ' ' + I18n.t('edit.cleanupRequired') : ''),
             'error'
           );
         }
       }, function (error) {
         finishHotspotMutationRequest(mutationRequest);
-        var ownsSaveUi = resetHotspotSaveUi(mutationRequest, '保存する');
+        var ownsSaveUi = resetHotspotSaveUi(mutationRequest, 'edit.save');
         if (!isCurrentHotspotMutationRequest(mutationRequest)) return;
-        showToast(getHotspotEditFailureMessage(error, !ownsSaveUi), 'error');
+        showToast(() => getHotspotEditFailureMessage(error, !ownsSaveUi), 'error');
       });
   }
 }
@@ -9067,18 +9170,20 @@ function showLoadError(message, compatibleRetry) {
   var transition = document.getElementById('scene-transition-overlay');
   if (transition) transition.classList.remove('active');
   loading.classList.remove('hidden');
-  loading.innerHTML =
-    '<p style="color:#ef4444;font-size:14px;text-align:center;padding:0 20px">' +
-    escapeHtml(message) + '<br><br>' +
-    '<button onclick="location.reload()" ' +
-    'style="background:#fbbf24;border:none;border-radius:8px;padding:8px 20px;' +
-    'font-size:13px;font-weight:600;color:#78350f;cursor:pointer">' +
-    '再読み込み</button></p>';
+  var status = document.createElement('p');
+  status.className = 'load-error';
+  I18n.bind(status, message);
+  var reload = document.createElement('button');
+  reload.type = 'button';
+  reload.className = 'reload-button';
+  I18n.bind(reload, () => I18n.t('view.reload'));
+  reload.addEventListener('click', () => location.reload());
+  loading.replaceChildren(status, reload);
   if (typeof compatibleRetry === 'function') {
     var retry = document.createElement('button');
     retry.type = 'button';
     retry.className = 'compatible-retry-button';
-    retry.textContent = '互換表示で再試行';
+    I18n.bind(retry, () => I18n.t('view.compatibleRetry'));
     retry.addEventListener('click', function () {
       if (retry.disabled) return;
       retry.disabled = true;
@@ -9098,7 +9203,7 @@ function setQuizAnswerVisible(visible) {
   front.setAttribute('aria-hidden', String(visible));
   back.setAttribute('aria-hidden', String(!visible));
   var button = document.getElementById('quiz-flip-button');
-  button.textContent = visible ? '問題に戻る' : '答えを見る';
+  I18n.bind(button, () => visible ? I18n.t('view.backToQuestion') : I18n.t('view.showAnswer'));
   button.setAttribute('aria-expanded', String(visible));
 }
 
@@ -9119,17 +9224,18 @@ function renderQuizAttachments(args) {
     var photo = document.createElement('div');
     photo.id = 'popup-photo-area';
     photo.className = 'info-popup-photo-placeholder';
-    photo.textContent = '写真を読み込んでいます...';
+    photo.setAttribute('data-i18n', 'view.loadingPhoto');
     media.appendChild(photo);
   }
   if (args.audioId) {
     var audioArea = document.createElement('div');
     audioArea.id = 'popup-audio-area';
     audioArea.className = 'info-popup-audio is-loading';
-    audioArea.innerHTML = '<audio controls preload="none" aria-disabled="true" aria-label="クイズの音声"></audio>' +
-      '<span class="info-popup-audio-status" role="status">音声を準備しています…</span>';
+    audioArea.innerHTML = '<audio controls preload="none" aria-disabled="true" data-i18n-aria-label="view.quizAudio"></audio>' +
+      '<span class="info-popup-audio-status" role="status" data-i18n="view.audioLoading"></span>';
     media.appendChild(audioArea);
   }
+  I18n.apply(media);
   var flip = document.getElementById('quiz-flip-button');
   flip.parentNode.insertBefore(media, flip);
   if (args.photoId) renderPhotoInPopup(media, args);
@@ -9172,12 +9278,19 @@ function detectHotspotPhotoMime(bytes) {
   return '';
 }
 
+class PhotoProcessingError extends Error {
+  constructor(messageId) {
+    super(messageId);
+    this.messageId = messageId;
+  }
+}
+
 function readHotspotPhotoBlobAsArrayBuffer(blob) {
   if (blob && typeof blob.arrayBuffer === 'function') return blob.arrayBuffer();
   return new Promise(function (resolve, reject) {
     var reader = new FileReader();
     reader.onload = function () { resolve(reader.result); };
-    reader.onerror = function () { reject(new Error('写真データを読み込めませんでした。')); };
+    reader.onerror = function () { reject(new PhotoProcessingError('edit.photoReadError')); };
     reader.readAsArrayBuffer(blob);
   });
 }
@@ -9189,12 +9302,12 @@ function readHotspotPhotoBlobAsBase64(blob) {
       var dataUrl = String(reader.result || '');
       var commaIndex = dataUrl.indexOf(',');
       if (commaIndex < 0) {
-        reject(new Error('写真データを変換できませんでした。'));
+        reject(new PhotoProcessingError('edit.photoConvertError'));
         return;
       }
       resolve(dataUrl.slice(commaIndex + 1));
     };
-    reader.onerror = function () { reject(new Error('写真データを変換できませんでした。')); };
+    reader.onerror = function () { reject(new PhotoProcessingError('edit.photoConvertError')); };
     reader.readAsDataURL(blob);
   });
 }
@@ -9215,14 +9328,14 @@ function loadHotspotPhotoImage(blob) {
     image.onload = function () {
       releaseHotspotPhotoDecodeUrl(objectUrl);
       if (!(image.naturalWidth > 0) || !(image.naturalHeight > 0)) {
-        reject(new Error('写真の大きさを取得できませんでした。'));
+        reject(new PhotoProcessingError('edit.dimensionsError'));
         return;
       }
       resolve(image);
     };
     image.onerror = function () {
       releaseHotspotPhotoDecodeUrl(objectUrl);
-      reject(new Error('写真を画像として読み込めませんでした。'));
+      reject(new PhotoProcessingError('edit.photoLoadError'));
     };
     image.src = objectUrl;
   });
@@ -9232,7 +9345,7 @@ function hotspotPhotoCanvasToBlob(canvas, mimeType, quality) {
   return new Promise(function (resolve, reject) {
     canvas.toBlob(function (blob) {
       if (!blob) {
-        reject(new Error('写真の圧縮に失敗しました。'));
+        reject(new PhotoProcessingError('edit.compressionError'));
         return;
       }
       resolve(blob);
@@ -9260,7 +9373,7 @@ function resizeAndEncodeHotspotPhoto(file, sourceMimeType) {
       canvas.width = Math.max(1, Math.round(sourceWidth * scale));
       canvas.height = Math.max(1, Math.round(sourceHeight * scale));
       var context = canvas.getContext('2d');
-      if (!context) return Promise.reject(new Error('写真処理を開始できませんでした。'));
+      if (!context) return Promise.reject(new PhotoProcessingError('edit.photoStartError'));
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
       return hotspotPhotoCanvasToBlob(canvas, outputMimeType, quality).then(function (blob) {
@@ -9269,13 +9382,13 @@ function resizeAndEncodeHotspotPhoto(file, sourceMimeType) {
             outputMimeType = 'image/jpeg';
             return encodeAttempt();
           }
-          throw new Error('ブラウザが対応する写真形式へ変換できませんでした。');
+          throw new PhotoProcessingError('edit.browserFormat');
         }
         if (blob.size <= HOTSPOT_PHOTO_FINAL_MAX_BYTES) return blob;
 
         attemptCount += 1;
         if (attemptCount >= 7) {
-          throw new Error('写真を6MB以下に圧縮できませんでした。別の写真を選択してください。');
+          throw new PhotoProcessingError('edit.compressionLimit');
         }
         quality = Math.max(0.62, HOTSPOT_PHOTO_INITIAL_QUALITY - attemptCount * 0.06);
         if (attemptCount % 2 === 0) scale *= 0.82;
@@ -9299,10 +9412,10 @@ function replaceHotspotPhotoFileExtension(fileName, mimeType) {
 }
 
 function processHotspotPhotoFile(file) {
-  if (!file) return Promise.reject(new Error('写真が選択されていません。'));
-  if (!(file.size > 0)) return Promise.reject(new Error('空の写真ファイルは選択できません。'));
+  if (!file) return Promise.reject(new PhotoProcessingError('edit.noPhoto'));
+  if (!(file.size > 0)) return Promise.reject(new PhotoProcessingError('edit.emptyPhoto'));
   if (file.size > HOTSPOT_PHOTO_ORIGINAL_MAX_BYTES) {
-    return Promise.reject(new Error('元写真は20MB以下を選択してください。'));
+    return Promise.reject(new PhotoProcessingError('edit.originalSize'));
   }
 
   var mimeType = String(file.type || '').trim().toLowerCase();
@@ -9312,26 +9425,26 @@ function processHotspotPhotoFile(file) {
     'image/webp': ['webp']
   }[mimeType];
   if (!allowedExtensions) {
-    return Promise.reject(new Error('JPEG、PNG、WebP形式の写真を選択してください。'));
+    return Promise.reject(new PhotoProcessingError('edit.photoFormat'));
   }
   var extensionMatch = String(file.name || '').match(/\.([A-Za-z0-9]+)$/);
   var extension = extensionMatch ? String(extensionMatch[1] || '').toLowerCase() : '';
   if (allowedExtensions.indexOf(extension) === -1) {
-    return Promise.reject(new Error('写真のMIMEと拡張子が一致しません。'));
+    return Promise.reject(new PhotoProcessingError('edit.mimeMismatch'));
   }
 
   return readHotspotPhotoBlobAsArrayBuffer(file.slice(0, 12)).then(function (signatureBuffer) {
     var detectedMimeType = detectHotspotPhotoMime(new Uint8Array(signatureBuffer));
     if (!detectedMimeType || detectedMimeType !== mimeType) {
-      throw new Error('写真の拡張子、MIME、実データの形式が一致しません。');
+      throw new PhotoProcessingError('edit.formatMismatch');
     }
     return resizeAndEncodeHotspotPhoto(file, mimeType);
   }).then(function (processedBlob) {
     if (!processedBlob || processedBlob.size > HOTSPOT_PHOTO_FINAL_MAX_BYTES) {
-      throw new Error('処理後写真は6MB以下にしてください。');
+      throw new PhotoProcessingError('edit.sizeLimit');
     }
     if (['image/jpeg', 'image/png', 'image/webp'].indexOf(processedBlob.type) === -1) {
-      throw new Error('写真を対応形式へ変換できませんでした。');
+      throw new PhotoProcessingError('edit.unsupportedPhoto');
     }
     return readHotspotPhotoBlobAsBase64(processedBlob).then(function (base64) {
       return {
@@ -9357,7 +9470,7 @@ function formatHotspotPhotoBytes(sizeBytes) {
 function setHotspotPhotoError(message) {
   var errorElement = document.getElementById('hotspot-photo-error');
   if (!errorElement) return;
-  errorElement.textContent = String(message || '');
+  bindEditText(errorElement, message);
   errorElement.hidden = !message;
   if (message) revealHotspotMediaError(errorElement);
 }
@@ -9384,9 +9497,9 @@ function renderHotspotPhotoUploadState() {
   if (hasUpload) {
     document.getElementById('hotspot-photo-preview').src = hotspotPhotoUploadState.previewUrl;
     document.getElementById('hotspot-photo-file-name').textContent = hotspotPhotoUploadState.originalFileName;
-    document.getElementById('hotspot-photo-file-size').textContent =
-      '元 ' + formatHotspotPhotoBytes(hotspotPhotoUploadState.originalSizeBytes) +
-      ' / 処理後 ' + formatHotspotPhotoBytes(hotspotPhotoUploadState.sizeBytes);
+    const original = formatHotspotPhotoBytes(hotspotPhotoUploadState.originalSizeBytes);
+    const size = formatHotspotPhotoBytes(hotspotPhotoUploadState.sizeBytes);
+    I18n.bind(document.getElementById('hotspot-photo-file-size'), () => I18n.t('edit.photoSize', { original, size }));
   }
   var disabled = !!hotspotPhotoUploadState.processing;
   var select = document.getElementById('input-photo-id');
@@ -9503,7 +9616,7 @@ function handleHotspotPhotoFileChange(event) {
     if (generation !== hotspotPhotoUploadState.pickerGeneration) return;
     var select = document.getElementById('input-photo-id');
     if (select) select.value = hotspotPhotoUploadState.selectedValue;
-    setHotspotPhotoError(error && error.message ? error.message : '写真の処理に失敗しました。');
+    setHotspotPhotoError(error instanceof PhotoProcessingError ? error.messageId : 'edit.photoError');
   }).then(function () {
     if (generation !== hotspotPhotoUploadState.pickerGeneration) return;
     hotspotPhotoUploadState.processing = false;
@@ -9537,11 +9650,11 @@ function buildPhotoSelect(currentPhotoId) {
   sel.innerHTML = '';
   var uploadOpt = document.createElement('option');
   uploadOpt.value = HOTSPOT_PHOTO_UPLOAD_OPTION;
-  uploadOpt.textContent = '写真をアップロード…';
+  bindEditText(uploadOpt, 'edit.uploadPhoto');
   sel.appendChild(uploadOpt);
   var noneOpt = document.createElement('option');
   noneOpt.value = '';
-  noneOpt.textContent = '（なし）';
+  bindEditText(noneOpt, 'edit.none');
   sel.appendChild(noneOpt);
 
   var normalizedCurrentPhotoId = String(currentPhotoId || '');
@@ -9551,7 +9664,7 @@ function buildPhotoSelect(currentPhotoId) {
   if (normalizedCurrentPhotoId && !currentIsScenePhoto) {
     var currentUploadOpt = document.createElement('option');
     currentUploadOpt.value = normalizedCurrentPhotoId;
-    currentUploadOpt.textContent = '現在のアップロード写真';
+    bindEditText(currentUploadOpt, 'edit.currentPhoto');
     sel.appendChild(currentUploadOpt);
   }
 
@@ -9586,7 +9699,8 @@ function revealHotspotMediaError(element) {
 function setHotspotAudioError(message) {
   var element = document.getElementById('hotspot-audio-error');
   if (!element) return;
-  element.textContent = String(message || '');
+  if (typeof message === 'function') I18n.bind(element, message);
+  else bindEditText(element, message);
   element.hidden = !message;
   if (message) revealHotspotMediaError(element);
 }
@@ -9628,26 +9742,25 @@ function renderHotspotAudioAttachmentState() {
   var isRemoved = state.operation === 'remove' && (!!state.existingAudioId || !!state.blob);
   card.hidden = !(hasLocal || hasExisting || isRemoved);
   if (openButton) {
-    openButton.textContent = state.vendorLoading
-      ? '音声エディターを準備しています…'
-      : (hasLocal || hasExisting ? '別の音声を編集' : '音声を選んで編集');
+    bindEditText(openButton, state.vendorLoading ? 'edit.preparingEditor'
+      : (hasLocal || hasExisting ? 'edit.otherAudio' : 'edit.chooseAudio'));
     openButton.disabled = state.base64Converting || state.vendorLoading;
   }
   if (removeButton) {
-    removeButton.textContent = isRemoved ? '元に戻す' : '解除';
+    bindEditText(removeButton, isRemoved ? 'edit.restore' : 'edit.remove');
     removeButton.disabled = state.base64Converting;
   }
   var changeButton = document.getElementById('hotspot-audio-change-btn');
   if (changeButton) {
-    changeButton.textContent = state.vendorLoading ? '準備中…' : '変更';
+    bindEditText(changeButton, state.vendorLoading ? 'edit.preparing' : 'edit.change');
     changeButton.disabled = state.base64Converting || state.vendorLoading;
   }
 
   if (isRemoved) {
     clearAudioElementSource(preview);
     preview.hidden = true;
-    if (fileName) fileName.textContent = '保存時に音声添付を解除します';
-    if (fileMeta) fileMeta.textContent = '保存に失敗した場合はこの状態を保持します';
+    if (fileName) bindEditText(fileName, 'edit.removeAudio');
+    if (fileMeta) bindEditText(fileMeta, 'edit.keepRemoval');
   } else {
     var previewSource = hasLocal ? state.previewObjectUrl : state.existingPreviewUrl;
     if (previewSource && preview.getAttribute('src') !== previewSource) {
@@ -9655,19 +9768,16 @@ function renderHotspotAudioAttachmentState() {
       preview.src = previewSource;
     }
     preview.hidden = !previewSource;
-    if (fileName) fileName.textContent = hasLocal ? '添付予定の音声' : '添付済み音声';
+    if (fileName) bindEditText(fileName, hasLocal ? 'edit.pendingAudio' : 'edit.attached');
     if (fileMeta) {
-      fileMeta.textContent = hasLocal
+      I18n.bind(fileMeta, () => hasLocal
         ? formatHotspotPhotoBytes(state.sizeBytes) + ' / ' + formatHotspotAudioDuration(state.durationSeconds)
-        : (previewSource ? '保存済み音声' : '保存済み音声を読み込んでいます…');
+        : I18n.t(previewSource ? 'edit.savedAudio' : 'edit.loadingAudio'));
     }
   }
   if (status) {
-    status.textContent = state.vendorLoading
-      ? '音声エディターを準備しています…'
-      : (state.base64Converting
-        ? '保存用データを準備しています…'
-        : (hasLocal ? 'MP3は右下のチェックボタンを押すまでアップロードされません。' : ''));
+    bindEditText(status, state.vendorLoading ? 'edit.preparingEditor'
+      : state.base64Converting ? 'edit.preparingData' : hasLocal ? 'edit.mp3Pending' : '');
   }
   scheduleHotspotPopupReposition();
 }
@@ -9694,13 +9804,13 @@ function loadExistingHotspotAudioPreview(audioId) {
         state.existingPreviewUrl = result.dataUri;
         setHotspotAudioError('');
       } else {
-        setHotspotAudioError('保存済み音声を読み込めませんでした。添付を維持したまま保存できます。');
+        setHotspotAudioError('edit.existingAudioError');
       }
       renderHotspotAudioAttachmentState();
     })
     .withFailureHandler(function () {
       if (generation !== state.generation || state.existingAudioId !== targetAudioId) return;
-      setHotspotAudioError('保存済み音声を読み込めませんでした。添付を維持したまま保存できます。');
+      setHotspotAudioError('edit.existingAudioError');
       renderHotspotAudioAttachmentState();
     })
     .getHotspotAudioData({ fileId: fileId, hotspotId: hotspotId, audioId: targetAudioId });
@@ -9847,9 +9957,7 @@ function openHotspotAudioEditor(trigger, selectedFile) {
           generation === state.generation && isHotspotFormSessionActive() &&
           currentPopupMode === 'info' &&
           String(hotspotFormSessionState.startSceneId || '') === formSceneId) {
-        setHotspotAudioError((error && error.guidance) || /編集権限/.test(String(error && error.message || error || ''))
-          ? getHotspotEditFailureMessage(error)
-          : '音声エディターを準備できませんでした。もう一度お試しください。');
+        setHotspotAudioError(editRequestGuidance(error) || 'edit.audioError');
         if (trigger && trigger.isConnected) {
           setTimeout(function () { try { trigger.focus(); } catch (error) {} }, 0);
         }
@@ -9864,7 +9972,7 @@ function showHotspotAudioEditor(trigger, selectedFile) {
   var dialog = document.getElementById('hotspot-audio-editor-dialog');
   var editor = window.HemisphereAudioEditor;
   if (!dialog || !editor || typeof editor.init !== 'function') {
-    setHotspotAudioError('音声エディターを開始できませんでした。ページを再読み込みしてください。');
+    setHotspotAudioError('edit.audioStartError');
     return false;
   }
   var state = hotspotAudioAttachmentState;
@@ -9967,7 +10075,7 @@ function attachHotspotAudioEditorResult() {
   }
   if (result.sizeBytes <= 0 || result.sizeBytes > HOTSPOT_AUDIO_FINAL_MAX_BYTES ||
       result.durationSeconds < 0.5 || result.durationSeconds > 120) {
-    setHotspotAudioError('生成したMP3が添付可能な上限（4MB・120秒）を超えています。');
+    setHotspotAudioError('edit.mp3TooLarge');
     return false;
   }
   var blob = result.blob;
@@ -10007,7 +10115,7 @@ function attachHotspotAudioEditorResult() {
     if (generation !== state.generation || state.blob !== blob) return;
     state.base64Converting = false;
     state.base64 = '';
-    setHotspotAudioError('MP3の保存用データを準備できませんでした。音声を編集し直してください。');
+    setHotspotAudioError('edit.audioConversionError');
     renderHotspotAudioAttachmentState();
   };
   reader.readAsDataURL(blob);
@@ -10031,9 +10139,9 @@ function buildHotspotAudioUpload() {
     return { audioId: '', audioUpload: null };
   }
   if (state.operation === 'replace') {
-    if (state.base64Converting) throw new Error('音声の保存用データを準備しています。完了までお待ちください。');
+    if (state.base64Converting) throw new Error('edit.audioWait');
     if (!state.blob || !state.base64 || state.mimeType !== 'audio/mpeg') {
-      throw new Error('添付するMP3を準備できませんでした。音声を編集し直してください。');
+      throw new Error('edit.mp3Error');
     }
     return {
       audioId: '',
@@ -10076,7 +10184,7 @@ function buildJumpSceneSelect(currentJumpSceneId) {
   sel.innerHTML = '';
   var noneOpt = document.createElement('option');
   noneOpt.value = '';
-  noneOpt.textContent = '（なし）';
+  bindEditText(noneOpt, 'edit.none');
   sel.appendChild(noneOpt);
 
   (allImages || []).forEach(function (img) {
@@ -10089,7 +10197,11 @@ function buildJumpSceneSelect(currentJumpSceneId) {
     sel.appendChild(opt);
   });
   // 別のフォルダを開いても、表示中のマーカーの移動先は変更しない。
-  if (currentJumpSceneId && !sel.value) sel.add(new Option('現在の移動先', currentJumpSceneId, false, true));
+  if (currentJumpSceneId && !sel.value) {
+    const current = new Option('', currentJumpSceneId, false, true);
+    bindEditText(current, 'edit.currentJump');
+    sel.add(current);
+  }
 }
 
 // =============================================
@@ -10130,7 +10242,7 @@ function show2DView(imageUrl, onLoadError, onLoaded, shouldHandle) {
 
   var img = document.createElement('img');
   img.id = 'flat-map-img';
-  img.alt = '';
+  I18n.bind(img, () => getSceneDisplayName(getKnownSceneImageById(currentFileId)) || I18n.t('view.untitled'), 'alt');
   img.draggable = false;
   img.style.cursor = isEditMode ? 'crosshair' : 'default';
   img.onload = function () {
@@ -10142,7 +10254,7 @@ function show2DView(imageUrl, onLoadError, onLoaded, shouldHandle) {
     if (typeof onLoadError === 'function') {
       onLoadError();
     } else {
-      showLoadError('2D画像の読み込みに失敗しました。');
+      showLoadError(() => I18n.t('view.mapError'));
     }
   };
   img.addEventListener('click', onFlatMapClick);
@@ -10241,7 +10353,7 @@ function openCurrentFolderInDrive() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('open-drive-folder')) return false;
   var folderId = getCurrentFolderId();
   if (!folderId) {
-    showToast('フォルダIDが取得できません。', 'error');
+    showToast(() => I18n.t('edit.manage.noFolder'), 'error');
     return false;
   }
   window.open('https://drive.google.com/drive/folders/' + folderId, '_blank');
@@ -10256,7 +10368,7 @@ function openHotspotFolderInDrive() {
 
   var popupTab = window.open('', '_blank');
   if (!popupTab) {
-    showToast('ポップアップがブロックされました。ブラウザでポップアップを許可してから再度お試しください。', 'error');
+    showToast(() => I18n.t('edit.manage.blocked'), 'error');
     return false;
   }
   try { popupTab.opener = null; } catch (openerError) { /* ignore */ }
@@ -10280,7 +10392,7 @@ function openHotspotFolderInDrive() {
           !/^https:\/\/drive\.google\.com\/drive\/folders\/[A-Za-z0-9_-]+$/.test(String(result.url || ''))) {
         closePopupTab();
         finishRequest();
-        showToast((result && result.error) || 'Hotspotフォルダを開けませんでした。再度お試しください。', 'error');
+        showToast(() => I18n.t('edit.manage.openError'), 'error');
         return;
       }
       try {
@@ -10289,17 +10401,17 @@ function openHotspotFolderInDrive() {
       } catch (navigationError) {
         closePopupTab();
         finishRequest();
-        showToast('Hotspotフォルダを開くタブを更新できませんでした。再度お試しください。', 'error');
+        showToast(() => I18n.t('edit.manage.tabError'), 'error');
         return;
       }
       finishRequest();
       if ((result.warnings && result.warnings.length > 0) || result.warning) {
-        showToast(result.warning || result.warnings.join(' '), 'warning');
+        showToast(() => I18n.t('edit.manage.folderWarning'), 'warning');
       }
     }, function (error) {
       closePopupTab();
       finishRequest();
-      showEditRequestFailure(error, 'Hotspotフォルダの取得中に通信エラーが発生しました。再度お試しください。');
+      showEditRequestFailure(error, 'edit.manage.folderError');
     });
   return true;
 }
@@ -10307,10 +10419,10 @@ function openHotspotFolderInDrive() {
 function openUploadModal() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('upload-image')) return false;
   if (!canManage || !isEditMode || !allImages || isSceneListBusy()) return;
-  cancelHotspotMove('アップロード画面を開いたため移動をキャンセルしました。', { silent: true });
+  cancelHotspotMove('', { silent: true });
   document.getElementById('upload-modal').style.display = 'flex';
   syncModeToggle();
-  document.getElementById('upload-status').textContent = '';
+  bindEditText(document.getElementById('upload-status'), '');
   document.getElementById('upload-file-input').value = '';
   document.getElementById('upload-set-home').checked = false;
   // ラジオボタンを初期値に戻す
@@ -10334,9 +10446,7 @@ function syncUploadHomeOption() {
   var isRootUpload = folderStack.length === 0 && getCurrentFolderId() === rootFolderId;
   homeCheckbox.disabled = !isRootUpload;
   if (!isRootUpload) homeCheckbox.checked = false;
-  help.textContent = isRootUpload
-    ? 'すでにホームがある場合は、この画像へ切り替わります。複数選択時は最後の画像がホームになります。'
-    : 'サブフォルダへのアップロードではホームに設定できません。';
+  bindEditText(help, isRootUpload ? 'edit.manage.homeHelp' : 'edit.manage.subfolderHelp');
 }
 
 function sanitizeFileName(fileName) {
@@ -10351,7 +10461,7 @@ function readFileAsDataUrl(file, onSuccess, onError) {
     onSuccess(String(reader.result || ''));
   };
   reader.onerror = function () {
-    onError('ファイルの読み込みに失敗');
+    onError();
   };
   reader.readAsDataURL(file);
 }
@@ -10365,18 +10475,18 @@ function convertDataUrlToJpeg(dataUrl, quality, onSuccess, onError) {
       canvas.height = img.naturalHeight || img.height;
       var ctx = canvas.getContext('2d');
       if (!ctx) {
-        onError('画像変換コンテキストの取得に失敗');
+        onError();
         return;
       }
       ctx.drawImage(img, 0, 0);
       var jpegDataUrl = canvas.toDataURL('image/jpeg', quality || 0.92);
       onSuccess(jpegDataUrl);
     } catch (e) {
-      onError(e && e.message ? e.message : 'JPEG変換に失敗');
+      onError();
     }
   };
   img.onerror = function () {
-    onError('画像のデコードに失敗');
+    onError();
   };
   img.src = dataUrl;
 }
@@ -10389,7 +10499,7 @@ function onUploadConfirm() {
 
   var fileInput = document.getElementById('upload-file-input');
   if (!fileInput.files || !fileInput.files.length) {
-    document.getElementById('upload-status').textContent = 'ファイルを選択してください。';
+    bindEditText(document.getElementById('upload-status'), 'edit.manage.chooseFiles');
     return;
   }
   var files = Array.prototype.slice.call(fileInput.files);
@@ -10401,12 +10511,12 @@ function onUploadConfirm() {
 
   var statusEl = document.getElementById('upload-status');
   var confirmBtn = document.getElementById('upload-confirm-btn');
-  statusEl.textContent = files.length + ' 件のファイルを読み込んでいます...';
+  I18n.bind(statusEl, () => I18n.t('edit.manage.reading', { count: files.length }));
   confirmBtn.disabled = true;
 
   var uploadedFiles = [];
-  var errors = [];
-  var warnings = [];
+  var errors = 0;
+  var warnings = 0;
   var newHomeImageId = null;
   var index = 0;
   var finishWrite = beginSceneWrite();
@@ -10417,7 +10527,13 @@ function onUploadConfirm() {
       finishWrite();
       if (!canManage) return;
       confirmBtn.disabled = false;
-      var msg = '';
+      const count = uploadedFiles.length;
+      const msg = () => [
+        count && I18n.t('edit.manage.completed', { count }),
+        errors && I18n.t('edit.manage.failed', { count: errors }),
+        warnings && I18n.t('edit.manage.partial', { count: warnings }),
+        guidance && guidance()
+      ].filter(Boolean).join(' ');
       if (uploadedFiles.length) {
         if (newHomeImageId) {
           allImages = applyHomeSelectionToImages(allImages, newHomeImageId, null);
@@ -10429,10 +10545,6 @@ function onUploadConfirm() {
         updateRootHomeImageId();
         buildSceneSidebar(allImages);
         syncActiveSceneItem(currentFileId);
-        msg = uploadedFiles.length + ' 件アップロード完了';
-        if (errors.length) msg += '（' + errors.length + ' 件失敗）';
-        if (warnings.length) msg += '（' + warnings.length + ' 件は後処理が部分成功）';
-        if (warnings.length) msg += ': ' + warnings[0];
       }
       if (guidance) {
         // 照合失敗で中断。次の手動操作で完了済みの写真を重複送信しない。
@@ -10441,20 +10553,20 @@ function onUploadConfirm() {
           files.forEach(function (item) { if (item) remaining.items.add(item); });
           fileInput.files = remaining.files;
         }
-        statusEl.textContent = (msg ? msg + '。' : '') + guidance;
-        showToast(statusEl.textContent, 'warning');
+        I18n.bind(statusEl, msg);
+        showToast(msg, 'warning');
       } else if (uploadedFiles.length) {
-        showToast(msg, warnings.length ? 'error' : 'success');
+        showToast(msg, warnings || errors ? 'error' : 'success');
         closeUploadModal();
       } else {
-        statusEl.textContent = 'エラー: すべてのアップロードに失敗しました。' + (errors[0] || '');
+        bindEditText(statusEl, 'edit.manage.allFailed');
       }
       return;
     }
 
     var file = files[index];
     var currentIndex = index + 1;
-    statusEl.textContent = currentIndex + '/' + files.length + ' アップロード中...';
+    I18n.bind(statusEl, () => I18n.t('edit.manage.upload', { current: currentIndex, total: files.length }));
 
     readFileAsDataUrl(file, function (dataUrl) {
       // Canvas変換をスキップして、方位情報入りのオリジナルデータをそのまま送る
@@ -10474,21 +10586,22 @@ function onUploadConfirm() {
               newHomeImageId = result.file.id;
             }
             if (result.partialSuccess) {
-              warnings.push(file.name + ': ' + (result.warning || 'Drive保存後のscenes同期に失敗しました。'));
+              warnings++;
             }
           } else {
-            errors.push(file.name + ': ' + (result.error || '不明なエラー'));
+            errors++;
           }
           index++;
           uploadNext();
         }, function (err) {
-          if (err.guidance) return uploadNext(err.guidance);
-          errors.push(file.name + ': ' + (err && err.message ? err.message : '通信エラー'));
+          const guidance = editRequestGuidance(err);
+          if (guidance) return uploadNext(guidance);
+          errors++;
           index++;
           uploadNext();
         });
-    }, function (message) {
-      errors.push(file.name + ': ' + (message || 'ファイルの読み込みに失敗'));
+    }, function () {
+      errors++;
       index++;
       uploadNext();
     });
@@ -10561,21 +10674,25 @@ function updateShareOutput() {
   if (outputRow) outputRow.hidden = isQr;
 
   var label = document.getElementById('share-output-label');
-  if (label) label.textContent = isIframe ? 'iframeコード' : (isQr ? 'QRコード用URL' : '共有URL');
+  if (label) I18n.bind(label, () => isIframe ? I18n.t('view.iframe')
+    : isQr ? I18n.t('view.qrUrl') : I18n.t('view.shareUrl'));
   updateShareQrPanel(url, options.format);
   return text;
 }
 
 function openShareModal() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('open-share')) return false;
-  cancelHotspotMove('共有画面を開いたため移動をキャンセルしました。', { silent: true });
+  cancelHotspotMove('', { silent: true });
   stopGyroIfActive('share');
   setCheckedRadioValue('share-format', 'url');
   setCheckedRadioValue('share-delivery', 'auto');
   setCheckedRadioValue('share-target', 'home');
   updateShareOutput();
   document.getElementById('embed-modal-backdrop').classList.add('visible');
-  document.getElementById('embed-modal').classList.add('visible');
+  var modal = document.getElementById('embed-modal');
+  // The normal overlay is behind the modal and its backdrop.
+  modal.appendChild(document.getElementById('toast'));
+  modal.classList.add('visible');
 }
 
 /**
@@ -10589,6 +10706,7 @@ function openEmbedModal() {
 function closeShareModal() {
   document.getElementById('embed-modal-backdrop').classList.remove('visible');
   document.getElementById('embed-modal').classList.remove('visible');
+  document.getElementById('ui-overlay').appendChild(document.getElementById('toast'));
 }
 
 /**
@@ -10605,15 +10723,17 @@ function copyShareOutput() {
   var text = textarea.value;
   if (!text) return;
 
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(function () {
-      showToast('コピーしました。', 'success');
-    }).catch(function () {
-      fallbackCopy_(textarea);
-    });
-  } else {
-    fallbackCopy_(textarea);
-  }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        showToast(() => I18n.t('view.copied'), 'success');
+      }, function () {
+        if (textarea.value === text) fallbackCopy_(textarea);
+      });
+      return;
+    }
+  } catch (_) { /* Embedded pages may block access to the clipboard itself. */ }
+  fallbackCopy_(textarea);
 }
 
 /**
@@ -10656,9 +10776,9 @@ function onBulkInputDropdownClick(evt) {
 
   closeBulkInputDropdown();
   var label = btn.querySelector('span');
-  var origText = label.textContent;
+  const actionId = label.dataset.i18n;
   btn.disabled = true;
-  label.textContent = '処理中...';
+  bindEditText(label, 'edit.manage.processing');
 
   var finishWrite = beginSceneWrite();
   function finishBulkInput() {
@@ -10667,43 +10787,40 @@ function onBulkInputDropdownClick(evt) {
     var lock = hotspotFormSessionState.lockedControls.find(function (record) { return record.control === btn; });
     if (lock) lock.previousDisabled = false;
     else btn.disabled = false;
-    label.textContent = origText;
+    bindEditText(label, actionId);
   }
 
   if (action === 'update-dropdowns') {
     runEditRequest('updateStudentSheetDropdowns', {}).then(function (result) {
         finishBulkInput();
         if (result && result.success) {
-          showToast('入力リストを最新化しました。', 'success');
+          showToast(() => I18n.t('edit.manage.listsUpdated'), 'success');
         } else {
-          showToast('更新に失敗しました: ' + ((result && result.error) || '不明なエラー'), 'error');
+          showToast(() => I18n.t('edit.manage.updateFailed'), 'error');
         }
       }, function (err) {
         finishBulkInput();
-        showEditRequestFailure(err, '通信エラーが発生しました: ' + (err.message || '不明なエラー'));
+        showEditRequestFailure(err, 'edit.manage.updateFailed');
       });
   } else if (action === 'import-student-data') {
     runEditRequest('bulkImportStudentSheet', {}).then(function (result) {
         finishBulkInput();
         if (result && result.success) {
-          var msg = result.count > 0
-            ? result.count + '件のデータを取り込みました。'
-            : '取り込み対象のデータがありませんでした。';
-          if (result.skipped > 0) {
-            msg += ' ' + result.skipped + '件は参照先・同名重複・ラベルを確認するため未処理のまま残しました。';
-          }
-          showToast(msg, result.skipped > 0 ? 'error' : 'success');
+          showToast(() => [
+            result.count > 0 ? I18n.t('edit.manage.imported', { count: result.count }) : I18n.t('edit.manage.nothing'),
+            result.skipped > 0 && I18n.t('edit.manage.skipped', { count: result.skipped })
+          ].filter(Boolean).join(' '), result.skipped > 0 ? 'error' : 'success');
           if (result.count > 0) {
             clearHotspotCache(currentFileId || '');
             pendingImportSceneId = currentFileId;
             reloadImportedScene();
           }
         } else {
-          showToast('取り込みに失敗しました: ' + ((result && result.error) || '不明なエラー'), 'error');
+          showToast(() => I18n.t('edit.manage.importFailed'), 'error');
         }
       }, function (err) {
         finishBulkInput();
-        showEditRequestFailure(err, '通信エラーが発生しました: ' + (err.message || '不明なエラー'));
+        showEditRequestFailure(err, 'edit.manage.importFailed');
       });
   }
 }
@@ -10714,13 +10831,21 @@ function onBulkInputDropdownClick(evt) {
  * @param {HTMLTextAreaElement} textarea
  */
 function fallbackCopy_(textarea) {
-  textarea.select();
+  // The QR panel normally hides the URL. Leave it selectable if copying fails.
+  var row = document.getElementById('share-output-row');
+  var wasHidden = row.hidden;
+  row.hidden = false;
+  var copied = false;
   try {
-    document.execCommand('copy');
-    showToast('コピーしました。', 'success');
-  } catch (e) {
-    showToast('コピーに失敗しました。手動でコピーしてください。', 'error');
+    textarea.select();
+    copied = document.execCommand('copy');
+  } catch (_) { /* Clipboard access may be blocked by an embedding page. */ }
+  if (copied) {
+    row.hidden = wasHidden;
+    showToast(() => I18n.t('view.copied'), 'success');
+    window.getSelection().removeAllRanges();
+  } else {
+    showToast(() => I18n.t('view.copyError'), 'error');
   }
-  window.getSelection().removeAllRanges();
 }
 </script>

@@ -807,6 +807,13 @@ function getI18nJson_(scope) {
   });
 }
 
+// Compatibility detail for older RPC clients. Only use with fixed, non-personal validation text.
+class RpcValidationError_ extends Error {}
+
+function rpcErrorText_(error, fallback) {
+  return error instanceof RpcValidationError_ ? error.message : fallback;
+}
+
 // 空文字を返す式は空欄ではない。未知の見出しとして補修対象から外す。
 function readSheetHeaders_(sheet, width) {
   const range = sheet.getRange(1, 1, 1, width);
@@ -1104,7 +1111,7 @@ function syncHotspotFolderUrlConfig_(folderId, sheet, structure) {
       : { removed: 0, warnings: [] };
     return { success: true, url: url, warnings: cleanup.warnings, removedLegacyRows: cleanup.removed };
   } catch (e) {
-    console.error('HotspotフォルダURLのconfig同期エラー:', e && e.message ? e.message : e);
+    console.error('HotspotフォルダURLのconfig同期エラー');
     return {
       success: false,
       url: url,
@@ -1543,20 +1550,14 @@ function readSceneRows_(sheet) {
  * setupSheets用の安全なscenes補修。
  * IDなし実データまたは重複IDがあれば移動せず、そうでなければID行だけを順序どおり上へ詰める。
  */
-function repairScenesDataRows_(sheet) {
+function repairScenesDataRows_(sheet, t) {
   const snapshot = readSceneRows_(sheet);
   const warnings = [];
   if (snapshot.orphanRowNumbers.length > 0) {
-    warnings.push(
-      'DriveファイルIDなしの実データ行があるため、scenesの自動移動を行いませんでした（行: ' +
-      snapshot.orphanRowNumbers.join(', ') + '）。'
-    );
+    warnings.push(t('server.scenesOrphans', { rows: snapshot.orphanRowNumbers.join(', ') }));
   }
   if (snapshot.duplicateFileIds.length > 0) {
-    warnings.push(
-      '重複ファイルIDがあるため、scenesの自動移動を行いませんでした: ' +
-      snapshot.duplicateFileIds.join(', ')
-    );
+    warnings.push(t('server.scenesDuplicates'));
   }
   if (warnings.length > 0) {
     applyScenesDataValidations_(sheet);
@@ -1580,11 +1581,7 @@ function repairScenesDataRows_(sheet) {
   });
 
   if (movingFormulaRows.length > 0) {
-    warnings.push(
-      '数式を含む行を移動する必要があるため、scenesの自動移動を行いませんでした（行: ' +
-      movingFormulaRows.map(function(plan) { return plan.rowNumber; }).join(', ') +
-      '）。既存の数式と参照先は変更していません。'
-    );
+    warnings.push(t('server.scenesFormulas', { rows: movingFormulaRows.map(plan => plan.rowNumber).join(', ') }));
     const trailingRowCount = Math.max(snapshot.physicalLastRow - snapshot.logicalLastRow, 0);
     if (trailingRowCount > 0) {
       sheet.getRange(
@@ -1813,16 +1810,16 @@ function normalizeSceneNameForSave_(requestedName, originalFileName, mimeType) {
   const original = String(originalFileName || '').trim();
   const extensionInfo = getSupportedImageExtension_(original);
   if (!extensionInfo) {
-    throw new Error('元のDrive名に対応画像拡張子がないため、名前を変更できません。');
+    throw new RpcValidationError_('元のDrive名に対応画像拡張子がないため、名前を変更できません。');
   }
   if (String(mimeType || '').trim().toLowerCase() !== extensionInfo.mimeType) {
-    throw new Error('元のDrive名の拡張子とMIMEタイプが一致しません。');
+    throw new RpcValidationError_('元のDrive名の拡張子とMIMEタイプが一致しません。');
   }
 
   let baseName = String(requestedName == null ? '' : requestedName).trim();
-  if (!baseName) throw new Error('名前を空にはできません。');
+  if (!baseName) throw new RpcValidationError_('名前を空にはできません。');
   if (/[\u0000-\u001f\u007f-\u009f]/.test(baseName)) {
-    throw new Error('名前に制御文字は使用できません。');
+    throw new RpcValidationError_('名前に制御文字は使用できません。');
   }
 
   const originalBaseName = original.slice(0, -extensionInfo.extension.length);
@@ -1835,14 +1832,14 @@ function normalizeSceneNameForSave_(requestedName, originalFileName, mimeType) {
     if (extensionLikeMatch) {
       const requestedExtension = String(extensionLikeMatch[1] || '').toLowerCase();
       if (requestedExtension !== extensionInfo.normalizedExtension) {
-        throw new Error('元の画像と異なる拡張子は指定できません。');
+        throw new RpcValidationError_('元の画像と異なる拡張子は指定できません。');
       }
       baseName = baseName.slice(0, -extensionLikeMatch[0].length).trim();
     }
   }
-  if (!baseName) throw new Error('名前を空にはできません。');
+  if (!baseName) throw new RpcValidationError_('名前を空にはできません。');
   if (/[\u0000-\u001f\u007f-\u009f]/.test(baseName)) {
-    throw new Error('名前に制御文字は使用できません。');
+    throw new RpcValidationError_('名前に制御文字は使用できません。');
   }
 
   return {
@@ -1862,47 +1859,47 @@ function normalizeSceneNameForSave_(requestedName, originalFileName, mimeType) {
  */
 function getEditableSceneContext_(fileId, options) {
   const targetId = String(fileId || '').trim();
-  if (!targetId) throw new Error('ファイルIDが指定されていません。');
+  if (!targetId) throw new RpcValidationError_('ファイルIDが指定されていません。');
 
   const opts = options || {};
   const config = opts.appConfig || getAppConfig_();
   const rootFolderId = extractDriveFolderId_(config[IMAGE_DRIVE_URL_CONFIG_KEY] || '') || '';
-  if (!rootFolderId) throw new Error('IMAGE_DRIVE_URLに有効なルートフォルダが設定されていません。');
+  if (!rootFolderId) throw new RpcValidationError_('IMAGE_DRIVE_URLに有効なルートフォルダが設定されていません。');
 
   const scenesSheet = opts.scenesSheet || getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
-  if (!scenesSheet) throw new Error('scenesシートに対象画像が登録されていません。');
+  if (!scenesSheet) throw new RpcValidationError_('scenesシートに対象画像が登録されていません。');
   const snapshot = opts.snapshot || readSceneRows_(scenesSheet);
   if (opts.profile) opts.profile.mark('sceneRowsMs');
   if ((snapshot.duplicateFileIds || []).indexOf(targetId) !== -1) {
-    throw new Error('scenesシートに対象ファイルIDの重複があります。先に重複を解消してください。');
+    throw new RpcValidationError_('scenesシートに対象ファイルIDの重複があります。先に重複を解消してください。');
   }
   const scene = snapshot.byFileId[targetId];
-  if (!scene) throw new Error('scenesシートに対象画像が登録されていません。');
+  if (!scene) throw new RpcValidationError_('scenesシートに対象画像が登録されていません。');
 
   const sceneParentFolderId = String(scene.parentFolderId || '').trim();
   if (!sceneParentFolderId || !isDriveFolderWithinRoot_(sceneParentFolderId, rootFolderId)) {
-    throw new Error('対象シーンは設定済みルートフォルダの配下ではありません。');
+    throw new RpcValidationError_('対象シーンは設定済みルートフォルダの配下ではありません。');
   }
 
   const file = DriveApp.getFileById(targetId);
   if (opts.profile) opts.profile.mark('registeredParentMs');
   if (String(file.getId() || '').trim() !== targetId) {
-    throw new Error('DriveファイルIDがscenesの登録内容と一致しません。');
+    throw new RpcValidationError_('DriveファイルIDがscenesの登録内容と一致しません。');
   }
   if (IMAGE_MIME_TYPES.indexOf(String(file.getMimeType() || '')) === -1) {
-    throw new Error('対象ファイルは対応画像形式ではありません。');
+    throw new RpcValidationError_('対象ファイルは対応画像形式ではありません。');
   }
 
   const parentFolderIds = getFileParentFolderIds_(file);
   if (opts.profile) opts.profile.mark('fileMetadataMs');
   if (parentFolderIds.indexOf(sceneParentFolderId) === -1) {
-    throw new Error('Drive上の親フォルダとscenesの親フォルダが一致しません。一覧を同期してください。');
+    throw new RpcValidationError_('Drive上の親フォルダとscenesの親フォルダが一致しません。一覧を同期してください。');
   }
   const hasParentWithinRoot = parentFolderIds.some(function(parentFolderId) {
     return isDriveFolderWithinRoot_(parentFolderId, rootFolderId);
   });
   if (!hasParentWithinRoot) {
-    throw new Error('対象Driveファイルは設定済みルートフォルダの配下ではありません。');
+    throw new RpcValidationError_('対象Driveファイルは設定済みルートフォルダの配下ではありません。');
   }
 
   if (opts.profile) opts.profile.mark('actualParentMs');
@@ -1952,8 +1949,8 @@ function getSceneSettings(payload) {
     const context = getEditableSceneContext_(fileId);
     return { success: true, scene: buildEditableSceneResult_(context) };
   } catch (e) {
-    console.error('[scene-settings] stage=get:', e && e.message ? e.message : e);
-    return { success: false, error: e && e.message ? e.message : 'シーン設定を取得できませんでした。' };
+    console.error('[scene-settings] stage=get');
+    return { success: false, errorCode: 'SCENE_UNAVAILABLE', error: rpcErrorText_(e, 'シーン設定を取得できませんでした。') };
   }
 }
 
@@ -1987,24 +1984,24 @@ function updateSceneSettings(payload) {
     validatedContext = getEditableSceneContext_(req.fileId);
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('[scene-settings] fileId=' + String(req.fileId || '') + ' stage=validate-target:', e && e.message ? e.message : e);
-    return { success: false, error: e && e.message ? e.message : '対象シーンを確認できませんでした。' };
+    console.error('[scene-settings] stage=validate-target');
+    return { success: false, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, '対象シーンを確認できませんでした。') };
   }
 
   const requestedType = normalizeSceneType_(req.type);
   if (!requestedType) {
-    return { success: false, error: '種別は360または2Dを指定してください。' };
+    return { success: false, errorCode: 'SAVE_FAILED', error: '種別は360または2Dを指定してください。' };
   }
   const validatedCurrentType = normalizeSceneType_(validatedContext.scene.type) || SCENE_TYPE_360;
   try {
     if (requestedType !== validatedCurrentType && hasStoredHotspotsForScene_(validatedContext.fileId)) {
       return {
         success: false,
-        error: '保存済みのホットスポットがあるため、シーン種別を360と2Dの間で変更できません。先にホットスポットを削除してください。'
+        errorCode: 'SAVE_FAILED', error: '保存済みのホットスポットがあるため、シーン種別を360と2Dの間で変更できません。先にホットスポットを削除してください。'
       };
     }
   } catch (e) {
-    return { success: false, error: e && e.message ? e.message : 'ホットスポットを確認できませんでした。' };
+    return { success: false, errorCode: 'SAVE_FAILED', error: 'ホットスポットを確認できませんでした。' };
   }
 
   const hasRequestedName = Object.prototype.hasOwnProperty.call(req, 'name');
@@ -2017,7 +2014,7 @@ function updateSceneSettings(payload) {
         validatedContext.file.getMimeType()
       );
     } catch (e) {
-      return { success: false, error: e && e.message ? e.message : '名前が不正です。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, '名前が不正です。') };
     }
   }
 
@@ -2027,12 +2024,12 @@ function updateSceneSettings(payload) {
   let manualNorthOffset = null;
   if (requestedType === SCENE_TYPE_360 && hasNorthOffsetMode) {
     if (['auto', 'manual', 'none'].indexOf(northOffsetMode) === -1) {
-      return { success: false, error: '北方向補正モードが不正です。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: '北方向補正モードが不正です。' };
     }
     if (northOffsetMode === 'manual') {
       manualNorthOffset = normalizeManualNorthOffset_(req.northOffset);
       if (manualNorthOffset == null) {
-        return { success: false, error: '手動northOffsetは0以上360未満の有限数を指定してください。' };
+        return { success: false, errorCode: 'SAVE_FAILED', error: '手動northOffsetは0以上360未満の有限数を指定してください。' };
       }
     }
   }
@@ -2071,16 +2068,13 @@ function updateSceneSettings(payload) {
           context.file.setName(validatedName.fullName);
           driveUpdated = true;
         } catch (driveError) {
-          console.error(
-            '[scene-settings] fileId=' + context.fileId + ' stage=rename-drive:',
-            driveError && driveError.message ? driveError.message : driveError
-          );
+          console.error('[scene-settings] stage=rename-drive');
           return {
             success: false,
             partialSuccess: false,
             driveUpdated: false,
             sceneUpdated: false,
-            error: '名前の変更に失敗しました。scenesの設定は変更していません。'
+            errorCode: 'SAVE_FAILED', error: '名前の変更に失敗しました。scenesの設定は変更していません。'
           };
         }
       }
@@ -2118,10 +2112,7 @@ function updateSceneSettings(payload) {
     } catch (sceneError) {
       if (!driveUpdated) throw sceneError;
       warnings.push('Drive名は変更済みですが、scenesの設定更新に失敗しました。次回同期で表示名を修復できます。');
-      console.error(
-        '[scene-settings] fileId=' + context.fileId + ' stage=update-scenes-after-drive:',
-        sceneError && sceneError.message ? sceneError.message : sceneError
-      );
+      console.error('[scene-settings] stage=update-scenes-after-drive');
       updatedScene = Object.assign({}, context.scene, {
         displayName: String(context.file.getName() || validatedName.fullName),
         driveUpdatedAt: context.file.getLastUpdated ? context.file.getLastUpdated() : context.scene.driveUpdatedAt
@@ -2129,14 +2120,14 @@ function updateSceneSettings(payload) {
     }
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('[scene-settings] fileId=' + String(req.fileId || '') + ' stage=update:', e && e.message ? e.message : e);
+    console.error('[scene-settings] stage=update');
     if (!driveUpdated) {
       return {
         success: false,
         partialSuccess: false,
         driveUpdated: false,
         sceneUpdated: false,
-        error: e && e.message ? e.message : 'シーン設定を更新できませんでした。'
+        errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, 'シーン設定を更新できませんでした。')
       };
     }
     warnings.push('Drive名は変更済みですが、scenesの設定更新に失敗しました。次回同期で表示名を修復できます。');
@@ -2195,14 +2186,11 @@ function setHomeSceneInternal_(fileId, options) {
     const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
     const snapshot = readSceneRows_(scenesSheet);
     if ((snapshot.duplicateFileIds || []).length > 0) {
-      throw new Error(
-        'scenesシートにファイルIDの重複があります。ホーム設定の前に重複を解消してください: ' +
-        snapshot.duplicateFileIds.join(', ')
-      );
+      throw new RpcValidationError_('scenesシートにファイルIDの重複があります。ホーム設定の前に重複を解消してください。');
     }
     context = getEditableSceneContext_(targetId, { scenesSheet: scenesSheet, snapshot: snapshot });
     if (String(context.scene.parentFolderId || '') !== context.rootFolderId) {
-      throw new Error('ホームに設定できるのはルートフォルダ直下の画像だけです。サブフォルダ画像は指定できません。');
+      throw new RpcValidationError_('ホームに設定できるのはルートフォルダ直下の画像だけです。サブフォルダ画像は指定できません。');
     }
 
     const updates = [];
@@ -2254,8 +2242,8 @@ function setHomeScene(payload) {
     return setHomeSceneInternal_(fileId, { payload });
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('[scene-home] fileId=' + String(fileId || '') + ' stage=update:', e && e.message ? e.message : e);
-    return { success: false, error: e && e.message ? e.message : 'ホームシーンを更新できませんでした。' };
+    console.error('[scene-home] stage=update');
+    return { success: false, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, 'ホームシーンを更新できませんでした。') };
   }
 }
 
@@ -2274,22 +2262,22 @@ function reorderScenes(payload) {
     requireAction_('reorderScenes', payload);
 
     if (typeof request.folderId !== 'string' || !request.folderId.trim()) {
-      throw new Error('並び替え対象のフォルダIDが指定されていません。');
+      throw new RpcValidationError_('並び替え対象のフォルダIDが指定されていません。');
     }
     const folderId = request.folderId.trim();
     if (!Array.isArray(request.orderedFileIds) || request.orderedFileIds.length === 0) {
-      throw new Error('並び替え対象の画像ID一覧が指定されていません。');
+      throw new RpcValidationError_('並び替え対象の画像ID一覧が指定されていません。');
     }
 
     const orderedFileIds = [];
     const requestedIdSet = {};
     request.orderedFileIds.forEach(function(rawFileId) {
       if (typeof rawFileId !== 'string' || !rawFileId.trim()) {
-        throw new Error('画像ID一覧に空または不正な値が含まれています。');
+        throw new RpcValidationError_('画像ID一覧に空または不正な値が含まれています。');
       }
       const fileId = rawFileId.trim();
       if (requestedIdSet[fileId]) {
-        throw new Error('画像ID一覧に重複があります: ' + fileId);
+        throw new RpcValidationError_('画像ID一覧に重複があります。');
       }
       requestedIdSet[fileId] = true;
       orderedFileIds.push(fileId);
@@ -2299,7 +2287,7 @@ function reorderScenes(payload) {
       getAppConfig_()[IMAGE_DRIVE_URL_CONFIG_KEY] || ''
     ) || '';
     if (!rootFolderId || !isDriveFolderWithinRoot_(folderId, rootFolderId)) {
-      throw new Error('並び替え対象のフォルダは設定済みルートフォルダの配下ではありません。');
+      throw new RpcValidationError_('並び替え対象のフォルダは設定済みルートフォルダの配下ではありません。');
     }
 
     const driveListing = listDriveFolderItems_(folderId);
@@ -2309,28 +2297,25 @@ function reorderScenes(payload) {
     const currentIdSet = {};
     currentFileIds.forEach(function(fileId) { currentIdSet[fileId] = true; });
     if (orderedFileIds.length !== currentFileIds.length) {
-      throw new Error('送信された画像一覧が現在のフォルダ直下の画像一覧と一致しません。');
+      throw new RpcValidationError_('送信された画像一覧が現在のフォルダ直下の画像一覧と一致しません。');
     }
     orderedFileIds.forEach(function(fileId) {
       if (!currentIdSet[fileId]) {
-        throw new Error('並び替え対象外の画像IDが含まれています: ' + fileId);
+        throw new RpcValidationError_('並び替え対象外の画像IDが含まれています。');
       }
     });
 
     const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
-    if (!scenesSheet) throw new Error('scenesシートが見つかりません。シーン一覧を再読み込みしてください。');
+    if (!scenesSheet) throw new RpcValidationError_('scenesシートが見つかりません。シーン一覧を再読み込みしてください。');
     const snapshot = readSceneRows_(scenesSheet);
     if ((snapshot.duplicateFileIds || []).length > 0) {
-      throw new Error(
-        'scenesシートにファイルIDの重複があります。並び替えの前に重複を解消してください: ' +
-        snapshot.duplicateFileIds.join(', ')
-      );
+      throw new RpcValidationError_('scenesシートにファイルIDの重複があります。並び替えの前に重複を解消してください。');
     }
 
     const targetRows = orderedFileIds.map(function(fileId) {
       const scene = snapshot.byFileId[fileId];
       if (!scene || String(scene.parentFolderId || '') !== folderId) {
-        throw new Error('対象画像のscenes行が現在のフォルダと一致しません: ' + fileId);
+        throw new RpcValidationError_('対象画像のscenes行が現在のフォルダと一致しません。');
       }
       return scene.rowNumber;
     });
@@ -2372,11 +2357,8 @@ function reorderScenes(payload) {
     };
   } catch (e) {
     rethrowAccessError_(e);
-    console.error(
-      '[scene-reorder] folderId=' + String(request.folderId || '') + ' stage=update:',
-      e && e.message ? e.message : e
-    );
-    return { success: false, error: e && e.message ? e.message : 'シーンの並び順を保存できませんでした。' };
+    console.error('[scene-reorder] stage=update');
+    return { success: false, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, 'シーンの並び順を保存できませんでした。') };
   } finally {
     if (lock) lock.releaseLock();
   }
@@ -3096,7 +3078,7 @@ function getOrExtractNorthOffset_(fileId, file, validatedAccess) {
   try {
     updateExistingSceneNorthOffset_(targetId, northOffset, northOffset == null ? 'none' : 'xmp');
   } catch (cacheError) {
-    console.warn('northOffsetのscenes保存をスキップしました:', cacheError.message);
+    console.warn('northOffsetのscenes保存をスキップしました');
   }
   return northOffset;
 }
@@ -3106,21 +3088,74 @@ function getOrExtractNorthOffset_(fileId, file, validatedAccess) {
 //  スプレッドシートメニュー（onOpen トリガー）
 // ============================================================
 
-/**
- * スプレッドシートを開いたときにカスタムメニューを追加する。
- */
+const MENU_LANGUAGE_KEY = 'hemisphere.language';
+const MENU_NAME = 'Hemisphere';
+
+function menuLanguage_() {
+  try {
+    return PropertiesService.getUserProperties().getProperty(MENU_LANGUAGE_KEY) === 'ja' ? 'ja' : 'en';
+  } catch (_) {
+    return 'en';
+  }
+}
+
+function menuTranslator_(messages = getMessages_('server', menuLanguage_())) {
+  return (id, params) => formatI18nMessage_(messages[id], params);
+}
+
 function onOpen() {
+  buildMenu_(menuLanguage_(), getI18nBundle_('server'));
+}
+
+function buildMenu_(language, { en, pack }) {
+  const japanese = pack && language === 'ja';
+  const t = menuTranslator_(japanese ? pack.messages : en);
+  const menu = SpreadsheetApp.getUi().createMenu(MENU_NAME)
+    .addItem(t('server.setup'), 'setupSheets')
+    .addSeparator()
+    .addItem(t('server.inspect'), 'inspectMemberMigration_')
+    .addItem(t('server.migrate'), 'migrateMembers_')
+    .addSeparator()
+    .addItem(t('server.createSheet'), 'createStudentSheetFromMenu')
+    .addItem(t('server.updateLists'), 'updateStudentSheetDropdownsFromMenu')
+    .addItem(t('server.import'), 'bulkImportStudentSheetFromMenu');
+  if (pack) {
+    menu.addSeparator().addItem(t('server.language', { language: japanese ? 'English' : pack.label }),
+      japanese ? 'useEnglishMenu_' : 'useJapaneseMenu_');
+  }
+  menu.addToUi();
+}
+
+function useEnglishMenu_() { setMenuLanguage_('en'); }
+function useJapaneseMenu_() { setMenuLanguage_('ja'); }
+
+function setMenuLanguage_(language) {
+  const bundle = getI18nBundle_('server');
+  if (!bundle.pack) return buildMenu_('en', bundle);
   const ui = SpreadsheetApp.getUi();
-  ui.createMenu('設定')
-    .addItem('初期設定・更新', 'setupSheets')
-    .addSeparator()
-    .addItem('移行前の点検（読取のみ）', 'inspectMemberMigration_')
-    .addItem('既存ツアーを移行・再開', 'migrateMembers_')
-    .addSeparator()
-    .addItem('一括入力用スプシを作成', 'createStudentSheetFromMenu')
-    .addItem('一括入力用スプシを更新', 'updateStudentSheetDropdownsFromMenu')
-    .addItem('一括入力データを取り込む', 'bulkImportStudentSheetFromMenu')
-    .addToUi();
+  try {
+    PropertiesService.getUserProperties().setProperty(MENU_LANGUAGE_KEY, language);
+  } catch (_) {
+    const t = menuTranslator_(menuLanguage_() === 'ja' ? bundle.pack.messages : bundle.en);
+    ui.alert(MENU_NAME, t('server.languageFailed'), ui.ButtonSet.OK);
+    return;
+  }
+  buildMenu_(language, bundle);
+}
+
+// Only known denial codes can cross the menu boundary. Never display service exceptions.
+function menuErrorCode_(error) {
+  const code = error && error.message;
+  return ['OWNER_ONLY', 'IDENTITY_UNAVAILABLE', 'EDIT_FORBIDDEN', 'ACCOUNT_CHANGED',
+    'ACCESS_CHECK_FAILED', 'ROSTER_CHANGED', 'MIGRATION_REQUIRED'].includes(code) ? code : '';
+}
+
+function installerFailure_(error, t, fallback) {
+  const code = menuErrorCode_(error);
+  if (!code) return new Error(t(fallback));
+  const id = code === 'MIGRATION_REQUIRED' ? 'server.migrationRequired'
+    : code === 'ROSTER_CHANGED' ? 'server.checkRoster' : 'server.installerOnly';
+  return new Error(code + ': ' + t(id));
 }
 
 // ============================================================
@@ -3147,14 +3182,14 @@ function migrateLegacyNorthOffsets_(configSheet, scenesSheet, configRowsSnapshot
     const fileId = row.key.slice('NORTH_'.length).trim();
     const rawValue = String(row.value == null ? '' : row.value).trim();
     if (!fileId) {
-      warnings.push(row.key + ': DriveファイルIDが空のため移行しませんでした。');
+      warnings.push('server.northMissing');
       return;
     }
 
     const isNone = rawValue.toUpperCase() === 'NONE';
     const number = isNone ? null : toFiniteNumber_(rawValue);
     if (!isNone && number == null) {
-      warnings.push(row.key + ': 値「' + rawValue + '」が不正なためconfigに残しました。');
+      warnings.push('server.northInvalid');
       return;
     }
 
@@ -3164,14 +3199,13 @@ function migrateLegacyNorthOffsets_(configSheet, scenesSheet, configRowsSnapshot
         ? existing.northOffset == null
         : existing.northOffset === number;
       if (!sameManualValue) {
-        warnings.push(row.key + ': scenesのmanual値を保護するためconfigに残しました。');
+        warnings.push('server.northManual');
         return;
       }
     }
 
     candidates.push({
       rowNumber: row.rowNumber,
-      key: row.key,
       fileId: fileId,
       isNone: isNone,
       number: number
@@ -3199,7 +3233,7 @@ function migrateLegacyNorthOffsets_(configSheet, scenesSheet, configRowsSnapshot
     if (verified) {
       verifiedRows.push(candidate.rowNumber);
     } else {
-      warnings.push(candidate.key + ': scenes側の保存結果を確認できないためconfigに残しました。');
+      warnings.push('server.northUnverified');
     }
   });
 
@@ -3227,142 +3261,125 @@ function checkNewTour_(ss) {
     return sheet && sheet.getLastRow() > 1;
   });
   if (rows.length || keys.length || hasReferences || configured || hasData) {
-    throw new Error('MIGRATION_REQUIRED: 新規設置中に既存データを検出しました。親シートとバックアップを確認してください。');
+    throw new Error('MIGRATION_REQUIRED');
   }
   if (pendingMemberIssues_(ss).length) throw new Error('ROSTER_CHANGED');
 }
 
 /** 新規設置または移行済みの親シートの補修。旧版からの切替は移行メニューだけで行う。 */
 function setupSheets() {
-  const { binding } = verifyInstaller_();
-  const updating = binding.mode === 'members';
-  if (!updating && binding.source !== 'new') {
-    throw new Error('MIGRATION_REQUIRED: 設定メニューから「移行前の点検（読取のみ）」を実行してください。');
-  }
-  // 初回の登録だけは bindInstaller_ 自身がロックを取得する。
-  if (binding.mode === 'unbound') bindInstaller_();
-
-  const ui = SpreadsheetApp.getUi();
-  const msgs = [];
-  const lock = acquireLock_();
+  const t = menuTranslator_();
   try {
-    const { ss, binding: current } = verifyInstaller_();
-    if (installerRecord_(current) !== installerRecord_(binding) || updating !== (current.mode === 'members')) {
-      throw new Error('IDENTITY_UNAVAILABLE');
+    const { binding } = verifyInstaller_();
+    const updating = binding.mode === 'members';
+    if (!updating && binding.source !== 'new') {
+      throw new Error('MIGRATION_REQUIRED');
     }
-    let configSheet = ss.getSheetByName(CONFIG_SHEET_NAME);
-    if (configSheet) configSheetFormat_(configSheet); // 旧キーの削除も列順の確認後に限る。
-    if (updating) {
-      // 更新では欠落した権限情報を空で作り直したり、設置者を再登録したりしない。
-      readMemberRoster_(ss);
-      readHotspotOwners_(ss);
-      removeLegacySettings_(ss);
-    } else {
-      checkNewTour_(ss);
-      prepareInstaller_('new');
-    }
+    // 初回の登録だけは bindInstaller_ 自身がロックを取得する。
+    if (binding.mode === 'unbound') bindInstaller_();
 
-    // ---- config シート ----
-    const configExisted = !!configSheet;
-    let configRepair;
-    if (!configSheet) {
-      configSheet = ss.insertSheet(CONFIG_SHEET_NAME);
-      configRepair = initializeConfigSheet_(configSheet);
-    } else {
-      configRepair = repairConfigSheet_(configSheet);
-    }
-    msgs.push(configExisted
-      ? '✅ 「config」シートの既存値を保持して不足項目と順序を補修しました。'
-      : '✅ 「config」シートを作成しました。');
-    if (configRepair.removedDuplicateKeys.length > 0) {
-      msgs.push('⚠️ configの重複基本項目を1行へ統合しました: ' + configRepair.removedDuplicateKeys.join(', '));
-    }
-    const hasOfficialHotspotFolder = !!(
-      getOfficialHotspotFolderId_() ||
-      getOfficialHotspotPhotoFolderId_() ||
-      getOfficialHotspotAudioFolderId_() ||
-      String(PropertiesService.getScriptProperties().getProperty(HOTSPOT_FOLDER_MIGRATION_STATE_KEY) || '').trim()
-    );
-    if (hasOfficialHotspotFolder) {
-      try {
-        const hotspotStructure = getHotspotFolderStructure_(true, configSheet);
-        msgs.push('✅ Hemisphere Hotspot/photos/audioの構成を検証・補修し、configのHOTSPOT_FOLDER_URLを同期しました。');
-        (hotspotStructure.warnings || []).forEach(function(warning) { msgs.push('⚠️ ' + warning); });
-      } catch (hotspotFolderError) {
-        msgs.push('⚠️ Hotspot添付フォルダ構成を安全に検証・移行できませんでした。既存データは置き換えていません。');
-        console.error(
-          'setupSheets Hotspotフォルダ検証・移行エラー:',
-          hotspotFolderError && hotspotFolderError.message ? hotspotFolderError.message : hotspotFolderError
-        );
+    const ui = SpreadsheetApp.getUi();
+    const msgs = [];
+    const lock = acquireLock_();
+    try {
+      const { ss, binding: current } = verifyInstaller_();
+      if (installerRecord_(current) !== installerRecord_(binding) || updating !== (current.mode === 'members')) {
+        throw new Error('IDENTITY_UNAVAILABLE');
       }
-    } else {
-      const emptyFolderSync = syncHotspotFolderUrlConfig_('', configSheet, null);
-      if (!emptyFolderSync.success) msgs.push('⚠️ ' + emptyFolderSync.warning);
-    }
-    const configRows = readConfigRows_(configSheet);
-
-    const studentReferenceRepair = repairStudentSheetUrlConfigFromProperty_(configSheet, configRows);
-    if (studentReferenceRepair.repaired) {
-      msgs.push('✅ 正式なSTUDENT_SHEET_IDからconfigのSTUDENT_SHEET_URLを修復しました。');
-    } else if (studentReferenceRepair.warning) {
-      msgs.push('⚠️ STUDENT_SHEET_URLの修復をスキップしました: ' + studentReferenceRepair.warning);
-    }
-
-    // ---- info シート ----
-    let infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
-    if (!infoSheet) {
-      infoSheet = ss.insertSheet(INFO_SHEET_NAME);
-      applyInfoSheetSchema_(infoSheet);
-      msgs.push('✅ 「info」シートを作成しました。');
-    } else {
-      const infoMigration = migrateSheetIfNeeded_(infoSheet);
-      if (infoMigration.warning) {
-        msgs.push('⚠️ ' + infoMigration.warning + ' 既存データは変更していません。');
+      let configSheet = ss.getSheetByName(CONFIG_SHEET_NAME);
+      if (configSheet) configSheetFormat_(configSheet); // 旧キーの削除も列順の確認後に限る。
+      if (updating) {
+        // 更新では欠落した権限情報を空で作り直したり、設置者を再登録したりしない。
+        readMemberRoster_(ss);
+        readHotspotOwners_(ss);
+        removeLegacySettings_(ss);
       } else {
-        msgs.push('✅ 「info」シートの既存行を保持してスキーマを確認・補修しました。');
+        checkNewTour_(ss);
+        prepareInstaller_('new');
       }
+
+      // ---- config シート ----
+      const configExisted = !!configSheet;
+      let configRepair;
+      if (!configSheet) {
+        configSheet = ss.insertSheet(CONFIG_SHEET_NAME);
+        configRepair = initializeConfigSheet_(configSheet);
+      } else {
+        configRepair = repairConfigSheet_(configSheet);
+      }
+      msgs.push(t(configExisted ? 'server.configRepaired' : 'server.configCreated'));
+      if (configRepair.removedDuplicateKeys.length > 0) {
+        msgs.push(t('server.configDuplicates', { keys: configRepair.removedDuplicateKeys.join(', ') }));
+      }
+      const hasOfficialHotspotFolder = !!(
+        getOfficialHotspotFolderId_() ||
+        getOfficialHotspotPhotoFolderId_() ||
+        getOfficialHotspotAudioFolderId_() ||
+        String(PropertiesService.getScriptProperties().getProperty(HOTSPOT_FOLDER_MIGRATION_STATE_KEY) || '').trim()
+      );
+      if (hasOfficialHotspotFolder) {
+        try {
+          const hotspotStructure = getHotspotFolderStructure_(true, configSheet);
+          msgs.push(t('server.foldersChecked'));
+          if (hotspotStructure.warnings && hotspotStructure.warnings.length) msgs.push(t('server.foldersKept'));
+        } catch (_) {
+          msgs.push(t('server.foldersFailed'));
+        }
+      } else {
+        const emptyFolderSync = syncHotspotFolderUrlConfig_('', configSheet, null);
+        if (!emptyFolderSync.success) msgs.push(t('server.folderSyncFailed'));
+      }
+      const configRows = readConfigRows_(configSheet);
+
+      const studentReferenceRepair = repairStudentSheetUrlConfigFromProperty_(configSheet, configRows);
+      if (studentReferenceRepair.repaired) {
+        msgs.push(t('server.studentRepaired'));
+      } else if (studentReferenceRepair.warning) {
+        msgs.push(t('server.studentSkipped'));
+      }
+
+      // ---- info シート ----
+      let infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
+      if (!infoSheet) {
+        infoSheet = ss.insertSheet(INFO_SHEET_NAME);
+        applyInfoSheetSchema_(infoSheet);
+        msgs.push(t('server.infoCreated'));
+      } else {
+        const infoMigration = migrateSheetIfNeeded_(infoSheet);
+        msgs.push(t(infoMigration.warning ? 'server.infoSkipped' : 'server.infoChecked'));
+      }
+
+      // ---- scenes シートとNORTH移行 ----
+      const scenesExisted = !!ss.getSheetByName(SCENES_SHEET_NAME);
+      const scenesSheet = getOrCreateScenesSheet_();
+      msgs.push(t(scenesExisted ? 'server.scenesChecked' : 'server.scenesCreated'));
+      const scenesDataRepair = repairScenesDataRows_(scenesSheet, t);
+      if (scenesDataRepair.moved > 0) {
+        msgs.push(t('server.scenesMoved', { count: scenesDataRepair.moved }));
+      } else if (scenesDataRepair.clearedRows > 0) {
+        msgs.push(t('server.scenesCleared'));
+      }
+      msgs.push(...scenesDataRepair.warnings);
+      const northMigration = migrateLegacyNorthOffsets_(configSheet, scenesSheet, configRows);
+      if (northMigration.migrated > 0) {
+        msgs.push(t('server.northMoved', { count: northMigration.migrated }));
+      }
+      for (const id of new Set(northMigration.warnings)) msgs.push(t(id));
+
+      if (updating) {
+        SpreadsheetApp.flush();
+      } else {
+        initializeMemberSheets_(ss, 'new');
+      }
+    } finally {
+      lock.releaseLock();
     }
 
-    // ---- scenes シートとNORTH移行 ----
-    const scenesExisted = !!ss.getSheetByName(SCENES_SHEET_NAME);
-    const scenesSheet = getOrCreateScenesSheet_();
-    msgs.push(scenesExisted
-      ? '✅ 「scenes」シートの不足ヘッダーを補修しました。'
-      : '✅ 「scenes」シートを作成しました。');
-    const scenesDataRepair = repairScenesDataRows_(scenesSheet);
-    if (scenesDataRepair.moved > 0) {
-      msgs.push('✅ scenesの実データ行を順序どおり上へ' + scenesDataRepair.moved + '件詰め直しました。');
-    } else if (scenesDataRepair.clearedRows > 0) {
-      msgs.push('✅ scenesの空行に残っていた未チェックFALSE値を安全に消去しました。');
-    }
-    scenesDataRepair.warnings.forEach(function(warning) { msgs.push('⚠️ ' + warning); });
-    const northMigration = migrateLegacyNorthOffsets_(configSheet, scenesSheet, configRows);
-    if (northMigration.migrated > 0) {
-      msgs.push('✅ configのNORTH_行をscenesへ' + northMigration.migrated + '件移行しました。');
-    }
-    northMigration.warnings.forEach(function(warning) { msgs.push('⚠️ ' + warning); });
-    if (northMigration.duplicateFileIds.length > 0) {
-      msgs.push('⚠️ scenesに重複ファイルIDがあります（自動削除していません）: ' + northMigration.duplicateFileIds.join(', '));
-    }
-
-    if (updating) {
-      SpreadsheetApp.flush();
-    } else {
-      initializeMemberSheets_(ss, 'new');
-    }
-  } finally {
-    lock.releaseLock();
+    // UI表示中にLockServiceのロックを保持しない。
+    ui.alert(t('server.setupComplete'), msgs.join('\n') + '\n\n' + t('server.setupNext'), ui.ButtonSet.OK);
+  } catch (error) {
+    throw installerFailure_(error, t, 'server.setupFailed');
   }
-
-  // UI表示中にLockServiceのロックを保持しない。
-  ui.alert(
-    '初期設定',
-    msgs.join('\n') + '\n\n' +
-    '次のステップ:\n' +
-    '① configのIMAGE_DRIVE_URLに画像のGoogleドライブURLを入力してください。\n' +
-    '② ホットスポットはinfo、画像単位設定はscenesに保存されます。',
-    ui.ButtonSet.OK
-  );
 }
 // 旧版からの切替は非公開の親メニューだけで実行する。既存の作品には所有者を推定しない。
 function legacySettings_(ss) {
@@ -3400,7 +3417,7 @@ function pendingMemberIssues_(ss, requireHeaders) {
       if (name === 'hotspotOwners') readHotspotOwners_(ss);
       else readRosterRows_(ss, name);
     } catch (e) {
-      issues.push(name + ' の見出しまたは登録行を確認してください。');
+      issues.push(name);
     }
   }
   return issues;
@@ -3417,7 +3434,7 @@ function initializeMemberSheets_(ss, source) {
   SpreadsheetApp.flush();
 
   const { rows, keys } = legacySettings_(ss);
-  if (rows.length || keys.length) throw new Error('旧編集設定が残っています。移行前の点検を実行してください。');
+  if (rows.length || keys.length) throw new Error('MIGRATION_REQUIRED');
   if (pendingMemberIssues_(ss, true).length) throw new Error('ROSTER_CHANGED');
   activateInstaller_(source);
 }
@@ -3425,14 +3442,14 @@ function initializeMemberSheets_(ss, source) {
 function migrationSummary_(ss, source, mode) {
   const { rows, keys } = legacySettings_(ss);
   const issues = [];
-  if (mode === 'members') issues.push('移行済みです。');
-  else if (source !== 'legacy') issues.push('新規設置には「初期設定・更新」を使ってください。');
+  if (mode === 'members') issues.push('server.alreadyMigrated');
+  else if (source !== 'legacy') issues.push('server.newTour');
   else issues.push(...pendingMemberIssues_(ss));
 
   const info = ss.getSheetByName(INFO_SHEET_NAME);
   const scenes = ss.getSheetByName(SCENES_SHEET_NAME);
   if (info && info.getLastRow() && !hasReadableInfoSheetSchema_(info)) {
-    issues.push('info の見出しを確認してください。');
+    issues.push('info');
   }
   const lastScene = scenes && scenes.getLastRow();
   const sceneCount = lastScene > 1
@@ -3444,48 +3461,58 @@ function migrationSummary_(ss, source, mode) {
   };
 }
 
-function migrationMessage_(summary) {
-  return [
-    'シーン ' + summary.scenes + ' 件、スポット ' + summary.hotspots + ' 行',
-    '旧編集設定は config ' + summary.configKeys + ' 行、Script Properties ' + summary.propertyKeys + ' 件'
-  ].concat(summary.issues).join('\n');
+// Summary comparisons under lock use only counts, sheet names and stable issue IDs.
+function migrationMessage_(summary, t) {
+  const issues = summary.issues.map(issue => issue.startsWith('server.')
+    ? t(issue) : t('server.migrationSheet', { sheet: issue }));
+  return [t('server.migrationSummary', summary), ...issues].join('\n');
 }
 
 /** 読取専用。シート、メール、設置記録、キーの値は返さない。 */
 function inspectMemberMigration_() {
-  const { ss, source, mode } = inspectInstaller_();
-  const summary = migrationSummary_(ss, source, mode);
-  const ui = SpreadsheetApp.getUi();
-  const title = ['binding', 'migrating'].includes(mode) ? '移行前の点検（準備中）' : '移行前の点検';
-  ui.alert(title, migrationMessage_(summary), ui.ButtonSet.OK);
-  return summary;
+  const t = menuTranslator_();
+  try {
+    const { ss, source, mode } = inspectInstaller_();
+    const summary = migrationSummary_(ss, source, mode);
+    const ui = SpreadsheetApp.getUi();
+    const title = ['binding', 'migrating'].includes(mode) ? 'server.inspectionPending' : 'server.inspection';
+    ui.alert(t(title), migrationMessage_(summary, t), ui.ButtonSet.OK);
+    return summary;
+  } catch (error) {
+    throw installerFailure_(error, t, 'server.migrationFailed');
+  }
 }
 
 /** UIでの明示確認は毎回ロックの前。中断後も同じ親・スクリプト・設置者だけが再開できる。 */
 function migrateMembers_() {
-  const { ss, binding } = verifyInstaller_();
-  const summary = migrationSummary_(ss, binding.source, binding.mode);
-  if (summary.issues.length) throw new Error(summary.issues.join('\n'));
-  const ui = SpreadsheetApp.getUi();
-  const answer = ui.alert('既存ツアーを移行・再開', migrationMessage_(summary) + '\n\n' +
-    '親シート・配布版・共有範囲を確認し、非公開のバックアップを取りましたか？\n' +
-    'すべての旧デプロイを停止または更新し、旧URL・旧トークンの両方で保存できないことを確認しましたか？\n' +
-    'すべて確認した場合のみ「はい」を選んでください。旧編集設定を削除します。', ui.ButtonSet.YES_NO);
-  if (answer !== ui.Button.YES) return;
-
-  const lock = acquireLock_();
+  const t = menuTranslator_();
+  let summary;
   try {
-    const current = verifyInstaller_();
-    if (installerRecord_(current.binding) !== installerRecord_(binding) || current.binding.mode !== binding.mode) {
-      throw new Error('IDENTITY_UNAVAILABLE');
+    const { ss, binding } = verifyInstaller_();
+    summary = migrationSummary_(ss, binding.source, binding.mode);
+    if (summary.issues.length) throw new Error('EDIT_FORBIDDEN');
+    const ui = SpreadsheetApp.getUi();
+    const answer = ui.alert(t('server.migrate'), migrationMessage_(summary, t) + '\n\n' +
+      t('server.migrationConfirm'), ui.ButtonSet.YES_NO);
+    if (answer !== ui.Button.YES) return;
+
+    const lock = acquireLock_();
+    try {
+      const current = verifyInstaller_();
+      if (installerRecord_(current.binding) !== installerRecord_(binding) || current.binding.mode !== binding.mode) {
+        throw new Error('IDENTITY_UNAVAILABLE');
+      }
+      const checked = migrationSummary_(current.ss, current.binding.source, current.binding.mode);
+      if (JSON.stringify(checked) !== JSON.stringify(summary)) throw new Error('MIGRATION_REQUIRED');
+      initializeMemberSheets_(prepareInstaller_('legacy'), 'legacy');
+    } finally {
+      lock.releaseLock();
     }
-    const checked = migrationSummary_(current.ss, current.binding.source, current.binding.mode);
-    if (JSON.stringify(checked) !== JSON.stringify(summary)) throw new Error('移行前の点検をやり直してください。');
-    initializeMemberSheets_(prepareInstaller_('legacy'), 'legacy');
-  } finally {
-    lock.releaseLock();
+    ui.alert(t('server.migrationComplete'), t('server.migrationResult'), ui.ButtonSet.OK);
+  } catch (error) {
+    if (summary && summary.issues.length) throw new Error('EDIT_FORBIDDEN: ' + migrationMessage_(summary, t));
+    throw installerFailure_(error, t, 'server.migrationFailed');
   }
-  ui.alert('移行完了', '旧編集設定を削除し、設置者だけが編集できる状態にしました。', ui.ButtonSet.OK);
 }
 
 
@@ -3570,7 +3597,12 @@ function locateAudioVendorRegion_(appSource) {
  */
 function getAudioVendorBundle(payload) {
   requireAction_('getAudioVendorBundle', payload);
-  const appSource = HtmlService.createHtmlOutputFromFile('app').getContent();
+  let appSource;
+  try {
+    appSource = HtmlService.createHtmlOutputFromFile('app').getContent();
+  } catch (_) {
+    throw new Error('ATTACHMENT_UNAVAILABLE');
+  }
   const region = locateAudioVendorRegion_(appSource);
   return { version: AUDIO_VENDOR_VERSION, source: region.source };
 }
@@ -3633,30 +3665,31 @@ function getAppConfig_() {
  * @returns {{ imageUrl?: string, fileId?: string, imageName?: string, images?: Array<{id:string,name:string}>, error?: string }}
  */
 function getConfig(mode, forceRefresh) {
-  const appConfig     = getAppConfig_();
-  var execUrl = getConfiguredWebAppUrl_(appConfig);
-  const imageDriveUrl = appConfig['IMAGE_DRIVE_URL'] || '';
-
-  // URL未設定 → デモ画像
-  if (!imageDriveUrl) {
-    return { imageUrl: 'https://pannellum.org/images/alma.jpg', execUrl: execUrl };
-  }
-
-  const folderId = extractDriveFolderId_(imageDriveUrl);
-  if (folderId) {
-    const result = getConfigFromFolder_(folderId, {
-      forceRefresh: !!forceRefresh,
-      rootFolderId: folderId
-    });
-    result.execUrl = execUrl;
-    result.rootFolderId = folderId;
-    return result;
-  }
-
-  const fileId = extractDriveFileId_(imageDriveUrl);
-  if (!fileId) return { imageUrl: 'https://pannellum.org/images/alma.jpg', execUrl: execUrl };
-
+  let execUrl = '';
   try {
+    const appConfig = getAppConfig_();
+    execUrl = getConfiguredWebAppUrl_(appConfig);
+    const imageDriveUrl = appConfig['IMAGE_DRIVE_URL'] || '';
+
+    // URL未設定 → デモ画像
+    if (!imageDriveUrl) {
+      return { imageUrl: 'https://pannellum.org/images/alma.jpg', execUrl: execUrl };
+    }
+
+    const folderId = extractDriveFolderId_(imageDriveUrl);
+    if (folderId) {
+      const result = getConfigFromFolder_(folderId, {
+        forceRefresh: !!forceRefresh,
+        rootFolderId: folderId
+      });
+      result.execUrl = execUrl;
+      result.rootFolderId = folderId;
+      return result;
+    }
+
+    const fileId = extractDriveFileId_(imageDriveUrl);
+    if (!fileId) return { imageUrl: 'https://pannellum.org/images/alma.jpg', execUrl: execUrl };
+
     const file = DriveApp.getFileById(fileId);
     return {
       imageUrl: 'https://lh3.googleusercontent.com/d/' + fileId + '=s0',
@@ -3665,8 +3698,7 @@ function getConfig(mode, forceRefresh) {
       execUrl: execUrl
     };
   } catch (e) {
-    console.error('画像取得エラー:', e.message);
-    return { error: '画像の取得に失敗しました。ファイルIDまたは権限を確認してください。', execUrl: execUrl };
+    return { errorCode: 'CONFIG_UNAVAILABLE', error: '画像の取得に失敗しました。ファイルIDまたは権限を確認してください。', execUrl: execUrl };
   }
 }
 
@@ -3698,13 +3730,10 @@ function getConfigFromFolder_(folderId, options) {
     setCachedFolderList_(folderId, result);
     return result;
   } catch (e) {
-    const errorStage = e && e.sceneSyncStage ? e.sceneSyncStage : 'unknown';
-    console.error(
-      '[scene-sync] folderId=' + String(folderId || '') + ' stage=' + errorStage + ':',
-      e && e.message ? e.message : e
-    );
+    const errorStage = e && ['drive-list', 'scenes-sync'].includes(e.sceneSyncStage) ? e.sceneSyncStage : 'unknown';
+    console.error('[scene-sync] stage=' + errorStage);
     return {
-      error: 'フォルダまたはscenesの同期に失敗しました。フォルダID、権限、scenesシートを確認してください。',
+      errorCode: 'CONFIG_UNAVAILABLE', error: 'フォルダまたはscenesの同期に失敗しました。フォルダID、権限、scenesシートを確認してください。',
       errorStage: errorStage
     };
   } finally {
@@ -3764,7 +3793,7 @@ function isDriveFolderWithinRoot_(folderId, rootFolderId, parentIdsByFolder) {
  * @returns {{ images: Array, error?: string }}
  */
 function navigateToFolder(folderId, forceRefresh) {
-  if (!folderId) return { error: 'フォルダIDが指定されていません。' };
+  if (!folderId) return { errorCode: 'CONFIG_UNAVAILABLE', error: 'フォルダIDが指定されていません。' };
   let rootFolderId = '';
   try {
     rootFolderId = extractDriveFolderId_(getAppConfig_()[IMAGE_DRIVE_URL_CONFIG_KEY] || '') || '';
@@ -3772,22 +3801,19 @@ function navigateToFolder(folderId, forceRefresh) {
     rootFolderId = '';
   }
   if (!rootFolderId) {
-    return { error: '設定済みルートフォルダを確認できません。configを確認してください。' };
+    return { errorCode: 'CONFIG_UNAVAILABLE', error: '設定済みルートフォルダを確認できません。configを確認してください。' };
   }
   try {
     if (!isDriveFolderWithinRoot_(folderId, rootFolderId)) {
       console.warn(
-        '[scene-sync] folderId=' + String(folderId || '') + ' stage=folder-scope: configured root subtree rejected'
+        '[scene-sync] stage=folder-scope: configured root subtree rejected'
       );
-      return { error: '指定フォルダは設定済みルートフォルダの配下ではありません。' };
+      return { errorCode: 'CONFIG_UNAVAILABLE', error: '指定フォルダは設定済みルートフォルダの配下ではありません。' };
     }
   } catch (scopeError) {
-    console.error(
-      '[scene-sync] folderId=' + String(folderId || '') + ' stage=folder-scope:',
-      scopeError && scopeError.message ? scopeError.message : scopeError
-    );
+    console.error('[scene-sync] stage=folder-scope');
     return {
-      error: '指定フォルダの範囲確認に失敗しました。フォルダIDまたは権限を確認してください。',
+      errorCode: 'CONFIG_UNAVAILABLE', error: '指定フォルダの範囲確認に失敗しました。フォルダIDまたは権限を確認してください。',
       errorStage: 'drive-list'
     };
   }
@@ -4024,7 +4050,7 @@ function readSceneThumbnail_(fileId, persist, payload) {
 
 function getSceneThumbnail(fileId) {
   try { return readSceneThumbnail_(fileId, false); }
-  catch (error) { return { success: false, error: 'サムネイルを取得できませんでした。' }; }
+  catch (error) { return { success: false, errorCode: 'IMAGE_UNAVAILABLE', error: 'サムネイルを取得できませんでした。' }; }
 }
 
 /** Read-only experimental derivatives. Revalidate scene scope and source revision on every RPC. */
@@ -4075,7 +4101,7 @@ function getSceneProgressiveImage(fileId, kind) {
     const file = DriveApp.getFileById(matches[0].id);
     return { success:true, checksum:context.checksum, width:context.manifest.width, height:context.manifest.height,
       imageUrl:fileToDataUri_(file) };
-  } catch (error) { return { success:false, error:'比較用画像が未準備、変更済み、または取得できません。' }; }
+  } catch (error) { return { success:false, errorCode: 'IMAGE_UNAVAILABLE', error: '比較用画像が未準備、変更済み、または取得できません。' }; }
 }
 
 function getSceneTileBatch(request) {
@@ -4108,7 +4134,7 @@ function getSceneTileBatch(request) {
       tiles.push({index:indices[i], imageUrl:'data:image/jpeg;base64,' + Utilities.base64Encode(bytes)});
     });
     return {success:true, tiles:tiles, failed:failed};
-  } catch (error) { return {success:false, error:'分割画像を取得できませんでした。'}; }
+  } catch (error) { return {success:false, errorCode: 'IMAGE_UNAVAILABLE', error: '分割画像を取得できませんでした。'}; }
 }
 
 function prepareSceneThumbnail(payload) {
@@ -4117,7 +4143,7 @@ function prepareSceneThumbnail(payload) {
     return readSceneThumbnail_(payload.fileId, true, payload);
   } catch (error) {
     rethrowAccessError_(error);
-    return { success: false, error: 'サムネイルを準備できませんでした。' };
+    return { success: false, errorCode: 'IMAGE_UNAVAILABLE', error: 'サムネイルを準備できませんでした。' };
   }
 }
 
@@ -4136,7 +4162,7 @@ function getImageDeliveryProfile(fileId, nativeEncoding) {
     timings.totalMs = Date.now() - started;
     return { success: true, imageUrl: imageUrl, quality: preview ? 'fast' : 'original', timings: timings };
   } catch (error) {
-    return { success: false, error: '画像の取得に失敗しました。' };
+    return { success: false, errorCode: 'IMAGE_UNAVAILABLE', error: '画像の取得に失敗しました。' };
   }
 }
 
@@ -4150,8 +4176,8 @@ function getImageDataUri(fileId, mode, quality) {
     }
     return { success: true, imageUrl: 'https://lh3.googleusercontent.com/d/' + context.fileId + '=s0' };
   } catch (e) {
-    console.error('getImageDataUri エラー:', e.message);
-    return { success: false, error: '画像の取得に失敗しました。' };
+    console.error('getImageDataUri エラー');
+    return { success: false, errorCode: 'IMAGE_UNAVAILABLE', error: '画像の取得に失敗しました。' };
   }
 }
 
@@ -4168,7 +4194,7 @@ function getHotspotPhotoDataUri(request) {
     const hotspotId = String(req.hotspotId || '').trim();
     const photoId = String(req.photoId || '').trim();
     if (!fileId || !hotspotId || !photoId) {
-      return { success: false, error: '写真の関連付け情報が不足しています。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '写真の関連付け情報が不足しています。' };
     }
 
     const hotspotContext = getHotspotStorageContext_(fileId);
@@ -4176,7 +4202,7 @@ function getHotspotPhotoDataUri(request) {
     // 写真Driveへ触れる前に、scene・hotspot・photoの三値が現在のinfo行と一致することを確認する。
     const sheet = getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
     if (!sheet || sheet.getLastRow() <= 1 || !hasReadableInfoSheetSchema_(sheet)) {
-      return { success: false, error: '写真は公開中のホットスポットに関連付けられていません。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '写真は公開中のホットスポットに関連付けられていません。' };
     }
     const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, INFO_HEADERS.length).getValues();
     const allowedStorageIds = [String(hotspotContext.storageFileId || '')];
@@ -4189,7 +4215,7 @@ function getHotspotPhotoDataUri(request) {
         String(row[10] || '').trim() === photoId;
     });
     if (!isAssociated) {
-      return { success: false, error: '写真は公開中のホットスポットに関連付けられていません。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '写真は公開中のホットスポットに関連付けられていません。' };
     }
 
     let photoFile = null;
@@ -4207,12 +4233,12 @@ function getHotspotPhotoDataUri(request) {
       photoFile = getManagedHotspotPhotoFile_(photoId);
     }
     if (!photoFile) {
-      return { success: false, error: '写真は公開可能な保存先にありません。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '写真は公開可能な保存先にありません。' };
     }
     return { success: true, dataUri: fileToDataUri_(photoFile) };
   } catch (e) {
-    console.error('getHotspotPhotoDataUri エラー:', e.message);
-    return { success: false, error: '写真の取得に失敗しました。' };
+    console.error('getHotspotPhotoDataUri エラー');
+    return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '写真の取得に失敗しました。' };
   }
 }
 
@@ -4352,7 +4378,7 @@ function getHotspotFolderContainerContext_() {
     return !configuredImageRootId || !isDriveFolderWithinRoot_(folderId, configuredImageRootId);
   });
   if (eligibleParents.length === 0) {
-    throw new Error('HotspotフォルダはIMAGE_DRIVE_URL配下には作成・移行できません。');
+    throw new RpcValidationError_('HotspotフォルダはIMAGE_DRIVE_URL配下には作成・移行できません。');
   }
   return {
     spreadsheetParentIds: spreadsheetParentIds,
@@ -4776,7 +4802,7 @@ function rollbackHotspotFolderTransaction_(transaction) {
     state.mode = previousMode;
     state.phase = previousPhase;
     failures.push('移行ジャーナルのrollback状態保存');
-    console.error('Hotspotフォルダjournal rollback開始エラー:', error && error.message ? error.message : error);
+    console.error('Hotspotフォルダjournal rollback開始エラー');
     return failures;
   }
 
@@ -4791,14 +4817,14 @@ function rollbackHotspotFolderTransaction_(transaction) {
     if (component.oldName && String(folder.getName() || '') !== component.oldName) {
       try { folder.setName(component.oldName); } catch (error) {
         failures.push(key + 'フォルダ名の復元');
-        console.error('Hotspotフォルダ名rollbackエラー:', error && error.message ? error.message : error);
+        console.error('Hotspotフォルダ名rollbackエラー');
       }
     }
     const parentIds = getFileParentFolderIds_(folder);
     if (component.oldParentId && (parentIds.length !== 1 || parentIds[0] !== component.oldParentId)) {
       try { folder.moveTo(DriveApp.getFolderById(component.oldParentId)); } catch (error) {
         failures.push(key + '親フォルダの復元');
-        console.error('Hotspotフォルダ親rollbackエラー:', error && error.message ? error.message : error);
+        console.error('Hotspotフォルダ親rollbackエラー');
       }
     }
   });
@@ -4819,7 +4845,7 @@ function rollbackHotspotFolderTransaction_(transaction) {
       folder.setTrashed(true);
     } catch (error) {
       failures.push('作成した' + key + 'フォルダの破棄');
-      console.error('Hotspot子フォルダrollbackエラー:', error && error.message ? error.message : error);
+      console.error('Hotspot子フォルダrollbackエラー');
     }
   });
 
@@ -4830,12 +4856,12 @@ function rollbackHotspotFolderTransaction_(transaction) {
   Object.keys(oldValueByKey).forEach(function(key) {
     try { restoreHotspotFolderProperty_(properties, key, oldValueByKey[key]); } catch (error) {
       failures.push('ScriptPropertiesの復元');
-      console.error('HotspotフォルダScriptProperties rollbackエラー:', error && error.message ? error.message : error);
+      console.error('HotspotフォルダScriptProperties rollbackエラー');
     }
   });
   try { restoreHotspotFolderConfigState_(transaction.configSheet, state.oldConfig); } catch (error) {
     failures.push('configの復元');
-    console.error('Hotspotフォルダconfig rollbackエラー:', error && error.message ? error.message : error);
+    console.error('Hotspotフォルダconfig rollbackエラー');
   }
 
   if (state.root.created && rootFolder) {
@@ -4844,7 +4870,7 @@ function rollbackHotspotFolderTransaction_(transaction) {
       rootFolder.setTrashed(true);
     } catch (error) {
       failures.push('作成したルートフォルダの破棄');
-      console.error('Hotspotルートフォルダrollbackエラー:', error && error.message ? error.message : error);
+      console.error('Hotspotルートフォルダrollbackエラー');
     }
   }
 
@@ -4882,13 +4908,13 @@ function rollbackHotspotFolderTransaction_(transaction) {
     }
   } catch (error) {
     failures.push('rollback結果の再検証');
-    console.error('Hotspotフォルダrollback再検証エラー:', error && error.message ? error.message : error);
+    console.error('Hotspotフォルダrollback再検証エラー');
   }
 
   if (failures.length === 0) {
     try { properties.deleteProperty(HOTSPOT_FOLDER_MIGRATION_STATE_KEY); } catch (error) {
       failures.push('移行ジャーナルの削除');
-      console.error('Hotspotフォルダjournal削除エラー:', error && error.message ? error.message : error);
+      console.error('Hotspotフォルダjournal削除エラー');
     }
   }
   return failures;
@@ -5244,8 +5270,8 @@ function getHotspotFolderUrlForEdit(payload) {
     return result;
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('Hotspotフォルダ取得エラー:', e && e.message ? e.message : e);
-    return { success: false, error: 'Hotspotフォルダを開けませんでした。管理者に設定を確認してください。' };
+    console.error('Hotspotフォルダ取得エラー');
+    return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: 'Hotspotフォルダを開けませんでした。管理者に設定を確認してください。' };
   } finally {
     if (lock) lock.releaseLock();
   }
@@ -5263,8 +5289,8 @@ function getHotspotPhotoFolderUrlForEdit(payload) {
     return { success: true, url: buildHotspotFolderUrl_(structure.photoFolder.getId()) };
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('写真フォルダ取得エラー:', e && e.message ? e.message : e);
-    return { success: false, error: '写真フォルダを開けませんでした。管理者に設定を確認してください。' };
+    console.error('写真フォルダ取得エラー');
+    return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '写真フォルダを開けませんでした。管理者に設定を確認してください。' };
   } finally {
     if (lock) lock.releaseLock();
   }
@@ -5414,10 +5440,10 @@ function getHotspotAudioFolderUrlForEdit(payload) {
     return { success: true, url: buildHotspotFolderUrl_(structure.audioFolder.getId()) };
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('音声フォルダ取得エラー:', e && e.message ? e.message : e);
+    console.error('音声フォルダ取得エラー');
     return {
       success: false,
-      error: '音声フォルダを開けませんでした。管理者に設定を確認してください。'
+      errorCode: 'ATTACHMENT_UNAVAILABLE', error: '音声フォルダを開けませんでした。管理者に設定を確認してください。'
     };
   } finally {
     if (lock) lock.releaseLock();
@@ -5488,12 +5514,12 @@ function getHotspotAudioData(request) {
     const hotspotId = String(req.hotspotId || '').trim();
     const audioId = String(req.audioId || '').trim();
     if (!fileId || !hotspotId || !audioId) {
-      return { success: false, error: '音声の関連付け情報が不足しています。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '音声の関連付け情報が不足しています。' };
     }
     const hotspotContext = getHotspotStorageContext_(fileId);
     const sheet = getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
     if (!sheet || sheet.getLastRow() <= 1 || !hasReadableInfoSheetSchema_(sheet)) {
-      return { success: false, error: '音声は公開中のホットスポットに関連付けられていません。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '音声は公開中のホットスポットに関連付けられていません。' };
     }
     const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, INFO_HEADERS.length).getValues();
     const allowedStorageIds = [String(hotspotContext.storageFileId || '')];
@@ -5504,17 +5530,17 @@ function getHotspotAudioData(request) {
         String(row[AUDIO_ID_COL_INDEX] || '').trim() === audioId;
     });
     if (!isAssociated) {
-      return { success: false, error: '音声は公開中のホットスポットに関連付けられていません。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '音声は公開中のホットスポットに関連付けられていません。' };
     }
     const audioFile = getManagedHotspotAudioFile_(audioId);
     if (!audioFile) {
-      return { success: false, error: '音声は公開可能な保存先にありません。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '音声は公開可能な保存先にありません。' };
     }
     const blob = audioFile.getBlob();
     const bytes = blob.getBytes();
     if (!bytes || bytes.length === 0 || bytes.length > HOTSPOT_AUDIO_FINAL_MAX_BYTES ||
         !hasHotspotMp3Frame_(bytes)) {
-      return { success: false, error: '音声ファイルを確認できません。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '音声ファイルを確認できません。' };
     }
     return {
       success: true,
@@ -5523,8 +5549,8 @@ function getHotspotAudioData(request) {
       sizeBytes: bytes.length
     };
   } catch (e) {
-    console.error('getHotspotAudioData エラー:', e && e.message ? e.message : e);
-    return { success: false, error: '音声の取得に失敗しました。' };
+    console.error('getHotspotAudioData エラー');
+    return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '音声の取得に失敗しました。' };
   }
 }
 
@@ -5551,7 +5577,7 @@ function getImageFileProperties(payload) {
   requireAction_('getImageFileProperties', payload);
   const fileId = payload && typeof payload === 'object' ? String(payload.fileId || '').trim() : '';
   try {
-    if (!fileId) return { success: false, error: 'ファイルIDが指定されていません。' };
+    if (!fileId) return { success: false, errorCode: 'IMAGE_UNAVAILABLE', error: 'ファイルIDが指定されていません。' };
 
     const targetContext = getEditableSceneContext_(fileId);
     const file = targetContext.file;
@@ -5561,7 +5587,7 @@ function getImageFileProperties(payload) {
     try {
       northOffset = getOrExtractNorthOffset_(fileId, file);
     } catch (headingErr) {
-      console.warn('northOffset 取得スキップ (properties):', headingErr.message);
+      console.warn('northOffset 取得スキップ (properties)');
     }
 
     // Advanced Drive API で imageMediaMetadata を取得する
@@ -5577,7 +5603,7 @@ function getImageFileProperties(payload) {
         exifDate    = meta.time        || null; // EXIF の撮影日時
       }
     } catch (metaErr) {
-      console.warn('imageMediaMetadata 取得スキップ:', metaErr.message);
+      console.warn('imageMediaMetadata 取得スキップ');
     }
 
     return {
@@ -5598,8 +5624,8 @@ function getImageFileProperties(payload) {
       }
     };
   } catch (e) {
-    console.error('getImageFileProperties エラー:', e.message);
-    return { success: false, error: 'プロパティの取得に失敗しました。' };
+    console.error('getImageFileProperties エラー');
+    return { success: false, errorCode: 'IMAGE_UNAVAILABLE', error: 'プロパティの取得に失敗しました。' };
   }
 }
 
@@ -5679,7 +5705,7 @@ function deleteImageFile(payload) {
     requireAction_('deleteImageFile', payload);
     const fileId = payload && typeof payload === 'object' ? payload.fileId : payload;
     targetId = String(fileId || '').trim();
-    if (!targetId) return { success: false, error: 'ファイルIDが指定されていません。' };
+    if (!targetId) return { success: false, errorCode: 'SAVE_FAILED', error: 'ファイルIDが指定されていません。' };
 
     const targetContext = getEditableSceneContext_(targetId);
     targetId = targetContext.fileId;
@@ -5706,10 +5732,7 @@ function deleteImageFile(payload) {
     } catch (infoError) {
       const warning = 'Driveファイルは削除済みですが、infoの関連ホットスポット削除に失敗しました。';
       warnings.push(warning);
-      console.error(
-        '[scene-mutation] fileId=' + targetId + ' stage=delete-info:',
-        infoError && infoError.message ? infoError.message : infoError
-      );
+      console.error('[scene-mutation] stage=delete-info');
     }
 
     if (infoDeleted && infoSheet) {
@@ -5727,10 +5750,7 @@ function deleteImageFile(payload) {
         } catch (cleanupError) {
           const warning = '関連ホットスポットは削除済みですが、孤立した添付写真の整理に失敗しました。';
           warnings.push(warning);
-          console.error(
-            '[scene-mutation] fileId=' + targetId + ' stage=delete-hotspot-photo-cleanup:',
-            cleanupError && cleanupError.message ? cleanupError.message : cleanupError
-          );
+          console.error('[scene-mutation] stage=delete-hotspot-photo-cleanup');
         }
       });
       candidates.audio.forEach(function(audioId) {
@@ -5739,10 +5759,7 @@ function deleteImageFile(payload) {
         } catch (cleanupError) {
           const warning = '関連ホットスポットは削除済みですが、孤立した添付音声の整理に失敗しました。';
           warnings.push(warning);
-          console.error(
-            '[scene-mutation] fileId=' + targetId + ' stage=delete-hotspot-audio-cleanup:',
-            cleanupError && cleanupError.message ? cleanupError.message : cleanupError
-          );
+          console.error('[scene-mutation] stage=delete-hotspot-audio-cleanup');
         }
       });
     }
@@ -5754,10 +5771,7 @@ function deleteImageFile(payload) {
     } catch (sceneError) {
       const warning = 'Driveファイルは削除済みですが、scenes行の削除に失敗しました。';
       warnings.push(warning);
-      console.error(
-        '[scene-mutation] fileId=' + targetId + ' stage=delete-scenes:',
-        sceneError && sceneError.message ? sceneError.message : sceneError
-      );
+      console.error('[scene-mutation] stage=delete-scenes');
     }
 
     const cacheInvalidated = invalidateFolderListCaches_(parentFolderIds);
@@ -5782,17 +5796,14 @@ function deleteImageFile(payload) {
     };
   } catch (e) {
     rethrowAccessError_(e);
-    console.error(
-      '[scene-mutation] fileId=' + targetId + ' stage=delete-drive:',
-      e && e.message ? e.message : e
-    );
+    console.error('[scene-mutation] stage=delete-drive');
     return {
       success: false,
       partialSuccess: false,
       driveDeleted: driveDeleted,
       infoDeleted: false,
       sceneDeleted: false,
-      error: '写真の削除に失敗しました。'
+      errorCode: 'SAVE_FAILED', error: '写真の削除に失敗しました。'
     };
   } finally {
     if (lock) lock.releaseLock();
@@ -5911,7 +5922,7 @@ function getHotspotStorageContext_(storageFileId) {
   const rootFolderId = extractDriveFolderId_(configuredUrl) || '';
 
   if (rootFolderId) {
-    if (!storageId) throw new Error('対象シーンIDが指定されていません。');
+    if (!storageId) throw new RpcValidationError_('対象シーンIDが指定されていません。');
     const editable = getEditableSceneContext_(storageId, { appConfig: config });
     return {
       storageFileId: storageId,
@@ -5925,10 +5936,10 @@ function getHotspotStorageContext_(storageFileId) {
 
   const configuredFileId = extractDriveFileId_(configuredUrl) || '';
   if (!configuredFileId) {
-    throw new Error('IMAGE_DRIVE_URLに有効な画像またはフォルダが設定されていません。');
+    throw new RpcValidationError_('IMAGE_DRIVE_URLに有効な画像またはフォルダが設定されていません。');
   }
   if (storageId && storageId !== configuredFileId) {
-    throw new Error('対象シーンは設定済み単一画像と一致しません。');
+    throw new RpcValidationError_('対象シーンは設定済み単一画像と一致しません。');
   }
   const readable = getReadableImageContext_(configuredFileId);
   return {
@@ -5948,7 +5959,7 @@ function getHotspotReadContext_(fileId, hotspotFileId) {
   const northFileId = String(fileId || '').trim();
   const storage = getHotspotStorageContext_(hotspotFileId);
   if (northFileId !== storage.actualFileId) {
-    throw new Error('northOffset対象とホットスポット対象が一致しません。');
+    throw new RpcValidationError_('northOffset対象とホットスポット対象が一致しません。');
   }
   return storage;
 }
@@ -5974,7 +5985,7 @@ function assertHotspotSceneTypeUnchanged_(data, currentSceneType) {
   const requestedType = normalizeSceneType_(data.sceneType);
   const currentType = normalizeSceneType_(currentSceneType) || SCENE_TYPE_360;
   if (!requestedType || requestedType !== currentType) {
-    throw new Error('シーン種別が変更されました。再読み込み後に座標を指定し直してください。');
+    throw new RpcValidationError_('シーン種別が変更されました。再読み込み後に座標を指定し直してください。');
   }
 }
 
@@ -5989,16 +6000,16 @@ function validateHotspotRelatedIds_(data, storageContext, allowedExistingPhotoId
   const hasPhotoUpload = !!(data && data.photoUpload);
   const hasAudioUpload = !!(data && data.audioUpload);
   if (photoId && hasPhotoUpload) {
-    throw new Error('既存のphotoIdと写真アップロードは同時に指定できません。');
+    throw new RpcValidationError_('既存のphotoIdと写真アップロードは同時に指定できません。');
   }
   if (audioId && hasAudioUpload) {
-    throw new Error('既存のaudioIdと音声アップロードは同時に指定できません。');
+    throw new RpcValidationError_('既存のaudioIdと音声アップロードは同時に指定できません。');
   }
   if (jumpSceneId && (audioId || hasAudioUpload)) {
-    throw new Error('ジャンプ用ホットスポットには音声を添付できません。');
+    throw new RpcValidationError_('ジャンプ用ホットスポットには音声を添付できません。');
   }
   if (!storageContext.rootFolderId && jumpSceneId) {
-    throw new Error('単一画像モードではジャンプ先を指定できません。');
+    throw new RpcValidationError_('単一画像モードではジャンプ先を指定できません。');
   }
   if (photoId) {
     let registeredScenePhoto = false;
@@ -6013,19 +6024,19 @@ function validateHotspotRelatedIds_(data, storageContext, allowedExistingPhotoId
     }
     if (!registeredScenePhoto) {
       if (photoId !== String(allowedExistingPhotoId || '').trim()) {
-        throw new Error('写真IDは登録済みシーンまたは現在の管理添付と一致しません。');
+        throw new RpcValidationError_('写真IDは登録済みシーンまたは現在の管理添付と一致しません。');
       }
       if (!getManagedHotspotPhotoFile_(photoId)) {
-        throw new Error('現在の添付写真を正式な保存先で確認できません。');
+        throw new RpcValidationError_('現在の添付写真を正式な保存先で確認できません。');
       }
     }
   }
   if (audioId) {
     if (audioId !== String(allowedExistingAudioId || '').trim()) {
-      throw new Error('音声IDは現在の管理添付と一致しません。');
+      throw new RpcValidationError_('音声IDは現在の管理添付と一致しません。');
     }
     if (!getManagedHotspotAudioFile_(audioId)) {
-      throw new Error('現在の添付音声を正式な保存先で確認できません。');
+      throw new RpcValidationError_('現在の添付音声を正式な保存先で確認できません。');
     }
   }
   if (jumpSceneId) getEditableSceneContext_(jumpSceneId);
@@ -6131,7 +6142,7 @@ function addHotspotCleanupWarning_(result, error, action, attachmentType) {
     ? 'ホットスポットは削除されましたが、古い' + attachmentLabel + 'の整理に失敗しました。'
     : 'ホットスポットは保存されましたが、古い' + attachmentLabel + 'の整理に失敗しました。';
   addPartialSuccessWarning_(result, warning);
-  console.error('ホットスポット' + attachmentLabel + '整理エラー:', error && error.message ? error.message : error);
+  console.error('ホットスポット' + attachmentLabel + '整理エラー');
   return result;
 }
 
@@ -6142,13 +6153,8 @@ function rollbackCreatedHotspotAttachment_(file, attachmentLabel) {
   try {
     file.setTrashed(true);
     return true;
-  } catch (rollbackError) {
-    let fileId = '';
-    try { fileId = String(file.getId() || ''); } catch (idError) { fileId = ''; }
-    console.error(
-      'ホットスポット' + label + 'rollbackエラー fileId=' + fileId + ':',
-      rollbackError.message
-    );
+  } catch (_) {
+    console.error('ホットスポット' + label + 'rollbackエラー');
     return false;
   }
 }
@@ -6223,7 +6229,7 @@ function loadHotspots(request) {
     accessContext = getHotspotReadContext_(fileId, hotspotFileId);
   } catch (accessError) {
     if (actor) rethrowHotspotAccessError_(accessError);
-    console.warn('loadHotspots: 対象範囲外のため取得スキップ:', accessError.message);
+    console.warn('loadHotspots: 対象範囲外のため取得スキップ');
     return result;
   }
 
@@ -6240,7 +6246,7 @@ function loadHotspots(request) {
       result.northOffset = getOrExtractNorthOffset_(fileId, accessContext.file, validatedNorthAccess);
     } catch (metaErr) {
       if (actor) rethrowHotspotAccessError_(metaErr);
-      console.warn('loadHotspots: northOffset 取得スキップ:', metaErr.message);
+      console.warn('loadHotspots: northOffset 取得スキップ');
     }
   }
 
@@ -6299,8 +6305,11 @@ function loadHotspots(request) {
     return result;
 
   } catch (e) {
-    if (actor) throw e;
-    console.error('loadHotspots エラー:', e.message);
+    if (actor) {
+      rethrowHotspotAccessError_(e);
+      throw new Error('SCENE_UNAVAILABLE');
+    }
+    console.error('loadHotspots エラー');
     return result;
   }
 }
@@ -6325,13 +6334,13 @@ function saveHotspot(data) {
   try {
     const actor = requireAction_('saveHotspot', data);
     if (!hasHotspotLabelOrJump_(data)) {
-      return { success: false, error: 'ラベルが空です。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: 'ラベルが空です。' };
     }
     const storageContext = getHotspotStorageContext_(data.fileId);
     assertHotspotSceneTypeUnchanged_(data, storageContext.sceneType);
     const coordinates = normalizeHotspotCoordinates_(data.pitch, data.yaw, storageContext.sceneType);
     if (!coordinates) {
-      return { success: false, error: '座標データが不正です。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: '座標データが不正です。' };
     }
     const relatedIds = validateHotspotRelatedIds_(data, storageContext);
     const normalizedUpload = data.photoUpload
@@ -6431,8 +6440,8 @@ function saveHotspot(data) {
     const rollbackFailed = (pendingOwner || createdPhotoFile || createdAudioFile) && !infoSaved &&
       !rollbackHotspotWrite_(sheet, createdPhotoFile, createdAudioFile, pendingOwner);
     rethrowHotspotAccessError_(e);
-    console.error('saveHotspot エラー:', e.message);
-    const failure = { success: false, error: e.message };
+    console.error('saveHotspot エラー');
+    const failure = { success: false, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, 'ホットスポットの変更を保存できませんでした。') };
     if (rollbackFailed) {
       failure.cleanupRequired = true;
       failure.warning = '保存結果または添付・所有記録の整理を確認できません。再読み込みし、管理者へ連絡してください。';
@@ -6457,16 +6466,16 @@ function deleteHotspot(payload) {
     const actor = requireAction_('deleteHotspot', payload);
     const hotspotId = payload.id;
     if (typeof hotspotId !== 'string' || !hotspotId) {
-      return { success: false, error: 'ホットスポットIDが指定されていません。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: 'ホットスポットIDが指定されていません。' };
     }
     const storageContext = getHotspotStorageContext_(payload.fileId);
 
     const ss    = getAppSpreadsheet_();
     const sheet = ss.getSheetByName(INFO_SHEET_NAME);
-    if (!sheet && actor.role === 'owner') return { success: false, error: 'シートが見つかりません。' };
+    if (!sheet && actor.role === 'owner') return { success: false, errorCode: 'SAVE_FAILED', error: 'シートが見つかりません。' };
 
     const target = findEditableHotspot_(ss, sheet, actor, storageContext.storageFileId, hotspotId);
-    if (!target) return { success: false, error: '削除対象が見つかりません。再読み込みしてください。' };
+    if (!target) return { success: false, errorCode: 'SAVE_FAILED', error: '削除対象が見つかりません。再読み込みしてください。' };
     if (target.duplicate) pruneHotspotOwners_(ss, hotspotId);
     ensureInfoSheetSchema_(sheet);
     const previousPhotoId = String(target.row[10] || '').trim();
@@ -6502,8 +6511,8 @@ function deleteHotspot(payload) {
     return result;
   } catch (e) {
     rethrowHotspotAccessError_(e);
-    console.error('deleteHotspot エラー:', e.message);
-    return { success: false, error: e.message };
+    console.error('deleteHotspot エラー');
+    return { success: false, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, 'ホットスポットの変更を保存できませんでした。') };
   } finally {
     lock.releaseLock();
   }
@@ -6528,25 +6537,25 @@ function updateHotspot(data, hotspotId) {
   try {
     const actor = requireAction_('updateHotspot', data);
     if (!hasHotspotLabelOrJump_(data)) {
-      return { success: false, error: 'ラベルが空です。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: 'ラベルが空です。' };
     }
     if (typeof hotspotId !== 'string' || !hotspotId) {
-      return { success: false, error: 'ホットスポットIDが不正です。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: 'ホットスポットIDが不正です。' };
     }
 
     const storageContext = getHotspotStorageContext_(data.fileId);
     assertHotspotSceneTypeUnchanged_(data, storageContext.sceneType);
     const coordinates = normalizeHotspotCoordinates_(data.pitch, data.yaw, storageContext.sceneType);
     if (!coordinates) {
-      return { success: false, error: '座標データが不正です。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: '座標データが不正です。' };
     }
 
     const ss    = getAppSpreadsheet_();
     sheet = ss.getSheetByName(INFO_SHEET_NAME);
-    if (!sheet && actor.role === 'owner') return { success: false, error: 'シートが見つかりません。' };
+    if (!sheet && actor.role === 'owner') return { success: false, errorCode: 'SAVE_FAILED', error: 'シートが見つかりません。' };
     const target = findEditableHotspot_(ss, sheet, actor, storageContext.storageFileId, hotspotId);
     if (!target) {
-      return { success: false, error: '更新対象が見つかりません。再読み込みしてください。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: '更新対象が見つかりません。再読み込みしてください。' };
     }
 
     const previousRow = target.row;
@@ -6645,8 +6654,8 @@ function updateHotspot(data, hotspotId) {
     const rollbackFailed = hasCreatedFiles && !infoSaved &&
       !rollbackHotspotWrite_(sheet, createdPhotoFile, createdAudioFile);
     rethrowHotspotAccessError_(e);
-    console.error('updateHotspot エラー:', e.message);
-    const failure = { success: false, error: e.message };
+    console.error('updateHotspot エラー');
+    const failure = { success: false, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, 'ホットスポットの変更を保存できませんでした。') };
     if (rollbackFailed) {
       failure.cleanupRequired = true;
       failure.warning = '更新結果または添付の整理を確認できません。再読み込みし、管理者へ連絡してください。';
@@ -6844,7 +6853,7 @@ function extractHeadingFromBlob_(blob) {
 
     return null;
   } catch (e) {
-    console.warn('extractHeadingFromBlob_ エラー:', e.message);
+    console.warn('extractHeadingFromBlob_ エラー');
     return null;
   }
 }
@@ -6879,18 +6888,18 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
       req = normalizeUploadPayload_(payload, fileName, mimeType, is2D);
       const config = getAppConfig_();
       const folderUrl = config['IMAGE_DRIVE_URL'] || '';
-      if (!folderUrl) throw new Error('IMAGE_DRIVE_URL が設定されていません。config シートを確認してください。');
+      if (!folderUrl) throw new RpcValidationError_('IMAGE_DRIVE_URL が設定されていません。config シートを確認してください。');
 
       rootFolderId = extractDriveFolderId_(folderUrl);
-      if (!rootFolderId) throw new Error('IMAGE_DRIVE_URL にはフォルダのURLを設定してください（ファイルURLは不可）。');
+      if (!rootFolderId) throw new RpcValidationError_('IMAGE_DRIVE_URL にはフォルダのURLを設定してください（ファイルURLは不可）。');
 
       // targetFolderId が指定されている場合はそのフォルダへ、なければルートフォルダへ
       uploadFolderId = req.targetFolderId || rootFolderId;
       if (!isDriveFolderWithinRoot_(uploadFolderId, rootFolderId)) {
-        throw new Error('アップロード先は設定済みルートフォルダの配下を指定してください。');
+        throw new RpcValidationError_('アップロード先は設定済みルートフォルダの配下を指定してください。');
       }
       if (req.setAsHome && uploadFolderId !== rootFolderId) {
-        throw new Error('ホームに設定できるのはルートフォルダへアップロードする画像だけです。');
+        throw new RpcValidationError_('ホームに設定できるのはルートフォルダへアップロードする画像だけです。');
       }
       const folder = DriveApp.getFolderById(uploadFolderId);
 
@@ -6898,7 +6907,7 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
       let base64Data = req.base64;
       const commaIdx = base64Data.indexOf(',');
       if (commaIdx !== -1) base64Data = base64Data.slice(commaIdx + 1);
-      if (!base64Data) throw new Error('画像データが空です。');
+      if (!base64Data) throw new RpcValidationError_('画像データが空です。');
 
       const blob = Utilities.newBlob(
         Utilities.base64Decode(base64Data),
@@ -6910,14 +6919,11 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
       try {
         createdFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
       } catch (sharingErr) {
-        console.warn('setSharing スキップ（権限制限の可能性）:', sharingErr.message);
+        console.warn('setSharing スキップ（権限制限の可能性）');
       }
     } catch (e) {
-      console.error(
-        '[scene-mutation] fileId=' + (createdFile ? createdFile.getId() : '') + ' stage=upload-drive:',
-        e && e.message ? e.message : e
-      );
-      return { success: false, driveUpdated: !!createdFile, error: e.message };
+      console.error('[scene-mutation] stage=upload-drive');
+      return { success: false, driveUpdated: !!createdFile, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, 'SAVE_FAILED') };
     }
 
     const fileId = createdFile.getId();
@@ -6961,10 +6967,7 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
       if (!synced || synced.error) {
         const warning = 'Driveへの保存は完了しましたが、scenes同期に失敗しました。次回の一覧同期で再登録してください。';
         const warnings = mutationWarnings.concat([warning]);
-        console.error(
-          '[scene-mutation] fileId=' + fileId + ' stage=upload-scenes:',
-          synced && synced.error ? synced.error : 'unknown scenes sync error'
-        );
+        console.error('[scene-mutation] stage=upload-scenes');
         return {
           success: true,
           partialSuccess: true,
@@ -6996,10 +6999,7 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
           }
         } catch (homeError) {
           mutationWarnings.push('Drive保存とscenes登録は完了しましたが、ホーム設定に失敗しました。右クリックメニューから再設定してください。');
-          console.error(
-            '[scene-mutation] fileId=' + fileId + ' stage=upload-home:',
-            homeError && homeError.message ? homeError.message : homeError
-          );
+          console.error('[scene-mutation] stage=upload-home');
         }
       }
       return {
@@ -7016,10 +7016,7 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
     } catch (sceneError) {
       const warning = 'Driveへの保存は完了しましたが、scenes同期に失敗しました。次回の一覧同期で再登録してください。';
       const warnings = mutationWarnings.concat([warning]);
-      console.error(
-        '[scene-mutation] fileId=' + fileId + ' stage=upload-scenes:',
-        sceneError && sceneError.message ? sceneError.message : sceneError
-      );
+      console.error('[scene-mutation] stage=upload-scenes');
       return {
         success: true,
         partialSuccess: true,
@@ -7240,11 +7237,31 @@ function repairStudentSheetUrlConfigFromProperty_(configSheet, configRows) {
     }
     return { repaired: true, repairedHeaders: headerResult.repaired };
   } catch (e) {
-    return { repaired: false, warning: e.message };
+    return { repaired: false, warning: 'IMPORT_FAILED' };
   }
 }
 
+// Notifications run after lock release. A missing UI cannot invalidate a completed write.
+function bulkMenuNotice_(container, t, message, seconds) {
+  try {
+    if (container) {
+      container.toast(message, t('server.bulkTitle'), seconds);
+    } else {
+      const ui = SpreadsheetApp.getUi();
+      ui.alert(t('server.bulkTitle'), message, ui.ButtonSet.OK);
+    }
+  } catch (_) {}
+}
+
+function bulkMenuFailure_(container, t, error, id) {
+  const code = menuErrorCode_(error);
+  const message = code ? t('server.installerOnly') : t(id);
+  bulkMenuNotice_(container, t, message, 8);
+  return { success: false, error: code || message, errorCode: code || 'IMPORT_FAILED' };
+}
+
 function createStudentSheetFromMenu() {
+  const t = menuTranslator_();
   let container = null;
   let officialId = '';
   let lock = null;
@@ -7276,38 +7293,14 @@ function createStudentSheetFromMenu() {
 
     // 入力規則の更新も同じスクリプトロックを使うため、参照保存後に解放してから更新する。
     const dropdownResult = updateStudentSheetDropdowns_();
-    const warning = dropdownResult.success
-      ? ''
-      : '入力規則は更新できませんでした: ' + dropdownResult.error;
     result.dropdownUpdated = !!dropdownResult.success;
-    result.warning = warning;
-
-    if (result.alreadyExists) {
-      container.toast(
-        '一括入力用スプシは作成済みです。正式IDとconfig URLを確認しました。' + (warning ? ' ' + warning : ''),
-        '一括入力用スプシ',
-        warning ? 8 : 5
-      );
-    } else {
-      container.toast(
-        '一括入力用スプシを作成し、正式IDとconfig URLを保存しました。' +
-          (warning ? ' ' + warning : ''),
-        '一括入力用スプシ',
-        warning ? 8 : 5
-      );
-    }
+    result.warning = dropdownResult.success ? '' : t('server.listsFailed');
+    const message = t(result.alreadyExists ? 'server.sheetExists' : 'server.sheetCreated');
+    bulkMenuNotice_(container, t, message + (result.warning ? ' ' + result.warning : ''), result.warning ? 8 : 5);
     return result;
-  } catch (e) {
+  } catch (error) {
     if (lock) lock.releaseLock();
-    console.error('createStudentSheetFromMenu エラー:', e.message);
-    if (container) {
-      container.toast(
-        '一括入力用スプシの確認または作成に失敗しました: ' + e.message,
-        '一括入力用スプシ',
-        8
-      );
-    }
-    return { success: false, alreadyExists: !!officialId, error: e.message };
+    return { ...bulkMenuFailure_(container, t, error, 'server.createFailed'), alreadyExists: !!officialId };
   }
 }
 
@@ -7364,20 +7357,15 @@ function createStudentSheet_() {
  * 結果をtoastで表示する。
  */
 function updateStudentSheetDropdownsFromMenu() {
+  const t = menuTranslator_();
   let container = null;
   try {
     container = getOwnerMenuContainer_();
     const result = updateStudentSheetDropdowns_();
-    if (result.success) {
-      container.toast('一括入力用スプシの入力規則を更新しました。', '一括入力用スプシ', 5);
-    } else {
-      container.toast('更新に失敗しました: ' + result.error, '一括入力用スプシ', 8);
-    }
+    bulkMenuNotice_(container, t, t(result.success ? 'server.listsUpdated' : 'server.listsFailed'), result.success ? 5 : 8);
     return result;
-  } catch (e) {
-    console.error('updateStudentSheetDropdownsFromMenu エラー:', e.message);
-    if (container) container.toast('予期しないエラーが発生しました: ' + e.message, '一括入力用スプシ', 8);
-    return { success: false, error: e.message };
+  } catch (error) {
+    return bulkMenuFailure_(container, t, error, 'server.listsFailed');
   }
 }
 
@@ -7402,6 +7390,8 @@ function updateStudentSheetDropdowns(payload) {
 function finishStudentSheetWrite_(lock, authorized) {
   try {
     if (authorized) SpreadsheetApp.flush();
+  } catch (_) {
+    throw new Error('IMPORT_FAILED');
   } finally {
     lock.releaseLock();
   }
@@ -7428,19 +7418,19 @@ function updateStudentSheetDropdowns_(payload) {
     const folderUrl  = appConfig['IMAGE_DRIVE_URL'] || '';
     const folderId   = extractDriveFolderId_(folderUrl);
     if (!folderId) {
-      return { success: false, error: 'config シートの IMAGE_DRIVE_URL にフォルダURLが設定されていません。' };
+      return { success: false, errorCode: 'IMPORT_FAILED', error: 'config シートの IMAGE_DRIVE_URL にフォルダURLが設定されていません。' };
     }
 
     // 3. フォルダ内の画像名リストを取得
     const folderResult = getConfigFromFolder_(folderId, { rootFolderId: folderId, lockAlreadyHeld: true });
-    if (folderResult.error) return { success: false, error: folderResult.error };
+    if (folderResult.error) return { success: false, errorCode: 'IMPORT_FAILED', error: 'IMPORT_FAILED' };
 
     const imageNames = folderResult.images
       .filter(function(item) { return item.type !== 'folder' && item.name; })
       .map(function(item) { return item.name; });
 
     if (imageNames.length === 0) {
-      return { success: false, error: 'フォルダ内に画像が見つかりません。' };
+      return { success: false, errorCode: 'IMPORT_FAILED', error: 'フォルダ内に画像が見つかりません。' };
     }
 
     // 4. 入力規則を作成
@@ -7458,8 +7448,7 @@ function updateStudentSheetDropdowns_(payload) {
 
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('updateStudentSheetDropdowns エラー:', e.message);
-    return { success: false, error: e.message };
+    return { success: false, errorCode: 'IMPORT_FAILED', error: 'IMPORT_FAILED' };
   } finally {
     finishStudentSheetWrite_(lock, authorized);
   }
@@ -7482,27 +7471,19 @@ function bulkImportStudentSheet(payload) {
  * スプレッドシートメニューから一括入力データを取り込む。
  */
 function bulkImportStudentSheetFromMenu() {
+  const t = menuTranslator_();
   let container = null;
   try {
     container = getOwnerMenuContainer_();
     const result = importDataFromStudentSheet_();
-    if (result.success) {
-      const skippedMessage = Number(result.skipped || 0) > 0
-        ? ' ' + String(result.skipped) + '件は参照先・同名重複・ラベルを確認するため未処理のまま残しました。'
-        : '';
-      container.toast(
-        String(result.count || 0) + '件の入力データを取り込みました。' + skippedMessage,
-        '一括入力データ',
-        skippedMessage ? 8 : 5
-      );
-    } else {
-      container.toast('取り込みに失敗しました: ' + result.error, '一括入力データ', 8);
-    }
+    const skipped = result.success && result.skipped > 0;
+    const message = result.success
+      ? t('server.imported', { count: result.count }) + (skipped ? ' ' + t('server.skipped', { count: result.skipped }) : '')
+      : t('server.importFailed');
+    bulkMenuNotice_(container, t, message, result.success && !skipped ? 5 : 8);
     return result;
-  } catch (e) {
-    console.error('bulkImportStudentSheetFromMenu エラー:', e.message);
-    if (container) container.toast('予期しないエラーが発生しました: ' + e.message, '一括入力データ', 8);
-    return { success: false, count: 0, error: e.message };
+  } catch (error) {
+    return { ...bulkMenuFailure_(container, t, error, 'server.importFailed'), count: 0 };
   }
 }
 
@@ -7538,14 +7519,14 @@ function importDataFromStudentSheet_(action, payload) {
     const folderUrl  = appConfig['IMAGE_DRIVE_URL'] || '';
     const folderId   = extractDriveFolderId_(folderUrl);
     if (!folderId) {
-      return { success: false, count: 0, error: 'config シートの IMAGE_DRIVE_URL にフォルダURLが設定されていません。' };
+      return { success: false, count: 0, errorCode: 'IMPORT_FAILED', error: 'config シートの IMAGE_DRIVE_URL にフォルダURLが設定されていません。' };
     }
 
     const folderResult = getConfigFromFolder_(folderId, {
       rootFolderId: folderId,
       lockAlreadyHeld: true
     });
-    if (folderResult.error) return { success: false, count: 0, error: folderResult.error };
+    if (folderResult.error) return { success: false, count: 0, errorCode: 'IMPORT_FAILED', error: 'IMPORT_FAILED' };
 
     /** @type {{ [name: string]: Array<string> }} */
     const nameToIds = {};
@@ -7655,8 +7636,7 @@ function importDataFromStudentSheet_(action, payload) {
 
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('importDataFromStudentSheet エラー:', e.message);
-    return { success: false, count: 0, error: e.message };
+    return { success: false, count: 0, errorCode: 'IMPORT_FAILED', error: 'IMPORT_FAILED' };
   } finally {
     finishStudentSheetWrite_(lock, authorized);
   }
@@ -7716,5 +7696,5 @@ function validateI18nMessages_(english, translations, allowMissing) {
 }
 
 function getEnglishMessages_() {
-  return [["common.title","360° Viewer - Hemisphere"],["common.more","More actions"],["common.language","Language"],["common.cancel","Cancel"],["common.close","Close"],["common.save","Save"],["common.saving","Saving…"],["common.loading","Loading…"],["common.retry","Try again"],["common.error","Something went wrong. Please try again."],["view.sceneCount",{"one":"{count} scene","other":"{count} scenes"}],["edit.preview","Preview"],["edit.manage.members","Manage members"],["server.setup","Set up or update"]];
+  return [["common.title","360° Viewer - Hemisphere"],["common.more","More actions"],["common.language","Language"],["common.cancel","Cancel"],["common.close","Close"],["common.save","Save"],["common.saving","Saving…"],["common.loading","Loading…"],["common.retry","Try again"],["common.error","Something went wrong. Please try again."],["common.unknownValue","Unknown"],["common.hotspot","Hotspot"],["common.quiz","Quiz"],["common.photo","Photo"],["view.sceneCount",{"one":"{count} scene","other":"{count} scenes"}],["view.viewing","Viewing"],["view.readOnly","View only"],["view.signIn","To edit, open /exec?mode=edit with your registered Google account."],["view.accessWarning","View only. Open /exec?mode=edit with your registered Google account. If you still can’t edit, contact the administrator."],["view.controls","View controls"],["view.themeLight","Switch to light theme"],["view.themeDark","Switch to dark theme"],["view.mobileHint","Drag to look around, or turn on the gyroscope to tilt your device."],["view.expand","Show controls"],["view.collapse","Hide controls"],["view.home","Go home"],["view.fullscreen","Full screen"],["view.exitFullscreen","Exit full screen"],["view.qualityHigh","High quality"],["view.qualityFast","Fast loading"],["view.switchToHigh","Fast loading. Switch to high quality"],["view.switchToFast","High quality. Switch to fast loading"],["view.gyroOn","Turn on gyroscope"],["view.gyroOff","Turn off gyroscope"],["view.gyroPending","Starting gyroscope"],["view.gyroError","Could not start the gyroscope. Check device support and permissions."],["view.gyroRequestError","Could not request gyroscope access."],["view.gyroDenied","Gyroscope access was denied."],["view.navigation","Photo navigation"],["view.previous","Previous photo"],["view.next","Next photo"],["view.sceneList","Photo list"],["view.chooseScene","Choose a photo"],["view.untitled","Untitled photo"],["view.untitledFolder","Untitled folder"],["view.refresh","Refresh photo list"],["view.back","Back"],["view.folderError","Could not open the folder. Please try again."],["view.refreshError","Could not refresh the photo list. Please try again."],["view.refreshed","Photo list updated."],["view.firstPhoto","The current photo is unavailable. Showing the first photo instead."],["view.loading","Loading photo…"],["view.empty","No photos available."],["view.chooseFolder","Open a folder and choose a photo."],["view.chooseFromList","Choose a photo from the list."],["view.loadError","Could not load the tour settings. Please try again."],["view.sceneError","Could not load the photo list. Please try again."],["view.noImage","No image has been configured."],["view.timeout","The image took too long to load. Please try again."],["view.imageError","Could not load the image. Check the file and its sharing settings."],["view.directError","Could not load the image. Try compatibility mode or check the sharing settings."],["view.fallbackError","The image could not be loaded, even in compatibility mode. Check its sharing settings in Drive."],["view.reload","Reload"],["view.compatibleRetry","Retry in compatibility mode"],["view.loadPanorama","Load panorama"],["view.panoramaError","Could not load the panorama."],["view.mapError","Could not load the 2D image."],["view.webglError","This browser cannot display the panorama. Check WebGL support."],["view.textureError","This panorama is too large for your device."],["view.byline","By %s"],["view.openHotspot","Open {name}"],["view.jumpTo","Go to {name}"],["view.jumpError","Could not find the destination photo."],["view.closeInfo","Close details"],["view.openLink","Open link"],["view.loadingPhoto","Loading photo…"],["view.expandPhoto","Enlarge photo"],["view.photoOf","Photo of {name}"],["view.photoError","Could not load the photo"],["view.audioOf","Audio for {name}"],["view.audioLoading","Preparing audio…"],["view.audioError","Could not load the audio"],["view.lightbox","Enlarged hotspot photo"],["view.zoomControls","Photo zoom controls"],["view.zoomOut","Zoom out"],["view.zoomIn","Zoom in"],["view.zoomOutPhoto","Zoom out of photo"],["view.zoomInPhoto","Zoom in on photo"],["view.reset","Reset"],["view.resetZoom","Reset zoom"],["view.resetPhoto","Reset photo zoom"],["view.closePhoto","Close enlarged photo"],["view.panPhoto","Enlarged photo. Drag to pan when zoomed in."],["view.enlargedPhotoOf","Enlarged photo of {name}"],["view.quizHint","Tap the card to see the answer ↻"],["view.quizAudio","Quiz audio"],["view.noQuestion","No question provided"],["view.noAnswer","No answer provided"],["view.answer","Answer"],["view.learnMore","Learn more"],["view.showAnswer","Show answer"],["view.backToQuestion","Back to question"],["view.closeQuiz","Close quiz"],["view.share","Share"],["view.openShare","Share a link, embed code or QR code"],["view.format","Format"],["view.copyUrl","Copy URL"],["view.embed","Embed"],["view.embedHint","Copy the embed code for a website"],["view.qrHint","Show a QR code for the viewing link"],["view.delivery","Image loading"],["view.directHint","Load images directly. Sharing settings may prevent them from appearing."],["view.direct","Direct"],["view.fast","Fast"],["view.autoHint","Switch to compatibility mode if direct loading fails."],["view.auto","Auto"],["view.recommended","Recommended"],["view.compatibleHint","Always use compatibility mode. The first image may take longer to load."],["view.compatible","Compatible"],["view.fixed","Always"],["view.target","Start at"],["view.homeHint","Open the home photo."],["view.startHome","Home"],["view.homePhoto","First photo"],["view.sceneHint","Open the current photo."],["view.thisPhoto","This photo"],["view.viewHint","Open this photo facing the current direction."],["view.view","View"],["view.direction","This angle"],["view.shareUrl","Share URL"],["view.iframe","Embed code"],["view.qrUrl","QR code URL"],["view.viewOnlyLink","This link allows viewing only."],["view.qr","QR code for the viewing link"],["view.qrNote","Scan with your camera to open the tour."],["view.qrTooLong","The URL is too long for a QR code."],["view.qrError","Could not create a QR code."],["view.copy","Copy"],["view.copied","Copied."],["view.copyError","Could not copy. Copy the text manually."],["edit.preview","Preview"],["edit.manage.members","Manage members"],["edit.manage.updateLists","Refresh spreadsheet lists"],["edit.manage.importSheet","Import from spreadsheet"],["edit.manage.hotspotFolder","Open the hotspot folder in Google Drive"],["edit.start","Switch to editing"],["edit.manage.uploadPhotos","Upload photos"],["edit.manage.add","Add"],["edit.manage.folder","Open the scene folder in Google Drive"],["edit.manage.scenesDrive","Scene folder"],["edit.manage.photos","Photos"],["edit.manage.attachmentsFolder","Hotspot folder"],["edit.manage.files","Files"],["edit.manage.settings","Scene settings"],["edit.manage.setHome","Set as home"],["edit.manage.properties","View properties"],["edit.manage.addPhoto","Add photos"],["edit.manage.moveBack","Move earlier"],["edit.manage.moveForward","Move later"],["edit.manage.deletePhoto","Delete photo"],["edit.manage.closeSettings","Close scene settings"],["edit.manage.name","Name"],["edit.manage.type","Type"],["edit.manage.panorama","360° panorama"],["edit.manage.flat","2D image"],["edit.manage.correction","North offset"],["edit.manage.auto","Automatic"],["edit.manage.manual","Manual"],["edit.manage.off","No correction"],["edit.manage.degrees","North offset (degrees)"],["edit.manage.xmp","Automatic mode checks the JPEG’s XMP metadata the next time you open it."],["edit.manage.photoProperties","Photo properties"],["edit.actions","Hotspot actions"],["edit.edit","Edit"],["edit.move","Move"],["edit.delete","Delete"],["edit.add","Add hotspot"],["edit.cancelMove","Cancel move"],["edit.addTitle","Add a hotspot"],["edit.closeForm","Close hotspot form"],["edit.info","Information"],["edit.infoHint","Show text, photos, audio and links"],["edit.quizHint","Flip a card to reveal the answer"],["edit.jump","Jump"],["edit.jumpHint","Go to another scene"],["edit.label","Label (display name)"],["edit.labelExample","Example: Summit lookout"],["edit.description","Description"],["edit.descExample","Example: On clear days you can see the city from this lookout at 1,523 m."],["edit.question","Question"],["edit.questionExample","Example: How high is this mountain?"],["edit.answer","Answer"],["edit.answerExample","Example: 3,776 m (Mount Fuji)"],["edit.media","Photos and audio"],["edit.photo","Photo (optional)"],["edit.photoPreview","Preview of selected photo"],["edit.change","Change"],["edit.remove","Remove"],["edit.audio","Audio (optional, one file)"],["edit.chooseAudio","Choose audio to edit"],["edit.previewAudio","Preview audio attachment"],["edit.link","Link"],["edit.linkUrl","Link URL (optional)"],["edit.destination","Destination scene"],["edit.destinationHint","Viewers see the destination scene’s name."],["edit.appearance","Appearance"],["edit.defaultMarker","Circle · Blue · Information"],["edit.shape","Shape"],["edit.circle","Circle"],["edit.square","Square"],["edit.diamond","Diamond"],["edit.color","Color"],["edit.blue","Blue"],["edit.cyan","Light blue"],["edit.teal","Teal"],["edit.green","Green"],["edit.lime","Lime"],["edit.yellow","Yellow"],["edit.orange","Orange"],["edit.red","Red"],["edit.pink","Pink"],["edit.purple","Purple"],["edit.gray","Gray"],["edit.white","White"],["edit.icon","Icon"],["edit.basic","Basic"],["edit.infoIcon","Information"],["edit.audioIcon","Audio"],["edit.wifi","Wi-Fi"],["edit.eye","Observation"],["edit.warning","Caution"],["edit.flag","Destination"],["edit.nature","Nature and local history"],["edit.animal","Animal"],["edit.leaf","Leaf"],["edit.flower","Flower"],["edit.historic","Historic site"],["edit.legacy","Legacy icons"],["edit.backToType","Back to hotspot types"],["edit.position","Adjust position"],["edit.save","Save"],["edit.positioning","Position controls"],["edit.drag","Drag the marker or choose a spot on the photo"],["edit.undo","Undo move"],["edit.redo","Redo move"],["edit.cancelPosition","Cancel adjustment"],["edit.applyPosition","Apply position"],["edit.editorTitle","Edit hotspot audio"],["edit.editorDescription","Select 0.5 to 120 seconds of audio to create an MP3."],["edit.closeEditor","Close audio editor"],["edit.editor","Audio editor"],["edit.helpOpen","Open help"],["edit.recommended","Recommended: up to 5 min and 50 MB"],["edit.limits","Maximum: 10 min and 200 MB"],["edit.replaceAudio","Choose another audio file"],["edit.trim","Edit audio selection"],["edit.fullWave","Full waveform"],["edit.waveHint","Full waveform. Click or drag to move the playhead."],["edit.playhead","Playback position"],["edit.controls","Playback controls"],["edit.rewind","Return to the beginning"],["edit.play","Play from current position"],["edit.currentTime","Current position"],["edit.totalTime","Total duration"],["edit.detailWave","Waveform detail"],["edit.detailHint","Detailed waveform of the selection"],["edit.moveSelection","Move selection"],["edit.startPosition","Start position"],["edit.endPosition","End position"],["edit.rangeInstructions","Drag the center to move the selection or the handles to adjust its boundaries."],["edit.timeInstructions","Click a number to type a time, or drag left or right to adjust it by 0.1 seconds. Hold Shift for 1-second steps."],["edit.rangeControls","Selection controls"],["edit.duration","Selection duration"],["edit.startTime","Start time"],["edit.endTime","End time"],["edit.trimControls","Trim controls"],["edit.playSelection","Play selection"],["edit.encode","Convert selection to MP3"],["edit.createAudio","Create MP3"],["edit.cancelAudio","Cancel and close audio"],["edit.loudness","Volume"],["edit.autoVolume","Automatic volume adjustment"],["edit.auto","Auto"],["edit.volumeTarget","Target volume"],["edit.quieter","Quieter"],["edit.low","Low"],["edit.normal","Normal"],["edit.louder","Louder"],["edit.high","High"],["edit.gain","Fine-tune volume"],["edit.resetGain","Reset volume adjustment"],["edit.result","Generated MP3"],["edit.playResult","Preview generated MP3"],["edit.attachResult","Attach generated MP3 to hotspot"],["edit.attachAudio","Attach audio"],["edit.adjust","Adjust selection"],["edit.helpTitle","How to edit audio"],["edit.closeHelp","Close help"],["edit.folder","Folder"],["edit.beginning","Rewind"],["edit.togglePlayback","Play / stop"],["edit.playbackHint","Play the full track or the selection. Press again to stop."],["edit.startHint","Start time of the clip"],["edit.endHint","End time of the clip"],["edit.arrows","Double arrow"],["edit.durationHint","Length of the clip"],["edit.check","Check mark"],["edit.encodeHint","Convert the selection to MP3"],["edit.closeAudio","Close audio"],["edit.attach","Attach"],["edit.attachHint","Attach the generated MP3 to the hotspot"],["edit.adjustLabel","Adjust"],["edit.adjustHint","Change the selection or settings"],["edit.waveHelp","Using the waveform"],["edit.moveHelp","Drag the center of the selection to move it."],["edit.resizeHelp","Drag either edge to change the start or end."],["edit.timeHelp","Type a time or drag it left or right."],["edit.autoHelp","Turn on Auto to even out volume differences between tracks."],["edit.targetHelp","Choose Low, Normal or High and fine-tune the volume with the slider."],["edit.trimHelp","Trimming"],["edit.durationHelp","Select a clip between 0.5 and 120 seconds long."],["edit.encodeHelp","Longer clips may take more time to convert to MP3."],["edit.privacyHelp","Audio is processed in your browser."],["edit.manage.closeMembers","Close member management"],["edit.manage.uploadType","Type"],["edit.manage.map","2D map"],["edit.manage.makeHome","Set this image as home"],["edit.manage.rootOnly","Only available for uploads to the root folder."],["edit.manage.confirm","Confirm"],["edit.return","Return to editing"],["edit.editing","Editing"],["edit.exitFullscreen","Could not exit full screen to start editing."],["edit.accessLost","We could not verify editing access. Switched to read-only mode."],["edit.accountChanged","The active Google Account changed."],["edit.forbidden","Check whether you or your group can still edit."],["edit.ownerOnly","Only the owner can perform this action."],["edit.identity","We could not verify your identity."],["edit.manage.uploaded",{"one":"Upload stopped after saving {count} photo.","other":"Upload stopped after saving {count} photos."}],["edit.notSaved","This change was not saved."],["edit.draftDiscarded","Your unsaved draft was discarded."],["edit.draftKept","Your input has been kept."],["edit.checkResult","Check your Google Account and reload to verify which changes were saved."],["edit.reload","Check your Google Account and reload the page."],["edit.accessCheckFailed","Editing access could not be verified temporarily. Please wait and try again."],["edit.hotspotUnavailable","You cannot edit this hotspot right now. Check the hotspot and your editing scope."],["edit.saveFailed","Could not save the hotspot."],["edit.unknownResult","We could not confirm the save result."],["edit.beforeRetry","Check editing access and the save result before resubmitting."],["edit.connectionError","Connection failed. Please try again."],["edit.manage.self","Only my hotspots"],["edit.manage.sameGroup","My group"],["edit.manage.all","All editors"],["edit.manage.cancel","Cancel"],["edit.manage.saving","Saving…"],["edit.manage.loading","Loading…"],["edit.manage.classroomUnavailable","Classroom is unavailable. You can paste email addresses instead."],["edit.manage.addByEmail","Add by email"],["edit.manage.rosterChanged","The roster or candidates may have changed. Reload the roster and review your choices."],["edit.manage.unconfirmed","Could not confirm the save. Reload the roster to check which changes took effect."],["edit.manage.loadFailed","Could not load the list. Reload the roster and try again."],["edit.manage.reload","Reload roster"],["edit.manage.suspendedGroup","{name} (group suspended)"],["edit.manage.noGroup","No group"],["edit.manage.nameRequired","Enter a group name."],["edit.manage.nameTooLong","Use up to 100 characters for the group name."],["edit.manage.namePrefix","Group names cannot start with = + - @ or '."],["edit.manage.controlCharacters","Remove tabs and other control characters."],["edit.manage.nameTaken","A group with this name already exists."],["edit.manage.addFromClassroom","Add from Classroom"],["edit.manage.newGroup","New group name"],["edit.manage.create","Create group"],["edit.manage.created","Group created."],["edit.manage.resume","Resume"],["edit.manage.stop","Suspend"],["edit.manage.groupResumed","Group access restored. Individual suspensions still apply."],["edit.manage.groupStopped","Group suspended."],["edit.manage.groups","Groups"],["edit.manage.editorCount",{"one":"{count} editor","other":"{count} editors"}],["edit.manage.suspended","Individually suspended"],["edit.manage.memberSettings","Settings"],["edit.manage.resumed","Individual suspension lifted."],["edit.manage.stopped","Editor suspended."],["edit.manage.courses","Choose a class and section"],["edit.manage.noCourses","You have no classes."],["edit.manage.untitled","Untitled class"],["edit.manage.groupAndScope","Choose group and scope"],["edit.manage.selectAll","Select all"],["edit.manage.selected",{"one":"{count} student selected","other":"{count} students selected"}],["edit.manage.noName","No name"],["edit.manage.unsupported","This email address format is not supported."],["edit.manage.reveal","Show email"],["edit.manage.hide","Hide email"],["edit.manage.empty","No students in this class."],["edit.manage.email","Email addresses"],["edit.manage.paste","Paste email addresses"],["edit.manage.separators","Separate addresses with line breaks, spaces or commas."],["edit.manage.group","Group"],["edit.manage.scope","Editing scope"],["edit.manage.save","Save changes"],["edit.manage.review","Review additions"],["edit.manage.updated","Group and editing scope updated."],["edit.manage.assign","Group and editing scope"],["edit.manage.canEdit","Editable hotspots"],["edit.manage.scopeHint","The owner’s hotspots are excluded. With “My group” and no group assigned, editors can only edit their own hotspots."],["edit.manage.register",{"one":"Register {count} editor","other":"Register {count} editors"}],["edit.manage.registered",{"one":"Registered {count} editor.","other":"Registered {count} editors."}],["edit.manage.planned",{"one":"Adding {count} editor","other":"Adding {count} editors"}],["edit.manage.manualImport","This is a manual Classroom import. Departures and transfers do not sync automatically. Suspend access as needed."],["edit.manage.existingUnchanged","Existing editors keep their suspension status, group and editing scope."],["edit.manage.newEmails",{"one":"{count} new address","other":"{count} new addresses"}],["edit.manage.existingEmails",{"one":"{count} registered address","other":"{count} registered addresses"}],["edit.manage.duplicates",{"one":"{count} duplicate address","other":"{count} duplicate addresses"}],["edit.manage.invalid",{"one":"{count} invalid address","other":"{count} invalid addresses"}],["edit.manage.reorder","Reorder scene"],["edit.manage.drag","Drag to reorder"],["edit.manage.sceneActions","Actions for {name}"],["edit.manage.orderFailed","Could not save scene order. The original order has been restored."],["edit.manage.orderWarning","Scene order saved, but the cache could not be refreshed."],["edit.manage.orderSaved","Scene order saved."],["edit.manage.wait","Please wait for the photo operation to finish."],["edit.manage.editOnly","Available while editing"],["edit.manage.noSubfolder","Photos in subfolders cannot be set as home."],["edit.manage.deleteScene","Delete “{name}”?\nThe photo will move to Google Drive trash and all hotspots in this scene will be deleted."],["edit.manage.deleteFailed","Could not delete the photo."],["edit.manage.deleted","Photo deleted."],["edit.manage.deletedSpots",{"one":"Also deleted {count} hotspot.","other":"Also deleted {count} hotspots."}],["edit.manage.deleteWarning","Some related data could not be deleted."],["edit.manage.noScenes","No scenes yet. Upload a photo to get started."],["edit.manage.flatNote","2D images use no north offset, XMP analysis or compass."],["edit.manage.manualNote","Enter a number from 0 up to, but not including, 360."],["edit.manage.offNote","Disables the offset and skips future XMP analysis."],["edit.manage.autoNote","Reads the offset from the JPEG’s XMP metadata next time the panorama opens."],["edit.manage.busy","Please wait for the hotspots in this scene to finish processing."],["edit.manage.loadSettings","Loading settings…"],["edit.manage.settingsError","Could not load scene settings."],["edit.manage.sceneNameRequired","Enter a name."],["edit.manage.badName","Names cannot contain control characters."],["edit.manage.invalidNorth","Enter a north offset of at least 0 and less than 360 degrees."],["edit.manage.saveError","Could not save settings. Your input has been kept."],["edit.manage.settingsWarning","Settings saved, but the cache could not be refreshed."],["edit.manage.settingsSaved","Settings saved."],["edit.manage.homeFailed","Could not set the home scene."],["edit.manage.homeWarning","Home scene changed, but the cache could not be refreshed."],["edit.manage.homeSaved","Home scene changed."],["edit.manage.propertiesError","Could not load photo properties."],["edit.manage.north","{degrees}° from north"],["edit.manage.unavailable","Unavailable"],["edit.manage.shotDate","Date taken"],["edit.manage.camera","Camera model"],["edit.manage.resolution","Resolution"],["edit.manage.heading","Heading"],["edit.manage.size","File size"],["edit.manage.driveUrl","Drive URL"],["edit.manage.none","None"],["edit.deleteTitle","Confirm deletion"],["edit.deleteConfirm","Delete"],["edit.deleteSpot","Delete “{name}”?\nThis also removes its description, link and attachment references."],["edit.deleteChanged","Deletion canceled because the target changed. Check the target and try again."],["edit.deleteFailed","Could not delete this hotspot."],["edit.deleted","Hotspot deleted."],["edit.cleanupWarning","Some old attachments could not be removed."],["edit.longAudio","Audio over 5 minutes or 50 MB may take longer to process on phones."],["edit.audioTooLarge","This audio exceeds the 200 MB limit."],["edit.audioReadError","Could not read this audio. Choose another file."],["edit.audioFormat","Choose an M4A, MP3 or WAV file."],["edit.audioDecodeError","This browser could not decode the audio. Try another file or browser."],["edit.audioInvalid","This browser could not load the audio."],["edit.audioTooLong","Choose audio no longer than 10 minutes."],["edit.audioTooShort","Choose audio at least 0.5 seconds long."],["edit.audioPlaybackError","Could not play audio. Check your browser’s playback settings."],["edit.audioChannels","Convert the audio to mono or stereo before trying again. More than two channels are not supported."],["edit.encodeError","Could not create the MP3. Try again."],["edit.audioWait","Please wait while the audio is prepared for saving."],["edit.existingAudioError","Could not load the saved audio. You can still save without removing it."],["edit.audioStartError","Could not start the audio editor. Reload the page."],["edit.mp3TooLarge","The MP3 exceeds the attachment limit of 4 MB or 120 seconds."],["edit.audioConversionError","Could not prepare the MP3 for saving. Edit the audio again."],["edit.mp3Error","Could not prepare the MP3 attachment. Edit the audio again."],["edit.stopped","Stopped"],["edit.playing","Playing full audio"],["edit.playingSelection","Playing selection"],["edit.paused","Paused"],["edit.stop","Stop playback"],["edit.stopSelection","Stop playing selection"],["edit.analyzing","Analyzing volume"],["edit.unavailable","Unavailable"],["edit.encoding","Creating MP3…"],["edit.resultDetails","MP3 · 48kHz · 192kbps · {channels}"],["edit.mono","Mono"],["edit.stereo","Stereo"],["edit.selection","Start {start}, end {end}"],["edit.selectionStart","Start {start}"],["edit.selectionEnd","End {end}"],["edit.preparingEditor","Preparing audio editor…"],["edit.otherAudio","Edit different audio"],["edit.restore","Undo removal"],["edit.preparing","Preparing…"],["edit.removeAudio","Audio will be removed when you save."],["edit.keepRemoval","If saving fails, this choice will be kept."],["edit.pendingAudio","Audio ready to attach"],["edit.attached","Attached audio"],["edit.savedAudio","Saved audio"],["edit.loadingAudio","Loading saved audio…"],["edit.preparingData","Preparing data to save…"],["edit.mp3Pending","The MP3 will upload when you press the check mark to save."],["edit.audioError","Could not prepare the audio editor. Try again."],["edit.guard","Save or cancel the hotspot before continuing."],["edit.video","Video"],["edit.movePending","Please wait while the hotspot position is saved."],["edit.manage.deleting","Please wait while this photo is deleted."],["edit.singleImage","A single image cannot have a jump destination."],["edit.sceneChanged","Hotspot editing ended because the scene changed."],["edit.moveCancelled","Move canceled."],["edit.busy","Please wait while this hotspot is updated."],["edit.movingWait","Please wait while the move is saved."],["edit.anotherMove","Please wait while another move is saved."],["edit.moveHint","Click or tap the new position. Press Esc to cancel."],["edit.moveAborted","Move canceled because the scene changed."],["edit.outside","Click inside the image."],["edit.coordinatesError","Could not get the position. Click again."],["edit.moving","Moving…"],["edit.moved","Hotspot moved."],["edit.restored","Connection failed. The original position has been restored."],["edit.addQuiz","Add a quiz"],["edit.cannotEdit","You cannot edit this hotspot. Open it in preview."],["edit.choosePosition","Choose a position for the hotspot."],["edit.missingPosition","Missing coordinates. Click again."],["edit.photoWait","Please wait while the photo is processed."],["edit.choosePhoto","Choose a photo to upload."],["edit.linkError","Enter a URL starting with http:// or https://."],["edit.updated","Hotspot updated."],["edit.saved","Hotspot saved."],["edit.photoReadError","Could not read the photo."],["edit.photoConvertError","Could not convert the photo."],["edit.dimensionsError","Could not read the photo dimensions."],["edit.photoLoadError","Could not open this photo as an image."],["edit.compressionError","Could not compress the photo."],["edit.photoStartError","Could not start processing the photo."],["edit.browserFormat","Could not convert to a format supported by the browser."],["edit.compressionLimit","Could not compress the photo to 6 MB or less. Choose another photo."],["edit.noPhoto","No photo selected."],["edit.emptyPhoto","Choose a nonempty photo file."],["edit.originalSize","Choose a photo of 20 MB or less."],["edit.photoFormat","Choose a JPEG, PNG or WebP photo."],["edit.mimeMismatch","The photo’s MIME type and extension do not match."],["edit.formatMismatch","The photo’s extension, MIME type and contents do not match."],["edit.sizeLimit","The processed photo must be 6 MB or less."],["edit.unsupportedPhoto","Could not convert the photo to a supported format."],["edit.uploadPhoto","Upload a photo…"],["edit.none","(None)"],["edit.currentPhoto","Current uploaded photo"],["edit.legacyIcon","{name} (legacy icon)"],["edit.marker","{shape} · {color} · {icon}"],["edit.positionCancelled","Position change canceled."],["edit.positionApplied","New position set."],["edit.moveFailed","Could not move this hotspot."],["edit.addJump","Add a jump"],["edit.addInfo","Add information"],["edit.editQuiz","Edit quiz"],["edit.editInfo","Edit information"],["edit.editJump","Edit jump"],["edit.update","Update"],["edit.updating","Updating…"],["edit.updateFailed","Could not update the hotspot."],["edit.cleanupRequired","Check whether uploaded attachments need to be removed."],["edit.photoError","Could not process the photo."],["edit.photoSize","Original {original} / Processed {size}"],["edit.currentJump","Current destination"],["edit.manage.noFolder","Could not find the folder ID."],["edit.manage.blocked","Allow pop-ups in your browser and try again."],["edit.manage.openError","Could not open the hotspot folder. Try again."],["edit.manage.tabError","Could not update the hotspot folder tab. Try again."],["edit.manage.folderError","Could not retrieve the hotspot folder. Check your connection and try again."],["edit.manage.homeHelp","This replaces the current home image. If you select multiple images, the last one becomes home."],["edit.manage.subfolderHelp","Photos uploaded to a subfolder cannot be set as home."],["edit.manage.chooseFiles","Choose files to upload."],["edit.manage.processing","Processing…"],["edit.manage.listsUpdated","Spreadsheet lists updated."],["edit.manage.nothing","No rows to import."],["edit.manage.folderWarning","The folder opened, but some setup steps could not be completed."],["edit.manage.reading",{"one":"Reading {count} file…","other":"Reading {count} files…"}],["edit.manage.upload","Uploading {current} of {total}…"],["edit.manage.completed",{"one":"Uploaded {count} file.","other":"Uploaded {count} files."}],["edit.manage.failed",{"one":"{count} upload failed.","other":"{count} uploads failed."}],["edit.manage.partial",{"one":"{count} file was saved but not fully processed.","other":"{count} files were saved but not fully processed."}],["edit.manage.allFailed","All uploads failed. Check your files and connection."],["edit.manage.updateFailed","Could not update the spreadsheet lists."],["edit.manage.importFailed","Could not import the spreadsheet. Check the results before retrying."],["edit.manage.imported",{"one":"Imported {count} row.","other":"Imported {count} rows."}],["edit.manage.skipped",{"one":"Skipped {count} row. Check references, duplicate names and labels.","other":"Skipped {count} rows. Check references, duplicate names and labels."}],["server.setup","Set up or update"],["server.inspect","Inspect before migration (read only)"],["server.migrate","Migrate an existing tour or resume migration"],["server.createSheet","Create a bulk input spreadsheet"],["server.updateLists","Refresh bulk input dropdowns"],["server.import","Import bulk input rows"],["server.language","Switch to {language}"],["server.languageFailed","Could not save your language preference. Check your account and try again."],["server.setupComplete","Setup complete"],["server.setupNext","In config, enter the Google Drive URL of your image or folder in IMAGE_DRIVE_URL.\nHemisphere stores hotspots in info and image settings in scenes.\nTo add editors, open the web app in edit mode and choose Members. Keep the parent spreadsheet unshared."],["server.configCreated","✅ Created the config sheet."],["server.configRepaired","✅ Repaired missing settings and their order in config, keeping existing values."],["server.configDuplicates","⚠️ Merged duplicate settings in config ({keys})."],["server.foldersChecked","✅ Checked the Hemisphere Hotspot photos and audio folders and synced HOTSPOT_FOLDER_URL in config."],["server.foldersKept","⚠️ Kept unexpected legacy photo or audio folder URLs in config. Check those settings."],["server.foldersFailed","⚠️ Could not verify or migrate the attachment folders safely. Check the existing folders."],["server.folderSyncFailed","⚠️ Could not sync HOTSPOT_FOLDER_URL in config."],["server.studentRepaired","✅ Restored STUDENT_SHEET_URL in config from the linked spreadsheet ID."],["server.studentSkipped","⚠️ Skipped STUDENT_SHEET_URL repair. Check the linked spreadsheet, its headers and permissions."],["server.infoCreated","✅ Created the info sheet."],["server.infoChecked","✅ Checked and repaired info, keeping existing rows."],["server.infoSkipped","⚠️ Check the number and order of columns and the headers in info. Existing data is unchanged."],["server.scenesCreated","✅ Created the scenes sheet."],["server.scenesChecked","✅ Checked and repaired missing headers in scenes."],["server.scenesMoved",{"one":"✅ Moved {count} scene row up, preserving the order.","other":"✅ Moved {count} scene rows up, preserving the order."}],["server.scenesCleared","✅ Cleared leftover FALSE values from empty rows in scenes."],["server.scenesOrphans","⚠️ Left scenes in place because these rows have no Drive file ID ({rows})."],["server.scenesDuplicates","⚠️ Found duplicate file IDs in scenes. No rows were moved or deleted automatically."],["server.scenesFormulas","⚠️ Left scenes in place to preserve formulas and references in rows {rows}."],["server.northMoved",{"one":"✅ Moved {count} NORTH_ row from config to scenes.","other":"✅ Moved {count} NORTH_ rows from config to scenes."}],["server.northMissing","⚠️ A NORTH_ entry has no Drive file ID. Kept it in config."],["server.northInvalid","⚠️ Kept an invalid NORTH_ value in config. Check the north offset."],["server.northManual","⚠️ Kept a NORTH_ entry in config to protect a manual setting in scenes."],["server.northUnverified","⚠️ Kept a NORTH_ entry in config because the change in scenes could not be verified."],["server.migrationRequired","Check the parent spreadsheet and backup. Choose Inspect before migration from the Hemisphere menu."],["server.installerOnly","Check that you are signed in as the installer and the parent spreadsheet is unshared."],["server.checkRoster","Check the members, groups and hotspotOwners sheets before continuing."],["server.setupFailed","Setup was interrupted. Check the config, info and scenes headers and formulas, then verify the saved data before continuing."],["server.migrationFailed","Migration was interrupted. Check the parent spreadsheet and backup, then inspect again before resuming."],["server.inspection","Migration inspection"],["server.inspectionPending","Migration inspection (in progress)"],["server.migrationSummary","Scenes ({scenes}) · Hotspot rows ({hotspots})\nOld edit settings in config ({configKeys}) and Script Properties ({propertyKeys})"],["server.migrationSheet","Check the headers and rows in {sheet}."],["server.alreadyMigrated","This tour has already been migrated."],["server.newTour","For a new tour, choose Set up or update."],["server.migrationConfirm","Have you checked the parent spreadsheet, deployed version and sharing settings, and made a private backup?\nHave you stopped or updated all old deployments and verified that neither old URLs nor old tokens can save changes?\nChoose Yes only after all checks pass. This removes the old edit settings."],["server.migrationComplete","Migration complete"],["server.migrationResult","Removed the old edit settings. Only the installer can edit until you add editors in Members."],["server.bulkTitle","Bulk input"],["server.sheetCreated","Created the bulk input spreadsheet. Open STUDENT_SHEET_URL in config."],["server.sheetExists","The bulk input spreadsheet already exists. Verified its ID and STUDENT_SHEET_URL in config."],["server.createFailed","Could not verify or create the spreadsheet. Check STUDENT_SHEET_ID, the sheet and permissions before trying again."],["server.listsUpdated","Updated the bulk input dropdowns."],["server.listsFailed","Could not update dropdowns. Check the linked sheet, IMAGE_DRIVE_URL, images and permissions."],["server.importFailed","Import could not be confirmed. Check info, column H and the image folder before trying again."],["server.imported",{"one":"Imported {count} row.","other":"Imported {count} rows."}],["server.skipped",{"one":"Skipped {count} row. Check references, duplicate names and labels.","other":"Skipped {count} rows. Check references, duplicate names and labels."}]];
 }

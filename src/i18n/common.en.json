@@ -8,5 +8,9 @@
   ["common.saving", "Saving…"],
   ["common.loading", "Loading…"],
   ["common.retry", "Try again"],
-  ["common.error", "Something went wrong. Please try again."]
+  ["common.error", "Something went wrong. Please try again."],
+  ["common.unknownValue", "Unknown"],
+  ["common.hotspot", "Hotspot"],
+  ["common.quiz", "Quiz"],
+  ["common.photo", "Photo"]
 ]

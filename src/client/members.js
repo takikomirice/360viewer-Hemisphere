@@ -24,12 +24,18 @@ function openMembersPanel() {
 
   const content = document.getElementById('members-content');
   const actions = document.getElementById('members-actions');
-  const scopes = { self: '自分のみ', group: '自分と同じ班', all: '編集者全員' };
+  const scopes = { self: 'edit.manage.self', group: 'edit.manage.sameGroup', all: 'edit.manage.all' };
+
+  function memberText(id, params) {
+    return () => I18n.t(id, params);
+  }
+
   let roster;
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
-    if (text) node.textContent = text;
+    if (typeof text === 'function') I18n.bind(node, text);
+    else if (text) node.textContent = text;
     if (className) node.className = className;
     return node;
   }
@@ -52,13 +58,13 @@ function openMembersPanel() {
 
   function step(title, next) {
     screen(element('h3', title));
-    actions.append(button('取消', () => overview()));
+    actions.append(button(memberText('edit.manage.cancel'), () => overview()));
     if (next) actions.append(next);
   }
 
   async function request(method, payload, show, writing = false) {
     // 操作中は同じボタンを残さない。閉じた後や別画面への遷移後は応答を破棄する。
-    const pending = element('p', writing ? '保存しています…' : '読み込んでいます…');
+    const pending = element('p', writing ? memberText('edit.manage.saving') : memberText('edit.manage.loading'));
     pending.setAttribute('role', 'status');
     screen(pending);
     const current = () => pending.isConnected && panel.open && canManage && isEditMode;
@@ -79,15 +85,15 @@ function openMembersPanel() {
       if (!current()) return;
       const code = error && (error.code || error.message);
       if (code === 'CLASSROOM_UNAVAILABLE') {
-        screen(element('p', 'Classroomを利用できません。メールアドレスを貼り付けて追加できます。'),
-          button('メールで追加', () => paste(), true), button('取消', () => overview()));
+        screen(element('p', memberText('edit.manage.classroomUnavailable')),
+          button(memberText('edit.manage.addByEmail'), () => paste(), true), button(memberText('edit.manage.cancel'), () => overview()));
         return;
       }
       const changed = code === 'ROSTER_CHANGED';
-      const message = changed ? '名簿や候補が変わった可能性があります。名簿を再読込して再確認してください。'
-        : writing ? '保存結果を確認できません。名簿を再読込して、反映されたか確認してください。'
-        : '読み込めませんでした。名簿を再読込してやり直してください。';
-      screen(element('p', message), button('名簿を再読込', reload, true));
+      const message = editRequestGuidance(error) || (changed ? memberText('edit.manage.rosterChanged')
+        : writing ? memberText('edit.manage.unconfirmed')
+        : memberText('edit.manage.loadFailed'));
+      screen(element('p', message), button(memberText('edit.manage.reload'), reload, true));
       return;
     }
     show(result);
@@ -109,36 +115,37 @@ function openMembersPanel() {
 
   function groupName(id) {
     const group = roster.groups.find(item => item.groupId === id);
-    return group ? group.name + (group.disabled ? '（班停止中）' : '') : '班なし';
+    if (!group) return I18n.t('edit.manage.noGroup');
+    return group.disabled ? I18n.t('edit.manage.suspendedGroup', { name: group.name }) : group.name;
   }
 
   function groupNameError(value) {
-    if (!value) return '班名を入力してください。';
-    if (value.length > 100) return '班名は100文字以内で入力してください。';
-    if (/^[=+\-@']/.test(value)) return "班名の先頭に = + - @ ' は使えません。";
-    if (/[\x00-\x1f\x7f]/.test(value)) return 'タブなどの制御文字は使えません。';
-    if (roster.groups.some(group => group.name === value)) return '同じ名前の班がすでにあります。';
+    if (!value) return 'edit.manage.nameRequired';
+    if (value.length > 100) return 'edit.manage.nameTooLong';
+    if (/^[=+\-@']/.test(value)) return 'edit.manage.namePrefix';
+    if (/[\x00-\x1f\x7f]/.test(value)) return 'edit.manage.controlCharacters';
+    if (roster.groups.some(group => group.name === value)) return 'edit.manage.nameTaken';
     return '';
   }
 
   function overview(message) {
     const add = element('div', '', 'member-buttons');
-    add.append(button('Classroomから追加', courses, true), button('メールで追加', () => paste()));
+    add.append(button(memberText('edit.manage.addFromClassroom'), courses, true), button(memberText('edit.manage.addByEmail'), () => paste()));
     screen(add);
     if (message) content.prepend(element('p', message));
     const name = element('input');
-    name.placeholder = '新しい班名';
-    name.setAttribute('aria-label', name.placeholder);
+    bindEditText(name, 'edit.manage.newGroup', 'placeholder');
+    bindEditText(name, 'edit.manage.newGroup', 'aria-label');
     name.autocomplete = 'off';
     const reason = element('small');
     reason.id = 'member-group-name-error';
     reason.setAttribute('aria-live', 'polite');
     name.setAttribute('aria-describedby', reason.id);
-    const create = button('班を作成', () => update('updateGroup', { name: name.value.trim() }, '班を作成しました。'));
+    const create = button(memberText('edit.manage.create'), () => update('updateGroup', { name: name.value.trim() }, memberText('edit.manage.created')));
     create.disabled = true;
     name.oninput = () => {
       const error = groupNameError(name.value.trim());
-      reason.textContent = error;
+      bindEditText(reason, error);
       name.setAttribute('aria-invalid', String(!!error));
       create.disabled = !!error;
     };
@@ -149,21 +156,23 @@ function openMembersPanel() {
     const groups = element('div');
     for (const group of roster.groups) {
       const row = element('div', '', 'member-row');
-      row.append(element('div', groupName(group.groupId)), button(group.disabled ? '再開' : '停止', () =>
+      row.append(element('div', () => groupName(group.groupId)), button(group.disabled ? memberText('edit.manage.resume') : memberText('edit.manage.stop'), () =>
         update('updateGroup', { groupId: group.groupId, disabled: !group.disabled },
-          group.disabled ? '班を再開しました。個人の停止は継続します。' : '班を停止しました。')));
+          group.disabled ? memberText('edit.manage.groupResumed') : memberText('edit.manage.groupStopped'))));
       groups.append(row);
     }
-    content.append(element('h3', '班'), groupForm, groups, element('h3', '編集者 ' + roster.members.length + '人'));
+    content.append(element('h3', memberText('edit.manage.groups')), groupForm, groups,
+      element('h3', memberText('edit.manage.editorCount', { count: roster.members.length })));
     const members = element('div');
     for (const member of roster.members) {
       const row = element('div', '', 'member-row');
       const info = element('div');
-      info.append(element('span', member.email), element('small', groupName(member.groupId) + ' · ' + scopes[member.scope] +
-        (member.disabled ? ' · 個人停止中' : '')));
-      row.append(info, button('設定', () => settings(member)), button(member.disabled ? '再開' : '停止', () =>
+      info.append(element('span', member.email), element('small', () => [
+        groupName(member.groupId), I18n.t(scopes[member.scope]), member.disabled && I18n.t('edit.manage.suspended')
+      ].filter(Boolean).join(' · ')));
+      row.append(info, button(memberText('edit.manage.memberSettings'), () => settings(member)), button(member.disabled ? memberText('edit.manage.resume') : memberText('edit.manage.stop'), () =>
         update('updateMember', { memberId: member.memberId, disabled: !member.disabled },
-          member.disabled ? '個人の停止を解除しました。' : '個人の編集を停止しました。')));
+          member.disabled ? memberText('edit.manage.resumed') : memberText('edit.manage.stopped'))));
       members.append(row);
     }
     content.append(members);
@@ -171,10 +180,10 @@ function openMembersPanel() {
 
   function courses() {
     request('listClassroomCourses', {}, ({ courses }) => {
-      step('クラスとセクションを選択');
-      if (!courses.length) content.append(element('p', '担当クラスがありません。'), button('メールで追加', () => paste()));
+      step(memberText('edit.manage.courses'));
+      if (!courses.length) content.append(element('p', memberText('edit.manage.noCourses')), button(memberText('edit.manage.addByEmail'), () => paste()));
       for (const course of courses) {
-        const title = [course.name || 'クラス名なし', course.section].filter(Boolean).join(' · ');
+        const title = () => [course.name || I18n.t('edit.manage.untitled'), course.section].filter(Boolean).join(' · ');
         content.append(button(title, () => request('listClassroomStudents', { courseId: course.id },
           result => students(course.id, title, result.students))));
       }
@@ -183,7 +192,7 @@ function openMembersPanel() {
 
   function students(courseId, title, candidates) {
     const inputs = [];
-    const next = button('班と範囲へ', () => {
+    const next = button(memberText('edit.manage.groupAndScope'), () => {
       const students = inputs.filter(({ input }) => input.checked).map(({ id, email }) => ({ id, email }));
       settings({ courseId, students }, title);
     }, true);
@@ -193,14 +202,14 @@ function openMembersPanel() {
     const all = element('input');
     all.type = 'checkbox';
     const check = element('label');
-    check.append(all, '全選択');
+    check.append(all, element('span', memberText('edit.manage.selectAll')));
     const header = element('div', '', 'member-row');
     header.append(check, count);
     const list = element('div');
     content.append(header, list);
     function refresh() {
       const size = inputs.filter(({ input }) => input.checked).length;
-      count.textContent = size + '人を選択';
+      I18n.bind(count, memberText('edit.manage.selected', { count: size }));
       next.disabled = !size;
       all.checked = size > 0 && size === inputs.length;
       all.indeterminate = size > 0 && !all.checked;
@@ -213,14 +222,15 @@ function openMembersPanel() {
       input.disabled = !!item.unsupported;
       if (!input.disabled) inputs.push({ input, id: item.id, email: item.email });
       const label = element('label');
-      const name = element('span', item.name || '氏名なし');
+      const name = element('span');
+      name.append(element('span', item.name || memberText('edit.manage.noName')));
       label.append(input, name);
-      if (input.disabled) label.append(element('small', 'このメールアドレスの形式は登録できません。'));
-      const reveal = button('メールを表示', () => {
-        const visible = !!name.lastElementChild;
+      if (input.disabled) label.append(element('small', memberText('edit.manage.unsupported')));
+      const reveal = button(memberText('edit.manage.reveal'), () => {
+        const visible = reveal.getAttribute('aria-expanded') === 'true';
         if (visible) name.lastElementChild.remove();
         else name.append(element('small', item.email));
-        reveal.textContent = visible ? 'メールを表示' : 'メールを隠す';
+        bindEditText(reveal, visible ? 'edit.manage.reveal' : 'edit.manage.hide');
         reveal.setAttribute('aria-expanded', String(!visible));
       });
       reveal.classList.add('member-disclose');
@@ -229,7 +239,7 @@ function openMembersPanel() {
       list.append(row);
     }
     all.disabled = !inputs.length;
-    if (!candidates.length) list.append(element('p', 'このクラスに生徒はいません。'));
+    if (!candidates.length) list.append(element('p', memberText('edit.manage.empty')));
     all.onchange = () => {
       inputs.forEach(({ input }) => { input.checked = all.checked; });
       refresh();
@@ -242,58 +252,69 @@ function openMembersPanel() {
     input.rows = 6;
     input.autocomplete = 'off';
     input.spellcheck = false;
-    input.setAttribute('aria-label', 'メールアドレス');
+    bindEditText(input, 'edit.manage.email', 'aria-label');
     const emails = () => input.value.split(/[\s,;、，]+/).filter(Boolean);
-    const next = button('班と範囲へ', () => settings({ emails: emails() }), true);
+    const next = button(memberText('edit.manage.groupAndScope'), () => settings({ emails: emails() }), true);
     next.disabled = true;
     input.oninput = () => { next.disabled = !emails().length; };
-    step('メールアドレスを貼り付け', next);
-    content.append(element('p', '改行、空白、カンマで区切って入力できます。'), input);
+    step(memberText('edit.manage.paste'), next);
+    content.append(element('p', memberText('edit.manage.separators')), input);
   }
 
   function settings(source, title) {
     const group = element('select');
-    group.setAttribute('aria-label', '所属する班');
-    group.add(new Option('班なし', ''));
-    for (const item of roster.groups) group.add(new Option(groupName(item.groupId), item.groupId));
+    bindEditText(group, 'edit.manage.group', 'aria-label');
+    for (const id of ['', ...roster.groups.map(item => item.groupId)]) {
+      const option = new Option('', id);
+      I18n.bind(option, () => groupName(id));
+      group.add(option);
+    }
     group.value = source.groupId || '';
     const scope = element('select');
-    scope.setAttribute('aria-label', '編集範囲');
-    for (const [value, text] of Object.entries(scopes)) scope.add(new Option(text, value));
+    bindEditText(scope, 'edit.manage.scope', 'aria-label');
+    for (const [value, id] of Object.entries(scopes)) {
+      const option = new Option('', value);
+      bindEditText(option, id);
+      scope.add(option);
+    }
     scope.value = source.scope || 'self';
-    const next = button(source.memberId ? '変更を保存' : '追加内容を確認', () => {
+    const next = button(source.memberId ? memberText('edit.manage.save') : memberText('edit.manage.review'), () => {
       const access = { groupId: group.value, scope: scope.value };
       if (source.memberId) {
-        update('updateMember', { memberId: source.memberId, ...access }, '班と編集範囲を変更しました。');
+        update('updateMember', { memberId: source.memberId, ...access }, memberText('edit.manage.updated'));
       } else {
         const payload = { ...source, ...access };
         request('previewMemberImport', payload, plan => confirmImport(payload, plan, title));
       }
     }, true);
-    step('班と編集範囲', next);
-    content.append(element('p', source.email || title || 'メールで追加'),
-      '所属する班', group, '編集できるスポット', scope,
-      element('p', '管理者のスポットは対象外です。班なしで「自分と同じ班」を選ぶと、自分のスポットだけを編集できます。'));
+    step(memberText('edit.manage.assign'), next);
+    content.append(element('p', source.email || title || memberText('edit.manage.addByEmail')),
+      element('span', memberText('edit.manage.group')), group, element('span', memberText('edit.manage.canEdit')), scope,
+      element('p', memberText('edit.manage.scopeHint')));
   }
 
   function confirmImport(payload, plan, title) {
     const count = plan.newEmails.length;
-    const submit = button(count + '人を登録', () => {
+    const submit = button(memberText('edit.manage.register', { count }), () => {
       request('commitMemberImport', { ...payload, confirmation: plan.confirmation }, result => {
         roster = result;
-        overview(result.added + '人を登録しました。');
+        overview(memberText('edit.manage.registered', { count: result.added }));
       }, true);
     }, true);
     submit.disabled = !count;
-    step('追加予定 ' + count + '人', submit);
-    content.append(element('p', [title, groupName(plan.groupId), scopes[plan.scope]].filter(Boolean).join(' · ')));
-    if (title) content.append(element('p', 'Classroomからの手動取込です。退会や転校は自動同期されません。必要に応じて編集を停止してください。'));
-    content.append(element('p', '登録済みの人の停止状態・班・編集範囲は変わりません。'));
-    for (const [label, values, unit] of [['登録先', plan.newEmails, '人'], ['登録済み', plan.existingEmails, '人'],
-      ['重複', plan.duplicates, '件'], ['無効', plan.invalid, '件']]) {
+    step(memberText('edit.manage.planned', { count }), submit);
+    content.append(element('p', () => [
+      title && title(), groupName(plan.groupId), I18n.t(scopes[plan.scope])
+    ].filter(Boolean).join(' · ')));
+    if (title) content.append(element('p', memberText('edit.manage.manualImport')));
+    content.append(element('p', memberText('edit.manage.existingUnchanged')));
+    for (const [id, values] of [
+      ['edit.manage.newEmails', plan.newEmails], ['edit.manage.existingEmails', plan.existingEmails],
+      ['edit.manage.duplicates', plan.duplicates], ['edit.manage.invalid', plan.invalid]
+    ]) {
       if (!values.length) continue;
       const details = element('details');
-      details.append(element('summary', label + ' ' + values.length + unit + 'のメールアドレス'));
+      details.append(element('summary', memberText(id, { count: values.length })));
       for (const value of values) details.append(element('p', value));
       content.append(details);
     }
