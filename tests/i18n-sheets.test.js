@@ -67,7 +67,7 @@ for (const [lang, headers, studentHeaders, done] of [
     assert.deepEqual(writtenCells(sheet), [[1, 3], [1, 8]]);
   });
 
-  test(lang + ' import skips both completion markers and writes only successful new rows, once', () => {
+  test(lang + ' import skips 済 and case-insensitive done, keeps their spelling and formulas and imports near matches once', () => {
     const { gas, parent, state, roster } = createMemberApp();
     state.menu = true;
     const info = createSheet('info', [infoJa, existing]);
@@ -82,7 +82,13 @@ for (const [lang, headers, studentHeaders, done] of [
       [2, 'Scene', '説明A', '', '', 'Photo', '', ''],
       [3, 'Scene', 'already done', '', '', '', '', 'done'],
       [4, 'Missing', 'unresolved', '', '', '', '', { value: 'pending', formula: '=A5' }],
-      [5, 'Scene', '説明B', '', '', '', 'Next', '']
+      [5, 'Scene', '説明B', '', '', '', 'Next', ''],
+      [6, 'Scene', 'already done', '', '', '', '', 'Done'],
+      [7, 'Scene', 'already done', '', '', '', '', 'DONE'],
+      [8, 'Scene', 'already done', '', '', '', '', { value: '  DoNe ', formula: '="  DoNe "' }],
+      [9, 'Scene', 'already done', '', '', '', '', ' 済 '],
+      [10, 'Scene', 'not complete', '', '', '', '', 'undone'],
+      [11, 'Scene', 'still pending', '', '', '', '', 'done?']
     ]);
     const getSheet = parent.getSheetByName;
     parent.getSheetByName = name => ({ info, config })[name] || getSheet(name);
@@ -98,16 +104,17 @@ for (const [lang, headers, studentHeaders, done] of [
     ] });
     const result = gas.importDataFromStudentSheet_();
     assert.equal(result.success, true, result.error);
-    assert.equal(result.count, 2);
+    assert.equal(result.count, 4);
     assert.equal(result.skipped, 1);
-    assert.deepEqual(writtenCells(student), [[3, 8], [6, 8]]);
+    assert.deepEqual(writtenCells(student), [[3, 8], [6, 8], [11, 8], [12, 8]]);
     assert.deepEqual(student.__rows.slice(1).map(row => row[7]), [
-      { value: '済', formula: '="済"' }, done, 'done', { value: 'pending', formula: '=A5' }, done
+      { value: '済', formula: '="済"' }, done, 'done', { value: 'pending', formula: '=A5' }, done,
+      'Done', 'DONE', { value: '  DoNe ', formula: '="  DoNe "' }, ' 済 ', done, done
     ]);
     assert.deepEqual(info.__rows[1], existing);
     assert.deepEqual(info.__rows.slice(2).map(row => [row[2], row[10], row[11]]),
-      [['説明A', 'photo', ''], ['説明B', '', 'jump']]);
-    assert.equal(new Set(info.__rows.slice(1).map(row => row[12])).size, 3);
+      [['説明A', 'photo', ''], ['説明B', '', 'jump'], ['not complete', '', ''], ['still pending', '', '']]);
+    assert.equal(new Set(info.__rows.slice(1).map(row => row[12])).size, 5);
     assert.ok(writtenCells(info).every(([row]) => row > 2));
     const before = structuredClone(info.__rows);
     info.__setValuesCalls.length = info.__setValueCalls.length = 0;
@@ -122,9 +129,23 @@ for (const [lang, headers, studentHeaders, done] of [
     assert.deepEqual(roster.writes, []);
     assert.deepEqual(config.__rows[2], ['STUDENT_SHEET_URL', 'official', '残す説明']);
   });
+
+  test(lang + ' input accepts extra columns and repairs only missing managed headers', () => {
+    const { gas } = createMemberApp();
+    const notes = { formula: '=C2', value: 'original' };
+    const sheet = createSheet('シート1', [
+      [...studentHeaders.with(7, ''), 'Notes', 'Formula'],
+      [1, 'Scene', 'original', '', '', '', '', '', 'memo', notes]
+    ]);
+    assert.equal(gas.ensureStudentSheetHeaders_(sheet, true).headerLanguage, lang);
+    assert.equal(gas.ensureStudentSheetHeaders_(sheet, false).repaired, false);
+    assert.deepEqual(sheet.__rows[0], [...studentHeaders, 'Notes', 'Formula']);
+    assert.deepEqual(sheet.__rows[1].slice(8), ['memo', notes]);
+    assert.deepEqual(writtenCells(sheet), [[1, 8]]);
+  });
 }
 
-test('unknown, reordered, additional and mixed-language headers never authorize repairs', () => {
+test('info rejects extra columns and managed headers reject unknown, reordered, missing or mixed layouts', () => {
   const { gas } = createMemberApp();
   for (const header of [
     ['保存日時', '画像ID', 'ラベル', '説明', 'Pitch', '形状', 'Yaw', '色', 'アイコン'],
@@ -137,16 +158,19 @@ test('unknown, reordered, additional and mixed-language headers never authorize 
     assert.deepEqual(sheet.__rows, before);
     assert.deepEqual(writtenCells(sheet), []);
   }
-  for (const header of [studentJa.with(3, 'Label'), [...studentJa, 'other'], ['No']]) {
+  for (const header of [studentJa.with(3, 'Label'), ['No'], [...studentEn.with(5, 'other'), 'memo'],
+    [...studentJa.with(1, 'ラベル').with(2, '対象シーン'), 'memo'], [...Array(8).fill(''), 'memo']]) {
     const sheet = createSheet('シート1', [header, [1, 'input']]);
     assert.throws(() => gas.ensureStudentSheetHeaders_(sheet, true));
     assert.deepEqual(writtenCells(sheet), []);
+    assert.deepEqual(sheet.__clearContentCalls, []);
   }
 });
 
-test('config rewrite and single-key update both reject unexpected orders and extra columns', () => {
+test('config rewrite and single-key update reject unidentified managed columns even with notes', () => {
   const { gas } = createMemberApp();
-  for (const header of [['Value', 'Setting', 'Description'], ['設定項目', '値', '説明', 'other'], ['Setting', '値', 'Description']]) {
+  for (const header of [['Value', 'Setting', 'Description'], ['Setting', '値', 'Description'],
+    ['設定項目', '値', 'other', 'memo'], ['Value', 'Setting', 'Description', 'memo'], ['', '', '', 'memo']]) {
     const sheet = createSheet('config', [header, ['WEB_APP_URL', '=A1', 'keep']]);
     assert.throws(() => gas.repairConfigSheet_(sheet));
     assert.throws(() => gas.writeConfigRows_(sheet, []));
@@ -155,6 +179,33 @@ test('config rewrite and single-key update both reject unexpected orders and ext
     assert.deepEqual(sheet.__clearContentCalls, []);
   }
 });
+
+for (const header of [['Setting', 'Value', 'Description'], ['設定項目', '値', '説明']]) {
+  test(header[0] + ' config leaves notes, formulas and their corresponding keys in place across repairs', () => {
+    const { gas } = createMemberApp();
+    const rows = [
+      [...header, 'Memo', 'Check'],
+      ['WEB_APP_URL', 'https://example.test/exec', 'web', 'web note', { formula: '=A2', value: 'WEB_APP_URL' }],
+      ['', '', '', 'unassigned'],
+      ['CUSTOM', '=B2', 'keep', 'custom note'],
+      ['IMAGE_DRIVE_URL', 'folder', 'image', 'folder note'],
+      ['', '', 'standalone description', 'description note']
+    ];
+    const config = createSheet('config', rows);
+    gas.repairConfigSheet_(config);
+    gas.setConfigValueInSheet_(config, 'STUDENT_SHEET_URL', 'official');
+    gas.repairConfigSheet_(config);
+    assert.deepEqual(config.__rows.slice(0, rows.length).map(row => row.slice(3)), rows.map(row => row.slice(3)));
+    assert.deepEqual(config.__rows.slice(0, 5).map(row => row[0]), [header[0], 'WEB_APP_URL', '', 'CUSTOM', 'IMAGE_DRIVE_URL']);
+    assert.equal(config.getRange(4, 2).getFormulas()[0][0], '=B2');
+    assert.deepEqual(config.__rows[2], ['', '', '', 'unassigned']);
+    assert.deepEqual(config.__rows[5], ['', '', 'standalone description', 'description note']);
+    assert.equal(config.getLastRow(), 8);
+    assert.equal(config.__rows.find(row => row[0] === 'STUDENT_SHEET_URL')[1], 'official');
+    assert.ok(writtenCells(config).every(([, column]) => column <= 3));
+    assert.ok(config.__clearContentCalls.every(call => call.col + call.numCols - 1 <= 3));
+  });
+}
 
 test('config cannot replace formulas with cached values if a formula read fails', () => {
   const { gas } = createMemberApp();
@@ -168,6 +219,33 @@ test('config cannot replace formulas with cached values if a formula read fails'
   assert.throws(() => gas.repairConfigSheet_(sheet), /failed to read formulas/);
   assert.deepEqual(writtenCells(sheet), []);
   assert.deepEqual(sheet.__clearContentCalls, []);
+});
+
+test('duplicates and retired folder URLs do not reassign notes, even on folder rollback', () => {
+  const { gas } = createMemberApp();
+  const config = createSheet('config', [
+    ['Setting', 'Value', 'Description', 'Notes'],
+    ['HOTSPOT_PHOTO_FOLDER_URL', 'https://drive.google.com/drive/folders/photos', 'legacy', 'photos'],
+    ['WEB_APP_URL', '', '', 'duplicate'],
+    ['WEB_APP_URL', 'https://example.test/exec', 'service', 'web'],
+    ['CUSTOM', 'keep', 'keep', 'custom']
+  ]);
+  const saved = gas.captureHotspotFolderConfigState_(config);
+  const synced = gas.syncHotspotFolderUrlConfig_('root', config, {
+    photoFolder: { getId: () => 'photos' }, audioFolder: { getId: () => 'audio' }
+  });
+  assert.equal(synced.success, true);
+  assert.deepEqual(config.__rows.slice(1, 3), [['', '', '', 'photos'], ['', '', '', 'duplicate']]);
+  gas.restoreHotspotFolderConfigState_(config, saved);
+  assert.equal(gas.hotspotFolderConfigStateMatches_(config, saved), true);
+  assert.deepEqual(config.__rows[1], ['HOTSPOT_PHOTO_FOLDER_URL', 'https://drive.google.com/drive/folders/photos', 'legacy', 'photos']);
+  assert.deepEqual(config.__rows[3], ['WEB_APP_URL', 'https://example.test/exec', 'service', 'web']);
+  assert.deepEqual(config.__rows[4], ['CUSTOM', 'keep', 'keep', 'custom']);
+  assert.ok(writtenCells(config).every(([, column]) => column <= 3));
+  config.getRange(2, 1).setValue('NEW_KEY');
+  const before = structuredClone(config.__rows);
+  assert.throws(() => gas.restoreHotspotFolderConfigState_(config, saved));
+  assert.deepEqual(config.__rows, before);
 });
 
 test('an empty result from a header formula is not a missing cell', () => {

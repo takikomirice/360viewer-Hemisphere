@@ -688,6 +688,26 @@ test('setup preserves custom config descriptions through URL repair and NORTH ro
   }
 });
 
+test('setup with notes adds missing keys and migrates NORTH without shifting another key into a note row', () => {
+  const config = createSheet('config', [
+    ['設定項目', '値', '説明', '備考'],
+    ['NORTH_scene', '42', '', 'original north'],
+    ['CUSTOM', '=A3', 'keep', { value: 'CUSTOM', formula: '=A3' }],
+    ['WEB_APP_URL', 'https://example.test/exec', '', 'keep web note']
+  ]);
+  const context = loadCode({ sheets: { config } });
+  for (let i = 0; i < 2; i++) {
+    context.setupSheets();
+    assert.deepEqual(config.__rows[1], ['', '', '', 'original north']);
+    assert.equal(config.__rows[2][0], 'CUSTOM');
+    assert.deepEqual(config.getRange(3, 1, 1, 4).getFormulas(), [['', '=A3', '', '=A3']]);
+    assert.deepEqual(config.__rows[3].slice(0, 2), ['WEB_APP_URL', 'https://example.test/exec']);
+    assert.equal(config.__rows[3][3], 'keep web note');
+    assert.equal(context.__spreadsheet.getSheetByName('scenes').__rows[1][6], 42);
+    for (const key of EXPECTED_CONFIG_KEYS) assert.equal(configRows(context).filter(row => row[0] === key).length, 1);
+  }
+});
+
 test('new setup resumes without rebinding and never repairs legacy data brought into a pending installation', () => {
   const context = loadCode({ installed: false, rejectNestedLock: true });
   const ss = context.__spreadsheet;
@@ -1237,6 +1257,38 @@ test('bulk-input dropdowns accept scenes-typed joined images instead of the lega
   assert.deepEqual(studentSpreadsheet.getSheetByName('シート1').__rows, [STUDENT_HEADERS]);
   assert.equal(context.__alerts.length, 0);
   assert.equal(context.__toasts.length, 1);
+});
+
+test('bulk import with data beyond H reads only the input columns and keeps notes intact', () => {
+  const rootId = 'bulk-import-notes';
+  const id = 'bulkStudentSheetWithNotes';
+  const student = createSheet('シート1', [
+    STUDENT_HEADERS,
+    [1, 'Scene.jpg', 'original', '', '', '', '', '', 'my note', { value: 'original', formula: '=C2' }]
+  ]);
+  const info = createSheet('info', [INFO_HEADERS]);
+  const context = loadCode({
+    sheets: { config: createFolderConfigSheet(rootId), info },
+    scriptProperties: { STUDENT_SHEET_ID: id },
+    externalSpreadsheets: { [id]: createSpreadsheet(id, 'https://docs.google.com/spreadsheets/d/' + id + '/edit', { 'シート1': student }) },
+    driveFolders: { [rootId]: createDriveFolder({
+      id: rootId, files: [createDriveFile({ id: 'bulk-notes-scene', name: 'Scene.jpg' })]
+    }) }
+  });
+  for (const expected of [1, 0]) {
+    const result = context.bulkImportStudentSheet({ __actor: 'owner-actor' });
+    assert.equal(result.success, true, result.errorCode);
+    assert.equal(result.count, expected);
+    assert.equal(info.getLastRow(), 2);
+    assert.deepEqual(info.__rows[1].slice(1, 3), ['bulk-notes-scene', 'original']);
+    assert.deepEqual(student.__rows[1].slice(7), ['済', 'my note', { value: 'original', formula: '=C2' }]);
+    assert.ok(student.__getValuesCalls.every(call => call.col + call.numCols - 1 <= 8));
+    assert.equal(student.__setValuesCalls.length, 1);
+    assert.equal(student.__setValuesCalls[0].col, 8);
+    assert.equal(student.__setValuesCalls[0].numCols, 1);
+    assert.deepEqual(student.__setValueCalls, []);
+    assert.deepEqual(student.__clearContentCalls, []);
+  }
 });
 
 test('bulk import reuses its existing script lock while synchronizing scenes', () => {
@@ -6370,6 +6422,31 @@ test('audio save, load, keep, replace, and remove preserve the M-column ID and c
   assert.equal(fixture.info.__rows[1][12], saved.id);
   assert.equal(fixture.info.__rows[1][13], '');
 });
+
+for (const operation of ['save', 'update']) {
+  test(operation + ' stores photo and audio together when config has a D2 note and no D header', () => {
+    const { context, sceneId, info } = createHotspotAudioServerFixture({ precreateAudioFolder: false });
+    const config = context.__spreadsheet.getSheetByName('config');
+    const request = { __actor: 'owner-actor', fileId: sceneId, label: 'Spot', pitch: 1, yaw: 2 };
+    const original = operation === 'update' ? context.saveHotspot(request) : null;
+    if (original) assert.equal(original.success, true, original.errorCode);
+    config.getRange(2, 4).setValue('scene folder note');
+    const payload = { ...request, photoUpload: makeHotspotPhotoUpload(), audioUpload: makeHotspotAudioUpload() };
+    const result = original ? context.updateHotspot(payload, original.id) : context.saveHotspot(payload);
+    assert.equal(result.success, true, result.errorCode);
+    assert.ok(result.photoId && result.audioId);
+    assert.equal(info.getLastRow(), 2);
+    assert.deepEqual(Array.from(info.__rows[1]).slice(10), [result.photoId, '', original ? original.id : result.id, result.audioId]);
+    assert.equal(config.__rows[1][0], 'IMAGE_DRIVE_URL');
+    assert.equal(config.__rows[1][3], 'scene folder note');
+    const root = context.DriveApp.getFolderById(context.__scriptProperties.HOTSPOT_FOLDER_ID);
+    assert.equal(configObject(context).HOTSPOT_FOLDER_URL, 'https://drive.google.com/drive/folders/' + root.getId());
+    for (const [name, id] of [['photos', result.photoId], ['audio', result.audioId]]) {
+      const folder = root.__folders.find(item => item.getName() === name);
+      assert.deepEqual(folder.__files.filter(file => !file.__trashed).map(file => file.getId()), [id]);
+    }
+  });
+}
 
 test('photo and audio save together and an audio-only info failure rolls its new file back', () => {
   const savedFixture = createHotspotAudioServerFixture({ precreateAudioFolder: false });
