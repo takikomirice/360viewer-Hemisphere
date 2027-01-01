@@ -77,13 +77,13 @@ function openMembersPanel() {
           ![result.newEmails, result.existingEmails, result.duplicates, result.invalid].every(Array.isArray))) throw new Error();
     } catch (error) {
       if (!current()) return;
-      const code = String(error && (error.code || error.message) || error);
-      if (code.includes('CLASSROOM_UNAVAILABLE')) {
+      const code = error && (error.code || error.message);
+      if (code === 'CLASSROOM_UNAVAILABLE') {
         screen(element('p', 'Classroomを利用できません。メールアドレスを貼り付けて追加できます。'),
           button('メールで追加', () => paste(), true), button('取消', () => overview()));
         return;
       }
-      const changed = code.includes('ROSTER_CHANGED');
+      const changed = code === 'ROSTER_CHANGED';
       const message = changed ? '名簿や候補が変わった可能性があります。名簿を再読込して再確認してください。'
         : writing ? '保存結果を確認できません。名簿を再読込して、反映されたか確認してください。'
         : '読み込めませんでした。名簿を再読込してやり直してください。';

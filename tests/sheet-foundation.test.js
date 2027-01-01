@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { cloneCell, createSheet } = require('./helpers/sheet');
 const { createSession } = require('./helpers/access-fixtures');
 
 const rootDir = path.resolve(__dirname, '..');
@@ -22,161 +23,6 @@ function uncheckedSceneRow() {
   const row = Array(EXPECTED_SCENE_HEADERS.length).fill('');
   row[4] = false;
   return row;
-}
-
-function cloneCell(value) {
-  return value instanceof Date ? new Date(value.getTime()) : value;
-}
-
-function cellValue(cell) {
-  return cell && typeof cell === 'object' && Object.prototype.hasOwnProperty.call(cell, 'formula')
-    ? cell.value
-    : (typeof cell === 'string' && cell.startsWith("'=")
-        ? cell.slice(1)
-        : (typeof cell === 'string' && cell.startsWith('=') ? '' : cell));
-}
-
-function storedCell(value, previous) {
-  return typeof value === 'string' && value.startsWith('=')
-    ? {
-        value: previous && typeof previous === 'object' && previous.formula === value ? previous.value : '',
-        formula: value
-      }
-    : cloneCell(value);
-}
-
-function createSheet(name, initialRows = []) {
-  const rows = initialRows.map((row) => row.map(cloneCell));
-  const getValuesCalls = [];
-  const setValuesCalls = [];
-  const clearContentCalls = [];
-  const dataValidationCalls = [];
-  const columnWidthCalls = [];
-  let frozenRows = 0;
-
-  function ensureCell(rowIndex, colIndex) {
-    while (rows.length <= rowIndex) rows.push([]);
-    while (rows[rowIndex].length <= colIndex) rows[rowIndex].push('');
-  }
-
-  function makeRange(row, col, numRows = 1, numCols = 1) {
-    const rowIndex = row - 1;
-    const colIndex = col - 1;
-    return {
-      getValues() {
-        getValuesCalls.push({ row, col, numRows, numCols });
-        return Array.from({ length: numRows }, (_, rowOffset) =>
-          Array.from({ length: numCols }, (_, colOffset) => {
-            const sourceRow = rows[rowIndex + rowOffset] || [];
-            const value = sourceRow[colIndex + colOffset];
-            return value === undefined ? '' : cloneCell(cellValue(value));
-          })
-        );
-      },
-      getFormulas() {
-        return Array.from({ length: numRows }, (_, rowOffset) =>
-          Array.from({ length: numCols }, (_, colOffset) => {
-            const sourceRow = rows[rowIndex + rowOffset] || [];
-            const value = sourceRow[colIndex + colOffset];
-            if (value && typeof value === 'object' && value.formula) return value.formula;
-            return typeof value === 'string' && value.startsWith('=') ? value : '';
-          })
-        );
-      },
-      setValue(value) {
-        ensureCell(rowIndex, colIndex);
-        rows[rowIndex][colIndex] = storedCell(value, rows[rowIndex][colIndex]);
-        return this;
-      },
-      setValues(values) {
-        setValuesCalls.push({
-          row,
-          col,
-          numRows,
-          numCols,
-          values: values.map((sourceRow) => sourceRow.map(cloneCell))
-        });
-        values.forEach((sourceRow, rowOffset) => {
-          sourceRow.forEach((value, colOffset) => {
-            ensureCell(rowIndex + rowOffset, colIndex + colOffset);
-            const previous = rows[rowIndex + rowOffset][colIndex + colOffset];
-            rows[rowIndex + rowOffset][colIndex + colOffset] = storedCell(value, previous);
-          });
-        });
-        return this;
-      },
-      clearContent() {
-        clearContentCalls.push({ row, col, numRows, numCols });
-        for (let rowOffset = 0; rowOffset < numRows; rowOffset++) {
-          for (let colOffset = 0; colOffset < numCols; colOffset++) {
-            ensureCell(rowIndex + rowOffset, colIndex + colOffset);
-            rows[rowIndex + rowOffset][colIndex + colOffset] = '';
-          }
-        }
-        return this;
-      },
-      setFontWeight() { return this; },
-      setBackground() { return this; },
-      setDataValidation(rule) {
-        dataValidationCalls.push({ row, col, numRows, numCols, rule });
-        return this;
-      },
-      setNumberFormat() { return this; }
-    };
-  }
-
-  return {
-    __rows: rows,
-    __name: name,
-    __getValuesCalls: getValuesCalls,
-    __setValuesCalls: setValuesCalls,
-    __clearContentCalls: clearContentCalls,
-    __dataValidationCalls: dataValidationCalls,
-    __columnWidthCalls: columnWidthCalls,
-    get __frozenRows() { return frozenRows; },
-    getName() { return this.__name; },
-    setName(nextName) { this.__name = nextName; return this; },
-    getLastRow() {
-      for (let i = rows.length - 1; i >= 0; i--) {
-        if (rows[i].some((cell) => cell !== '' && cell !== null && cell !== undefined)) return i + 1;
-      }
-      return 0;
-    },
-    getLastColumn() {
-      let lastColumn = 0;
-      rows.forEach((row) => {
-        for (let i = row.length - 1; i >= 0; i--) {
-          if (row[i] !== '' && row[i] !== null && row[i] !== undefined) {
-            lastColumn = Math.max(lastColumn, i + 1);
-            break;
-          }
-        }
-      });
-      return lastColumn;
-    },
-    getDataRange() { return makeRange(1, 1, this.getLastRow(), this.getLastColumn()); },
-    getMaxRows() { return Math.max(rows.length, 100); },
-    getRange(row, col, numRows, numCols) { return makeRange(row, col, numRows, numCols); },
-    appendRow(row) { rows.push(row.map(cloneCell)); return this; },
-    insertColumnAfter(afterPosition) {
-      rows.forEach((row) => row.splice(afterPosition, 0, ''));
-      return this;
-    },
-    insertColumnsAfter(afterPosition, howMany) {
-      rows.forEach((row) => row.splice(afterPosition, 0, ...Array(howMany).fill('')));
-      return this;
-    },
-    deleteRows(startRow, howMany = 1) {
-      rows.splice(startRow - 1, howMany);
-      return this;
-    },
-    deleteRow(rowNumber) {
-      rows.splice(rowNumber - 1, 1);
-      return this;
-    },
-    setColumnWidth(column, width) { columnWidthCalls.push({ column, width }); },
-    setFrozenRows(count) { frozenRows = count; }
-  };
 }
 
 function createFolderConfigSheet(folderId) {
@@ -774,6 +620,8 @@ test('setupSheets is idempotent and preserves config formulas and existing info 
   assert.equal(configObject(context).EDIT_KEY, undefined);
   assert.equal(configObject(context).EDIT_URL, undefined);
   assert.equal(configObject(context).EXTRA_SETTING, '=CONCAT("ke","ep")');
+  assert.deepEqual(context.__spreadsheet.getSheetByName('config').__rows[0], ['設定項目', '値', '説明']);
+  assert.deepEqual(context.__spreadsheet.getSheetByName('info').__rows[0], INFO_HEADERS);
   assert.deepEqual(context.__spreadsheet.getSheetByName('info').__rows[1], infoData);
   assert.deepEqual(context.__spreadsheet.getSheetByName('scenes').__rows[0].slice(0, 10), EXPECTED_SCENE_HEADERS);
 });
@@ -784,6 +632,13 @@ test('a new environment creates the exact primary config order with one empty ma
   context.setupSheets();
 
   assert.equal(context.getEditAccess_().canManage, true);
+  assert.deepEqual(context.__spreadsheet.getSheetByName('config').__rows[0], ['Setting', 'Value', 'Description']);
+  assert.deepEqual(context.__spreadsheet.getSheetByName('info').__rows[0],
+    ['Saved at', 'Image ID', 'Label', 'Description', 'Link URL', 'Pitch', 'Yaw', 'Shape', 'Color', 'Icon', 'Photo ID', 'Jump target ID', 'ID', 'Audio ID']);
+  for (const [, , description] of configRows(context)) {
+    assert.match(description, /[a-z]+ [a-z]+/i);
+    assert.doesNotMatch(description, /[^\x20-\x7e]/);
+  }
   assert.deepEqual(context.__spreadsheet.getSheetByName('hotspotOwners').__rows,
     [['hotspotId', 'memberId', 'groupIdAtCreation']]);
   assert.equal(configObject(context).EDIT_KEY, undefined);
@@ -792,6 +647,43 @@ test('a new environment creates the exact primary config order with one empty ma
   assert.equal(configObject(context).HOTSPOT_FOLDER_URL, '');
   assert.equal(Object.prototype.hasOwnProperty.call(configObject(context), 'HOTSPOT_PHOTO_FOLDER_URL'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(configObject(context), 'HOTSPOT_AUDIO_FOLDER_URL'), false);
+});
+
+test('setup validates config column order before retiring legacy keys or writing any other row', () => {
+  const config = createSheet('config', [
+    ['値', '設定項目', '説明'],
+    ['EDIT_KEY', 'custom value', 'keep'],
+    ['first', 'IMAGE_DRIVE_URL', '=A2']
+  ]);
+  const context = loadCode({ sheets: { config } });
+  const before = structuredClone(config.__rows);
+  assert.throws(() => context.setupSheets(), /config/);
+  assert.deepEqual(config.__rows, before);
+  assert.deepEqual(config.__clearContentCalls, []);
+  assert.deepEqual(config.__setValuesCalls, []);
+  assert.deepEqual(config.__setValueCalls, []);
+});
+
+test('setup preserves custom config descriptions through URL repair and NORTH row removal', () => {
+  const id = 'studentSheetId123456789012345';
+  const external = createSpreadsheet(id, 'https://docs.google.com/spreadsheets/d/' + id + '/edit', {
+    'シート1': createSheet('シート1', [STUDENT_HEADERS])
+  });
+  const config = createSheet('config', [
+    ['設定項目', '値', '説明'],
+    ['STUDENT_SHEET_URL', 'old', '=A2'],
+    ['HOTSPOT_FOLDER_URL', '', '利用者の説明'],
+    ['NORTH_scene', '42', '']
+  ]);
+  const context = loadCode({ sheets: { config }, scriptProperties: { STUDENT_SHEET_ID: id },
+    externalSpreadsheets: { [id]: external } });
+  for (let i = 0; i < 2; i++) {
+    context.setupSheets();
+    assert.equal(configObject(context).NORTH_scene, undefined);
+    assert.deepEqual(configRows(context)[2], ['STUDENT_SHEET_URL', external.getUrl(), '=A2']);
+    assert.equal(configRows(context)[1][2], '利用者の説明');
+    assert.deepEqual(config.__rows[0], ['設定項目', '値', '説明']);
+  }
 });
 
 test('new setup resumes without rebinding and never repairs legacy data brought into a pending installation', () => {
@@ -1274,10 +1166,11 @@ test('student sheet creation creates only when the official ID is missing and in
   assert.deepEqual(flushes.slice(0, 2), [[true, created.getUrl()], 'start dropdown update']);
   assert.equal(result.success, true);
   assert.equal(result.alreadyExists, false);
-  assert.deepEqual(context.__spreadsheetCreateCalls, ['一括入力用スプシ']);
+  assert.deepEqual(context.__spreadsheetCreateCalls, ['Hemisphere Bulk Input']);
   assert.equal(context.__scriptProperties.STUDENT_SHEET_ID, created.getId());
   assert.equal(configObject(context).STUDENT_SHEET_URL, created.getUrl());
-  assert.deepEqual(sheet.__rows[0].slice(0, 8), STUDENT_HEADERS);
+  assert.deepEqual(sheet.__rows[0].slice(0, 8),
+    ['No', 'Target scene', 'Label', 'Description', 'Link URL', 'Photo', 'Jump target', 'Status']);
   assert.equal(sheet.__columnWidthCalls.length, 8);
   assert.equal(sheet.__frozenRows, 1);
   assert.equal(sheet.__dataValidationCalls.length, 3);

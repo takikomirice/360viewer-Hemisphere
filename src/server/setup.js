@@ -146,6 +146,8 @@ function setupSheets() {
     if (installerRecord_(current) !== installerRecord_(binding) || updating !== (current.mode === 'members')) {
       throw new Error('IDENTITY_UNAVAILABLE');
     }
+    let configSheet = ss.getSheetByName(CONFIG_SHEET_NAME);
+    if (configSheet) configSheetFormat_(configSheet); // 旧キーの削除も列順の確認後に限る。
     if (updating) {
       // 更新では欠落した権限情報を空で作り直したり、設置者を再登録したりしない。
       readMemberRoster_(ss);
@@ -157,7 +159,6 @@ function setupSheets() {
     }
 
     // ---- config シート ----
-    let configSheet = ss.getSheetByName(CONFIG_SHEET_NAME);
     const configExisted = !!configSheet;
     let configRepair;
     if (!configSheet) {

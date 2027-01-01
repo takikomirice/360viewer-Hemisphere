@@ -55,27 +55,28 @@ function runEditRequest(method, payload, extraArgs) {
   if (writing) pendingEditWrites++;
   function checkAccess(error) {
     if (writing) pendingEditWrites--;
-    var message = String(error && error.code || '') + ' ' + String(error && error.message || error || '');
-    var match = message.match(/\b(IDENTITY_UNAVAILABLE|ACCOUNT_CHANGED|EDIT_FORBIDDEN|OWNER_ONLY|ACCESS_CHECK_FAILED|HOTSPOT_UNAVAILABLE)\b/);
     if (!canEdit || actor !== actorKey) throw denied('EDIT_FORBIDDEN');
-    if (match) {
-      var failure = denied(match[1]);
-      if (failure.code === 'ACCESS_CHECK_FAILED') {
-        failure.guidance = '編集権限を一時的に確認できませんでした。少し待ってからもう一度操作すると、権限を再確認します。';
-      } else if (failure.code === 'HOTSPOT_UNAVAILABLE') {
-        failure.guidance = 'このスポットは現在編集できません。対象のスポットと編集範囲を確認してください。';
-      } else {
-        endEditAccess(writing);
-      }
-      if (writing && failure.guidance) failure.guidance = '保存できませんでした。' + failure.guidance;
-      throw failure;
+    // GAS の例外には接頭辞が付く。表示文中の単語やファイル名は拒否コードとして扱わない。
+    var raw = error && (error.errorCode || error.code || error.message || error);
+    var code = String(raw || '').trim().replace(/^(?:(?:ScriptError|Exception|Error):\s*)+/, '');
+    if (code === 'CLASSROOM_UNAVAILABLE' || code === 'ROSTER_CHANGED') throw denied(code);
+    if (['IDENTITY_UNAVAILABLE', 'ACCOUNT_CHANGED', 'EDIT_FORBIDDEN', 'OWNER_ONLY'].includes(code)) {
+      endEditAccess(writing);
+      throw denied(code);
     }
+    if (code !== 'ACCESS_CHECK_FAILED' && code !== 'HOTSPOT_UNAVAILABLE') return;
+    var failure = denied(code);
+    failure.guidance = code === 'ACCESS_CHECK_FAILED'
+      ? '編集権限を一時的に確認できませんでした。少し待ってからもう一度操作すると、権限を再確認します。'
+      : 'このスポットは現在編集できません。対象のスポットと編集範囲を確認してください。';
+    if (writing) failure.guidance = '保存できませんでした。' + failure.guidance;
+    throw failure;
   }
   return new Promise(function (resolve, reject) {
     var runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
     runner[method].apply(runner, [Object.assign({}, payload, { __actor: actor })].concat(extraArgs || []));
   }).then(function (result) {
-    checkAccess(result && (result.code || result.error));
+    checkAccess(result && (result.errorCode || result.code || result.error));
     return result;
   }, function (error) {
     checkAccess(error);
@@ -91,10 +92,12 @@ function showEditRequestFailure(error, fallback) {
 }
 
 function getHotspotEditFailureMessage(error, formClosed) {
-  if (error && error.guidance) return error.guidance + (formClosed ? '' : '入力内容は保持しています。');
-  var message = /編集権限/.test(String(error && error.message || error || ''))
-    ? '編集権限を確認できませんでした。' : '通信エラーが発生しました。';
-  return message + (formClosed ? '' : '入力内容は保持しています。') + '再度お試しください。';
+  var draft = formClosed ? '' : '入力内容は保持しています。';
+  if (error && error.guidance) return error.guidance + draft;
+  if (['IDENTITY_UNAVAILABLE', 'ACCOUNT_CHANGED', 'EDIT_FORBIDDEN', 'OWNER_ONLY'].includes(error && error.code)) {
+    return '編集権限を確認できませんでした。Google アカウントを確認して再読み込みしてください。';
+  }
+  return '通信エラーなどで保存結果が不明です。' + draft + '再送前に編集権限と保存結果を確認してください。';
 }
 
 function canEditHotspot(target) {

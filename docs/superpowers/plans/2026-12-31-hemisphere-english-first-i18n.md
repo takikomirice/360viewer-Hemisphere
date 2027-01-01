@@ -91,11 +91,11 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 
 ### B　表示から独立した認証とシート処理
 
-- [ ] `tests/edit-token.test.js` と `tests/hotspot-edit-session.test.js` で、言語切替・翌日の再訪でも登録は有効、本人変更・停止・通信断・書込後の失敗で自動再送0回を確認する。
+- [x] `tests/edit-token.test.js` と `tests/hotspot-edit-session.test.js` で、言語切替・翌日の再訪でも登録は有効、本人変更・停止・通信断・書込後の失敗で自動再送0回を確認する。
 - [ ] `src/server/access.js` の `IDENTITY_UNAVAILABLE`、`ACCOUNT_CHANGED`、`EDIT_FORBIDDEN`、`OWNER_ONLY`、`CLASSROOM_UNAVAILABLE`、`ROSTER_CHANGED` を対応する表示箇所で翻訳する。言語切替で権限判定や選択中の名簿を変更しない。共有キー・6時間の期限・再発行処理は導入しない。
-- [ ] `tests/sheet-foundation.test.js` と新規 `tests/i18n-sheets.test.js` で旧日本語、英語新規、旧列数、未知の列順、取込済みと未処理の混在を用意する。`node --test tests/edit-token.test.js tests/hotspot-edit-session.test.js tests/sheet-foundation.test.js tests/i18n-sheets.test.js` を実行する。
-- [ ] `Code.js` の `CONFIG_HEADERS`、`INFO_HEADERS`、`STUDENT_SHEET_HEADERS` に対応する英日列定義を用意する。`hasReadableInfoSheetSchema_`、`migrateSheetIfNeeded_`、`ensureStudentSheetHeaders_` と各再出力箇所で既知の形式と列数を判定し、既存形式を保持。未知の並びで上書きしない。従来の列追加処理と翻訳を切り離す。
-- [ ] `importDataFromStudentSheet_` ではH列の `済` と `done` を同じ完了状態として読む。新規英語シートは `done`、従来のシートは `済` を書く。2回目の取込で追加0件、既存ID・添付・完了セルに差分なしを確認する。
+- [x] `tests/sheet-foundation.test.js` と新規 `tests/i18n-sheets.test.js` で旧日本語、英語新規、旧列数、未知の列順、取込済みと未処理の混在を用意する。`node --test tests/edit-token.test.js tests/hotspot-edit-session.test.js tests/sheet-foundation.test.js tests/i18n-sheets.test.js` を実行する。
+- [x] `Code.js` の `CONFIG_HEADERS`、`INFO_HEADERS`、`STUDENT_SHEET_HEADERS` に対応する英日列定義を用意する。`hasReadableInfoSheetSchema_`、`migrateSheetIfNeeded_`、`ensureStudentSheetHeaders_` と各再出力箇所で既知の形式と列数を判定し、既存形式を保持。未知の並びで上書きしない。従来の列追加処理と翻訳を切り離す。
+- [x] `importDataFromStudentSheet_` ではH列の `済` と `done` を同じ完了状態として読む。新規英語シートは `done`、従来のシートは `済` を書く。2回目の取込で追加0件、既存ID・添付・完了セルに差分なしを確認する。
 
 ### C　配布ファイルを検証
 
@@ -188,3 +188,4 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 - 工程0　npm ci 後に Node 638件、音声ベンダーと生成物、通常ブラウザ671件、別枠の撮影10件が成功。変更前の初期HTMLは685,338バイト、5回の起動中央値189.3ミリ秒、写真1件、RPC 2件。依存関係検査の警告は中・高各1件。
 - C　Orca hem-lang-c（GPT-6.3 Astra high、実行時一致）、de76453 → 9e369e2。変更前に配布の異常を見逃す4件と許可リスト1件、仮 Ja.js が対象外となることを確認。修正後は合成コピーで clasp status の7本・8本を照合、Node 643件成功。主担当が差分と統合後の配布・音声16件を確認。実物での復旧を含む検証は L で再実施する。
 - A　Orca hem-lang-a（GPT-6.3 Astra high、実行時一致）、de76453 → 5211310。辞書の新規25件と組立2件で変更前失敗。担当の全Node 663件成功。主担当が原本から再生成し、組立・辞書28件、連続生成一致、構文、A・C統合後のNode 668件と生成した Ja.js で7本・8本の照合に成功。音声・画像配信コードは差分なし。PowerShellの npm.ps1 が区切りを除去する環境では npm.cmd で --pack を渡す。L1 で案内する。
+- B　Orca hem-lang-b（GPT-6.3 Astra xhigh、実行時一致）、de76453 → 9c656fb。認証9件とシート13件の失敗を再現。新規英語と既存日本語の互換性、再取込と自動再送なし、固定コードによる判定を修正。担当は関連257件・全Node 669件・ブラウザ70件、主担当は統合後の関連257件と全Node 699件が成功。B の2項目目は実画面の訳と名簿選択を I・E 結合後に確認する。
