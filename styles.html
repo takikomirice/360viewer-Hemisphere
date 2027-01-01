@@ -187,6 +187,7 @@
       z-index: 110;
     }
     .topbar-right {
+      margin-left: auto;
       position: relative;
       display: flex;
       align-items: flex-start;
@@ -215,15 +216,19 @@
     .topbar-left {
       display: flex;
       flex: none;
+      flex-direction: column;
       align-items: center;
-      height: 40px;
-      margin-top: 3px;
+      width: 56px;
+      margin-top: 2px;
       margin-right: auto;
-      gap: 7px;
-      padding: 0 12px;
+      gap: 2px;
+      color: white;
+      opacity: .5;
+      filter: drop-shadow(0 1px 1.5px #0009);
+      pointer-events: none;
     }
-    .topbar-title { font: 700 15px/1 "Segoe UI", sans-serif; letter-spacing: -.45px; }
-    .topbar-left svg { width: 21px; height: 21px; color: var(--tour-blue); }
+    .edit-mode-active .topbar-left { display: none; }
+    .topbar-title { font: 700 10px/1.15 "Segoe UI", sans-serif; letter-spacing: -.28px; }
     .topbar-right button:not(.bulk-input-item) {
       flex: none;
       display: flex;
@@ -260,20 +265,7 @@
     #quality-toggle-btn:not(.mode-high) .quality-high, .mode-high .quality-fast { display: none; }
     html[data-theme="dark"] .theme-icon-sun { display: block; }
 
-    /* ---- 状態バッジ（「閲覧中」/「編集中」） ---- */
-    #mode-badge {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      padding: 5px 8px;
-      border-radius: 20px;
-      font-size: 11px;
-      font-weight: 700;
-      color: #07447f;
-      background: #e4f2ff;
-    }
-    #mode-badge.edit-active { color: #873300; background: #ffead1; }
-    #mode-badge .dot { width: 6px; height: 6px; border-radius: 50%; }
+    /* モード通知は読み上げ専用 */
     body[data-app-mode="public"] #mode-badge,
     body[data-app-mode="internal"] #mode-badge,
     body.is-fullscreen #mode-badge,
@@ -2400,46 +2392,28 @@
       .access-notice, .access-warning { white-space: normal; }
       .access-notice { max-width: calc(100vw - 32px); }
     }
-    /* Leave room for the title and the optional language button. */
-    @media (max-width: 660px) {
-      #mode-badge { padding: 5px 3px; }
-      #mode-label:lang(en) { font-family: "Segoe UI", sans-serif; }
-      #mode-badge .dot { display: none; }
-    }
     @media (max-width: 630px) {
-      .topbar-title { display: none; }
-      .topbar-left { padding: 0 8px; }
       .topbar-right { --tool-size: 40px; }
     }
     @media (max-width: 500px) {
-      body:not(.public-view, .preview-mode, .is-fullscreen) .topbar-left > svg { display: none; }
-      /* Keep the controls together. Only the logo or mode badge can move below them. */
-      #tour-header:has(#language-trigger) {
+      /* 操作を優先し、横幅が足りないときだけロゴを左下へ送る。 */
+      #tour-header {
         flex-flow: row-reverse wrap;
         gap: 2px;
         left: max(6px, var(--app-safe-left));
         right: max(6px, var(--app-safe-right));
       }
-      #tour-header:has(#language-trigger) .topbar-right { order: -1; }
-      #tour-header:has(#language-trigger) #mode-badge { padding-inline: 1px; }
-      /* A wrapped badge must leave the add button at the left edge free. */
-      .edit-mode-active #tour-header:has(#language-trigger) .topbar-left { margin-inline: auto; }
-    }
-    @media (max-width: 440px) {
-      #tour-header { gap: 4px; }
-      .topbar-left { padding: 0 4px; }
-      body:not(.public-view, .preview-mode, .is-fullscreen) .topbar-left { padding: 0; }
+      .topbar-right { order: -1; }
     }
     /* 2段になるときは4個分の幅に収め、左の追加・取消用の場所を残す。 */
-    @media (max-width: 408px) {
-      body:not(.preview-mode, .topbar-hidden-view, .is-fullscreen) #tour-actions:has(#gyro-toggle-btn.visible) { max-width: 164px; }
-    }
     @media (max-width: 385px) {
-      .preview-mode:not(.is-fullscreen) #tour-actions:has(#language-trigger):has(#gyro-toggle-btn.visible) { max-width: 164px; }
+      body:not(.topbar-hidden-view, .is-fullscreen) #tour-actions:has(#language-trigger):has(#gyro-toggle-btn.visible) { max-width: 164px; }
     }
-    @media (max-width: 374px) {
+    @media (max-width: 349px) {
       .edit-mode-active #tour-actions,
       .preview-mode:not(.is-fullscreen) #tour-actions:has(#gyro-toggle-btn.visible) { max-width: 164px; }
+    }
+    @media (max-width: 374px) {
       .scene-list-open #cancel-hotspot-move {
         max-width: 82px;
         padding: 4px 8px;
@@ -2469,7 +2443,6 @@
     }
 
 
-    .topbar-title,
     .embed-modal-header,
     .popup-header-title,
     .hs-type-btn-title,
@@ -2617,7 +2590,6 @@
       color: var(--theme-edit-text);
     }
 
-    #mode-badge .dot { background: currentColor; }
 
     html[data-theme="dark"] #hotspot-popup .marker-style-panel,
     html[data-theme="dark"] #hotspot-popup .hs-type-btn {

@@ -253,7 +253,6 @@ function toggleMode(options) {
     closePhotoLightbox({ restoreFocus: false });
     if (canManage && bulkInputGroup) bulkInputGroup.style.display = 'flex';
     if (canManage && uploadBtn) uploadBtn.style.display = 'block';
-    badge.classList.add('edit-active');
     editBanner.classList.add('visible');
     panoramaEl.style.cursor = 'crosshair';
     if (viewer) viewer.stopAutoRotate();
@@ -264,7 +263,6 @@ function toggleMode(options) {
     // --- 閲覧モードへ ---
     if (bulkInputGroup) bulkInputGroup.style.display = 'none';
     if (uploadBtn) uploadBtn.style.display = 'none';
-    badge.classList.remove('edit-active');
     editBanner.classList.remove('visible');
     panoramaEl.style.cursor = 'grab';
     closePopup({ silent: true });

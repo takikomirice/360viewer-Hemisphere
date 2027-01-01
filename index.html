@@ -54,19 +54,15 @@
 <div id="ui-overlay">
 
   <div id="tour-header">
-    <div class="topbar-left tour-glass">
-      <!-- アイコン: globe -->
-      <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="10"/>
-        <line x1="2" y1="12" x2="22" y2="12"/>
-        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+    <div class="topbar-left">
+      <svg aria-hidden="true" viewBox="0 0 60 44" width="30" height="22" fill="currentColor">
+        <path d="M7 24a23 23 0 0 1 46 0Z"/>
+        <path fill-rule="evenodd" d="M0 35a30 8.5 0 1 0 60 0 30 8.5 0 1 0-60 0M6.5 35a23.5 4.5 0 1 0 47 0 23.5 4.5 0 1 0-47 0"/>
       </svg>
       <span class="topbar-title">Hemisphere</span>
-      <!-- 状態バッジ -->
-      <div id="mode-badge" role="status" aria-live="polite" data-i18n-aria-label="view.viewing">
-        <span class="dot"></span>
-        <span id="mode-label" data-i18n="view.viewing"></span>
-      </div>
+    </div>
+    <div id="mode-badge" class="visually-hidden" role="status" aria-live="polite" data-i18n-aria-label="view.viewing">
+      <span id="mode-label" data-i18n="view.viewing"></span>
     </div>
 
     <div class="topbar-right tour-glass">

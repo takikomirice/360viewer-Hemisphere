@@ -423,15 +423,12 @@ test('写真の選択・前後移動・フォルダ移動後もキーボード�
 });
 
 for (const sceneType of ['360', '2D']) {
-  test(`編集中の案内とモード表示を押しても写真に追加しない ${sceneType}`, async ({ page }) => {
+  test(`編集中の追加ボタンを押しただけでは入力欄を開かない ${sceneType}`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await openJapaneseTour(page, '/?mode=edit&sceneType=' + sceneType);
     await expect(page.locator('#loading')).toBeHidden();
     await page.locator('#mode-toggle').click();
-    for (const selector of ['#edit-banner', '#mode-badge']) {
-      const rect = await page.locator(selector).boundingBox();
-      await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
-      await expect(page.locator('#hotspot-popup')).toBeHidden();
-    }
+    await page.locator('#edit-banner').click();
+    await expect(page.locator('#hotspot-popup')).toBeHidden();
   });
 }

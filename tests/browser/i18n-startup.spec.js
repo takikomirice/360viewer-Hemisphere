@@ -113,7 +113,7 @@ test('a declined edit entry keeps the language icon centered when the mode badge
 });
 
 for (const pack of ['none', 'ja']) {
-  test('English mode badge leaves room for one row of controls with pack=' + pack, async ({page}) => {
+  test('English toolbar fits on one row with pack=' + pack, async ({page}) => {
     await open(page, 'mode=edit&pack=' + pack);
     await page.evaluate(() => {
       window.DeviceOrientationEvent = function () {};
@@ -121,20 +121,21 @@ for (const pack of ['none', 'ja']) {
       syncSceneActionButtons();
     });
     await expect(page.locator('#gyro-toggle-btn')).toBeVisible();
-    // Check either side of the breakpoints for the badge, globe, title and full-size tools.
-    for (const width of [409, 412, 414, 420, 440, 441, 453, 500, 501, 590, 591, 600, 620, 621, 630, 631, 660, 661, 375]) {
-      await page.setViewportSize({width, height:700});
-      if (width === 375) await page.locator('#mode-toggle').click();
-      await expect(page.locator('#mode-label')).toHaveText(width === 375 ? 'Editing' : 'Viewing');
-      const controls = await page.locator('.topbar-right button:visible').evaluateAll(buttons =>
-        buttons.map(button => button.getBoundingClientRect().y));
-      expect(controls.length).toBe((width === 375 ? 7 : 8) + (pack === 'ja' ? 1 : 0));
-      expect.soft(new Set(controls).size, 'width ' + width).toBe(1);
+    for (const editing of [false, true]) {
+      if (editing) await page.locator('#mode-toggle').click();
+      await expect(page.locator('#mode-label')).toHaveText(editing ? 'Editing' : 'Viewing');
+      for (const width of editing ? [360, 375, 390] : [390, 409, 430, 500, 501, 630, 631]) {
+        await page.setViewportSize({width, height:700});
+        const controls = await page.locator('.topbar-right button:visible').evaluateAll(buttons =>
+          buttons.map(button => button.getBoundingClientRect().y));
+        expect(controls.length).toBe((editing ? 7 : 8) + (pack === 'ja' ? 1 : 0));
+        expect.soft(new Set(controls).size, 'width ' + width).toBe(1);
+      }
     }
   });
 }
 
-test('narrow editing keeps the language icon, current mode and toolbar usable together', async ({page}) => {
+test('narrow editing announces the mode without taking up toolbar space', async ({page}) => {
   await page.setViewportSize({width:430, height:810});
   await open(page, 'mode=edit&pack=ja');
   await page.evaluate(() => {
@@ -150,9 +151,10 @@ test('narrow editing keeps the language icon, current mode and toolbar usable to
       await expect(trigger.locator('svg')).toBeVisible();
       await trigger.click();
       await expect(page.locator('html')).toHaveAttribute('lang', code);
-      const label = await page.locator('#mode-label').boundingBox();
-      const icon = await trigger.locator('svg').boundingBox();
-      expect(label.x + label.width).toBeLessThanOrEqual(icon.x);
+      const viewing = code === 'ja' ? '閲覧中' : 'Viewing';
+      const editing = code === 'ja' ? '編集中' : 'Editing';
+      await expect(page.locator('#mode-label')).toHaveText(width === 390 ? editing : viewing);
+      await expect(page.locator('#mode-badge')).not.toBeInViewport();
       const actions = page.locator('.topbar-right button:visible');
       const rows = await actions.evaluateAll(buttons =>
         new Set(buttons.map(btn => btn.getBoundingClientRect().y)).size);

@@ -1195,6 +1195,27 @@ async function mockGyroSupport(page) {
   });
 }
 
+test('白い半透明のロゴは編集時だけ消え、プレビューで戻る', async ({ page }) => {
+  await openHarness(page, { width: 360, height: 740 }, { mode: 'edit', sceneType: '360' });
+  const logo = page.locator('.topbar-left');
+  await expect(logo).toHaveCSS('opacity', '0.5');
+  await expect(logo).toHaveCSS('pointer-events', 'none');
+  await expect(logo).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const mark = await logo.locator('svg').boundingBox();
+  const title = await logo.locator('.topbar-title').boundingBox();
+  expect(mark.width).toBe(30);
+  expect(title.y).toBeGreaterThanOrEqual(mark.y + mark.height);
+  await expect(page.locator('#mode-badge')).not.toBeInViewport();
+  await activateEditing(page);
+  await expect(logo).toBeHidden();
+  await expect(page.locator('#mode-badge')).not.toBeInViewport();
+  await expect(page.getByRole('status', { name: '編集中' })).toHaveText('編集中');
+  await page.locator('#mode-toggle').click();
+  await page.locator('#toolbar-theme-toggle').click();
+  await expect(logo).toBeInViewport({ ratio: 1 });
+  await expect(logo.locator('.topbar-title')).toHaveCSS('color', 'rgb(255, 255, 255)');
+});
+
 for (const mode of ['public', 'internal', 'initial', 'edit', 'preview', 'single']) {
   test(`右上の操作は一つのガラス面に重ならず収まる ${mode}`, async ({ page }) => {
     const readOnly = mode === 'public' || mode === 'internal';
@@ -1204,7 +1225,7 @@ for (const mode of ['public', 'internal', 'initial', 'edit', 'preview', 'single'
     if (!readOnly && mode !== 'initial') await activateEditing(page);
     if (mode === 'preview') await page.locator('#mode-toggle').click();
     await mockGyroSupport(page);
-    await expect(page.locator('#tour-header .tour-glass:not(.topbar-left)')).toHaveCount(1);
+    await expect(page.locator('#tour-header .tour-glass')).toHaveCount(1);
     const toolbar = page.locator('.topbar-right');
     const editing = mode === 'edit' || mode === 'single';
     const expected = ['language-trigger', 'toolbar-theme-toggle', 'quality-toggle-btn', 'toolbar-toggle'];
@@ -1227,16 +1248,17 @@ for (const mode of ['public', 'internal', 'initial', 'edit', 'preview', 'single'
       expect(buttons.map(b => b.id).sort(), String(width)).toEqual(expected.sort());
       const glass = await toolbar.evaluate(el => el.getBoundingClientRect().toJSON());
       assertInsideViewport({ ...glass, visible: true }, { width, height }, 'toolbar');
-      const [badge, add] = await page.evaluate(() => ['.topbar-left', '#edit-banner']
+      const [logo, add] = await page.evaluate(() => ['.topbar-left', '#edit-banner']
         .map(selector => document.querySelector(selector).getBoundingClientRect().toJSON()));
-      expect(overlapArea(glass, badge), width + ' badge').toBe(0);
+      expect(logo.width, width + ' logo').toBe(editing ? 0 : 56);
+      expect(overlapArea(glass, logo), width + ' logo').toBe(0);
       expect(overlapArea(glass, add), width + ' add').toBe(0);
-      expect(overlapArea(badge, add), width + ' badge and add').toBe(0);
       const toggle = buttons.find(b => b.id === 'toolbar-toggle');
       expect(toggle.right).toBe(Math.max(...buttons.map(b => b.right)));
       expect(toggle.width).toBe(toggle.height);
       const rows = new Set(buttons.map(b => b.y + b.height / 2));
-      expect(rows.size, String(width)).toBeLessThanOrEqual(width >= (mode === 'initial' ? 430 : 390) || readOnly ? 1 : 2);
+      const oneRow = readOnly || width >= (editing ? 360 : 390);
+      expect(rows.size, String(width)).toBeLessThanOrEqual(oneRow ? 1 : 2);
       for (const [i, b] of buttons.entries()) {
         const id = width + ' ' + b.id;
         expect(b, id).toMatchObject({ text: '', icons: 1, reachable: true, label: b.title });
@@ -1279,7 +1301,8 @@ for (const mode of ['initial', 'preview']) {
     await expect(page.locator('#mode-badge')).toBeHidden();
     await exit.click();
     await expect(page.locator('#mode-toggle')).toBeVisible();
-    await expect(page.locator('#mode-badge')).toBeVisible({ visible: mode === 'initial' });
+    await expect(page.locator('#mode-badge')).not.toBeInViewport();
+    await expect(page.locator('.topbar-title')).toBeVisible();
   });
 }
 
@@ -1352,7 +1375,7 @@ for (const theme of ['light', 'dark']) {
             if (el !== glass) card.style.background = getComputedStyle(el).background;
           }
           return { name: el.matches('.scene-item:hover') ? 'scene-item:hover' : el.id || el.className, filter: css.backdropFilter,
-            text: getComputedStyle(el.querySelector('.scene-item-name, .topbar-title') || el).color };
+            text: getComputedStyle(el.querySelector('.scene-item-name') || el).color };
         });
       });
       const strip = page.locator('#glass-samples');
@@ -2243,7 +2266,7 @@ for (const viewport of viewports) {
       expect(layout.elements['#open-folder-btn'].visible).toBe(false);
       expect(layout.elements['#open-hotspot-folder-btn'].visible).toBe(false);
 
-      const topbarControls = await page.locator('.topbar-right button:visible, #mode-badge:visible').evaluateAll((elements) => elements.map((element) => {
+      const topbarControls = await page.locator('.topbar-right button:visible').evaluateAll((elements) => elements.map((element) => {
         const rect = element.getBoundingClientRect();
         return {
           id: element.id,
