@@ -5,6 +5,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const zlib = require('node:zlib');
+const { japaneseText } = require('./helpers/i18n');
 
 const root = path.resolve(__dirname, '..');
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8');
@@ -56,12 +57,14 @@ test('main GAS client retains its two includes and the delivery lab stays separa
   assert.match(index, /data-hemisphere-audio-editor/);
   assert.match(index, /id="hotspot-audio-attach-result"/);
   assert.match(index, /data-hae-attach/);
-  assert.match(index, /この音声を添付/);
-  assert.match(index, /音声（任意・1件まで）/);
-  assert.match(index, /生成したMP3をホットスポットへ添付する/);
+  const labels = japaneseText(index);
+  assert.match(labels, /この音声を添付/);
+  assert.match(labels, /音声（任意・1件まで）/);
+  assert.match(labels, /生成したMP3をホットスポットへ添付する/);
   assert.doesNotMatch(index, /data-hae-download/);
   assert.doesNotMatch(index, /hae-modal-footer/);
   assert.doesNotMatch(index, /生成したMP3を保存する/);
+  assert.doesNotMatch(labels, /生成したMP3を保存する/);
 });
 
 test('audio editor styles are integrated, theme-aware, responsive, and globally scoped safely', () => {

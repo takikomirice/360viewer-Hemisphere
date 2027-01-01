@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
+const { createI18n } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const appPath = path.join(rootDir, 'app.html');
@@ -67,6 +69,21 @@ test('gyro button state updates class, title, and aria-pressed', () => {
   const body = getFunctionBody(app, 'updateGyroBtn');
 
   assert.match(body, /classList\.toggle\('gyro-active',\s*isGyroActive\)/);
-  assert.match(body, /btn\.title\s*=\s*isGyroActive\s*\?\s*'ジャイロOFF'\s*:\s*'ジャイロON'/);
+  const button = {
+    classList: { toggle() {} },
+    getAttribute(name) { return this[name]; },
+    setAttribute(name, value) { this[name] = value; }
+  };
+  const context = {
+    I18n: createI18n(), document: { getElementById: id => id === 'gyro-toggle-btn' && button },
+    gyroPermissionPending: false, sceneDisplayReady: true
+  };
+  for (const [active, title] of [[false, 'ジャイロON'], [true, 'ジャイロOFF']]) {
+    context.isGyroActive = active;
+    vm.runInNewContext('(function () {' + body + '})()', context);
+    assert.equal(button.title, title);
+    assert.equal(button['aria-label'], title);
+    assert.equal(button['aria-pressed'], String(active));
+  }
   assert.match(body, /setAttribute\('aria-pressed',\s*isGyroActive\s*\?\s*'true'\s*:\s*'false'\)/);
 });

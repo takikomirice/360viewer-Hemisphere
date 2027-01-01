@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { createI18n, japaneseAttribute, japaneseText } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const app = fs.readFileSync(path.join(rootDir, 'app.html'), 'utf8');
@@ -56,7 +57,8 @@ test('new hotspot drafts use a dedicated state separate from existing marker mov
 
 test('hotspot popup is split into fixed header, scrollable content, and fixed footer', () => {
   const popupStart = index.indexOf('<div id="hotspot-popup"');
-  const popupEnd = index.indexOf('<!-- トースト通知 -->', popupStart);
+  const popupEnd = index.indexOf('<div id="toast"', popupStart);
+  assert.ok(popupStart >= 0 && popupEnd > popupStart);
   const popup = index.slice(popupStart, popupEnd);
 
   const header = popup.indexOf('class="popup-header"');
@@ -67,8 +69,8 @@ test('hotspot popup is split into fixed header, scrollable content, and fixed fo
   assert.match(formFooter, /id="hs-change-position-btn"[^>]*onclick="startHotspotDraftReposition\(\)"/);
   assert.match(formFooter, /id="hs-position-status"[^>]*aria-live="polite"/);
   assert.doesNotMatch(popup, /id="hs-position-controls"/);
-  assert.match(popup, /id="hs-type-back-btn"[^>]*aria-label="種類へ戻る"/);
-  assert.match(popup, /id="hs-back-btn"[^>]*aria-label="キャンセル"/);
+  assert.equal(japaneseAttribute(popup, 'hs-type-back-btn', 'aria-label'), '種類へ戻る');
+  assert.equal(japaneseAttribute(popup, 'hs-back-btn', 'aria-label'), 'キャンセル');
 
   assert.match(styles, /#hotspot-popup\s*\{[\s\S]*display:\s*none;[\s\S]*flex-direction:\s*column;/);
   assert.match(styles, /#hotspot-popup-content\s*\{[\s\S]*overflow-y:\s*auto;/);
@@ -96,8 +98,16 @@ test('smartphone hotspot editor is a safe-area bottom sheet driven by the visual
 
 test('one central form guard protects every scene-changing and hotspot-conflicting entry point', () => {
   const guard = getFunctionSource(app, 'guardHotspotFormOperation');
-  assert.match(app, /HOTSPOT_FORM_GUARD_MESSAGE\s*=\s*'ホットスポットの保存またはキャンセル後に操作してください。'/);
-  assert.match(guard, /showToast\(HOTSPOT_FORM_GUARD_MESSAGE/);
+  const messages = [];
+  const context = {
+    currentFileId: 'scene', hotspotFormSessionState: { startSceneId: 'scene' },
+    isHotspotFormSessionActive: () => true, I18n: createI18n(),
+    showToast(message) { messages.push(typeof message === 'function' ? message() : message); }
+  };
+  const messageVar = app.match(/^var HOTSPOT_FORM_GUARD_MESSAGE = .*$/m);
+  vm.runInNewContext([messageVar?.[0], guard].join('\n'), context);
+  assert.equal(context.guardHotspotFormOperation('go-home'), false);
+  assert.deepEqual(messages, ['ホットスポットの保存またはキャンセル後に操作してください。']);
 
   [
     'openSubfolder',
@@ -126,11 +136,19 @@ test('one central form guard protects every scene-changing and hotspot-conflicti
 });
 
 test('edit-only scene and hotspot attachment Drive controls are accessible and use guarded popup-safe API flows', () => {
-  assert.match(index, /id="open-folder-btn"[^>]*title="シーン画像フォルダをGoogle Driveで開く"[^>]*aria-label="シーン画像フォルダをGoogle Driveで開く"/);
-  assert.match(index, /id="open-folder-btn"[\s\S]*?<span class="scene-action-label-full">シーンDrive<\/span>/);
-  assert.match(index, /id="open-hotspot-folder-btn"[^>]*title="HotspotフォルダをGoogle Driveで開く"[^>]*aria-label="HotspotフォルダをGoogle Driveで開く"/);
-  assert.match(index, /id="open-hotspot-folder-btn"[\s\S]*?<svg[\s\S]*?<span class="scene-action-label-full">Hotspotフォルダ<\/span>/);
-  assert.match(index, /id="open-hotspot-folder-topbar-btn"[^>]*title="HotspotフォルダをGoogle Driveで開く"[^>]*aria-label="HotspotフォルダをGoogle Driveで開く"/);
+  for (const [id, name, label] of [
+    ['open-folder-btn', 'シーン画像フォルダをGoogle Driveで開く', 'シーンDrive'],
+    ['open-hotspot-folder-btn', 'HotspotフォルダをGoogle Driveで開く', 'Hotspotフォルダ'],
+    ['open-hotspot-folder-topbar-btn', 'HotspotフォルダをGoogle Driveで開く']
+  ]) {
+    assert.equal(japaneseAttribute(index, id, 'title'), name);
+    assert.equal(japaneseAttribute(index, id, 'aria-label'), name);
+    if (label) {
+      const button = index.match(new RegExp('id="' + id + '"[\\s\\S]*?</button>'))[0];
+      assert.match(button, /<svg/);
+      assert.equal(japaneseText(button.match(/<span[^>]*class="scene-action-label-full"[^>]*>[^<]*/)[0]), label);
+    }
+  }
   assert.match(index, /id="open-hotspot-folder-topbar-btn"[^>]*>\s*<svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>\s*<\/button>/);
   assert.doesNotMatch(index, /id="open-hotspot-(?:photo|audio)-folder/);
   assert.doesNotMatch(index, />写真フォルダ<|>音声フォルダ</);
@@ -256,21 +274,31 @@ test('hotspot photo UI exposes an unconstrained mobile picker and upload preview
   assert.match(photoGroup, /id="hotspot-photo-preview"/);
   assert.match(photoGroup, /id="hotspot-photo-file-name"/);
   assert.match(photoGroup, /id="hotspot-photo-file-size"/);
-  assert.match(photoGroup, /id="hotspot-photo-change-btn"[^>]*>変更</);
-  assert.match(photoGroup, /id="hotspot-photo-clear-btn"[^>]*>解除</);
+  assert.equal(japaneseText(photoGroup.match(/<button[^>]*id="hotspot-photo-change-btn"[\s\S]*?<\/button>/)[0]), '変更');
+  assert.equal(japaneseText(photoGroup.match(/<button[^>]*id="hotspot-photo-clear-btn"[\s\S]*?<\/button>/)[0]), '解除');
   assert.match(photoGroup, /id="hotspot-photo-error"[^>]*role="alert"/);
 });
 
 test('hotspot photo select is ordered upload, none, existing and retains a managed current photo', () => {
   const build = getFunctionSource(app, 'buildPhotoSelect');
-  const uploadIndex = build.indexOf("textContent = '写真をアップロード…'");
-  const noneIndex = build.indexOf("textContent = '（なし）'");
-  const existingIndex = build.indexOf('allImages.forEach');
-
-  assert.ok(uploadIndex >= 0 && noneIndex > uploadIndex && existingIndex > noneIndex);
-  assert.match(build, /HOTSPOT_PHOTO_UPLOAD_OPTION/);
-  assert.match(build, /現在のアップロード写真/);
-  assert.match(build, /hotspotPhotoUploadState\.selectedValue/);
+  const options = [];
+  const select = { appendChild(option) { options.push(option); } };
+  const state = {};
+  vm.runInNewContext(build + "\nbuildPhotoSelect('managed')", {
+    I18n: createI18n(), HOTSPOT_PHOTO_UPLOAD_OPTION: 'upload', hotspotPhotoUploadState: state,
+    allImages: [{ id: 'scene', name: '玄関' }, { type: 'folder', id: 'folder' }],
+    getSceneDisplayName: img => img.name,
+    disposeHotspotPhotoUploadState() {}, renderHotspotPhotoUploadState() {},
+    document: {
+      getElementById: id => id === 'input-photo-id' && select,
+      createElement: () => ({ setAttribute() {} })
+    }
+  });
+  assert.deepEqual(options.map(o => [o.value, o.textContent]), [
+    ['upload', '写真をアップロード…'], ['', '（なし）'], ['managed', '現在のアップロード写真'], ['scene', '玄関']
+  ]);
+  assert.equal(select.value, 'managed');
+  assert.equal(state.selectedValue, 'managed');
   assert.match(getFunctionSource(app, 'onHotspotPhotoSelectChange'), /openHotspotPhotoPicker/);
   assert.match(getFunctionSource(app, 'cancelHotspotPhotoPicker'), /selectedValue/);
 });

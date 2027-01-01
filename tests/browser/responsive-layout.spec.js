@@ -1,3 +1,4 @@
+const { openJapaneseTour } = require('./language');
 const fs = require('node:fs');
 const path = require('node:path');
 const sharp = require('sharp');
@@ -56,7 +57,7 @@ for (const sceneType of ['360', '2D']) {
     for (const width of [1360, 320, 390, 600, 601, 650, 700, 701, 844]) {
       const height = width === 844 ? 390 : 810;
       await page.setViewportSize({ width, height });
-      await page.goto(`/?mode=${sceneType === '360' ? 'public' : 'edit'}&sceneType=${sceneType}`);
+      await openJapaneseTour(page, `/?mode=${sceneType === '360' ? 'public' : 'edit'}&sceneType=${sceneType}`);
       await expect(page.locator('#loading')).toBeHidden();
       const scene = page.locator(activeContentSelector(sceneType));
       const before = await scene.boundingBox();
@@ -97,7 +98,7 @@ for (const sceneType of ['360', '2D']) {
   });
 
   test(`解説・クイズ・移動マーカーは小さいままタップとキーで操作できる ${sceneType}`, async ({ page }) => {
-    await page.goto(`/?mode=public&sceneType=${sceneType}`);
+    await openJapaneseTour(page, `/?mode=public&sceneType=${sceneType}`);
     await expect(page.locator('#loading')).toBeHidden();
     if (sceneType === '360') {
       await page.addStyleTag({ path: require.resolve('pannellum/build/pannellum.css') });
@@ -139,7 +140,7 @@ for (const sceneType of ['360', '2D']) {
 
 test('320pxの編集ツールから共有URL・埋め込み・QRに編集情報を渡さない', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto('/?mode=edit&sceneType=360');
+  await openJapaneseTour(page, '/?mode=edit&sceneType=360');
   await expect(page.locator('#loading')).toBeHidden();
   await activateEditing(page);
   await page.locator('#embed-btn').click();
@@ -154,10 +155,10 @@ test('320pxの編集ツールから共有URL・埋め込み・QRに編集情報�
 });
 
 test('単一画像は移動バーなし、空フォルダでも一覧と戻ると追加が使える', async ({ page }) => {
-  await page.goto('/?mode=edit&storageMode=single');
+  await openJapaneseTour(page, '/?mode=edit&storageMode=single');
   await expect(page.locator('#loading')).toBeHidden();
   await expect(page.locator('#scene-nav')).toBeHidden();
-  await page.goto('/?mode=edit&sceneType=360');
+  await openJapaneseTour(page, '/?mode=edit&sceneType=360');
   await expect(page.locator('#loading')).toBeHidden();
   await activateEditing(page);
   await page.evaluate(() => { __HARNESS_BEHAVIOR__.navigateToFolder = { response: { images: [] } }; });
@@ -174,7 +175,7 @@ test('単一画像は移動バーなし、空フォルダでも一覧と戻る�
 });
 
 test('前後はフォルダを飛ばし表示順に循環、閲覧では管理操作を公開しない', async ({ page }) => {
-  await page.goto('/?mode=public&sceneType=360');
+  await openJapaneseTour(page, '/?mode=public&sceneType=360');
   await expect(page.locator('#loading')).toBeHidden();
   for (const [action, index] of [['prev', 1], ['next', 0], ['next', 1]]) {
     await page.locator('#scene-' + action).click();
@@ -194,7 +195,7 @@ async function openHarness(page, viewport, options) {
     sceneType: options.sceneType
   });
   if (options.storageMode) params.set('storageMode', options.storageMode);
-  await page.goto(`/?${params.toString()}`, { waitUntil: 'load' });
+  await openJapaneseTour(page, `/?${params.toString()}`, { waitUntil: 'load' });
   await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
   await expect(page.locator('#scene-sidebar')).toBeHidden();
   if (options.storageMode === 'single') await expect(page.locator('#scene-nav')).toBeHidden();

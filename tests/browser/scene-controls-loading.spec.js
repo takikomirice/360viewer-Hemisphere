@@ -1,3 +1,4 @@
+const { openJapaneseTour } = require('./language');
 const { test, expect } = require('@playwright/test');
 const { startHarnessServer } = require('./harness-server');
 
@@ -11,7 +12,7 @@ for (const viewport of [{ width: 1200, height: 800 }, { width: 390, height: 844 
   for (const sceneType of ['360', '2D']) {
     test(`controls stay in place during ${sceneType} transition at ${viewport.width}px`, async ({ page }) => {
       await page.setViewportSize(viewport);
-      await page.goto(`/?mode=public&delivery=direct&sceneType=${sceneType}`);
+      await openJapaneseTour(page, `/?mode=public&delivery=direct&sceneType=${sceneType}`);
       await expect(page.locator('#loading')).toBeHidden();
       const ids = ['toolbar-theme-toggle', 'fullscreen-btn', 'btn-home', 'quality-toggle-btn'];
       const before = await page.evaluate(ids => ids.map(id => {
@@ -50,7 +51,7 @@ for (const viewport of [{ width: 1200, height: 800 }, { width: 390, height: 844 
 }
 
 test('failed scene keeps disabled controls and theme usable, and retry restores controls', async ({ page }) => {
-  await page.goto('/?mode=public&sceneType=2D&delivery=direct');
+  await openJapaneseTour(page, '/?mode=public&sceneType=2D&delivery=direct');
   await expect(page.locator('#loading')).toBeHidden();
   await page.evaluate(() => { window.__HARNESS_BEHAVIOR__.pannellum = { outcome: 'failed' }; });
   await page.setViewportSize({ width: 650, height: 500 });
@@ -71,7 +72,7 @@ test('failed scene keeps disabled controls and theme usable, and retry restores 
 });
 
 test('editing still hides viewing-only controls during a scene transition', async ({ page }) => {
-  await page.goto('/?mode=edit&sceneType=360&delivery=direct');
+  await openJapaneseTour(page, '/?mode=edit&sceneType=360&delivery=direct');
   await expect(page.locator('#loading')).toBeHidden();
   await page.getByRole('button', { name: '編集モードに切り替える', exact: true }).click();
   await page.evaluate(() => { window.__HARNESS_BEHAVIOR__.loadHotspots = { delay: 6000 }; });
@@ -92,7 +93,7 @@ test('editing still hides viewing-only controls during a scene transition', asyn
 });
 
 test('supported gyro stays visible but disabled while the panorama viewer is being replaced', async ({ page }) => {
-  await page.goto('/?mode=public&sceneType=360&delivery=direct');
+  await openJapaneseTour(page, '/?mode=public&sceneType=360&delivery=direct');
   await expect(page.locator('#loading')).toBeHidden();
   await page.evaluate(() => {
     window.DeviceOrientationEvent = function () {};
@@ -112,7 +113,7 @@ test('supported gyro stays visible but disabled while the panorama viewer is bei
 });
 
 test('最後の写真の削除中に画質を変更しても空の一覧から追加とプレビューを使える', async ({ page }) => {
-  await page.goto('/?mode=edit&sceneType=360&delivery=direct');
+  await openJapaneseTour(page, '/?mode=edit&sceneType=360&delivery=direct');
   await expect(page.locator('#loading')).toBeHidden();
   await page.locator('#mode-toggle').click();
   await page.evaluate(() => {
@@ -141,7 +142,7 @@ test('最後の写真の削除中に画質を変更しても空の一覧から�
 });
 
 test('empty scene clears previous scene controls while leaving the theme usable', async ({ page }) => {
-  await page.goto('/?mode=public&sceneType=360');
+  await openJapaneseTour(page, '/?mode=public&sceneType=360');
   await expect(page.locator('#loading')).toBeHidden();
   await page.evaluate(() => showSceneEmptyState('写真がありません'));
   for (const id of ['fullscreen-btn', 'btn-home', 'quality-toggle-btn', 'gyro-toggle-btn']) {
@@ -167,7 +168,7 @@ test.describe('URLコールバック前の初期表示', () => {
 
 for (const query of ['', 'mode=edit&editKey=invalid']) {
   test(`閲覧専用PCの読込中と失敗時に空の操作枠を出さない ${query || 'default'}`, async ({ page }) => {
-    await page.goto('/?delivery=direct&viewerOutcome=failed&viewerDelay=500&' + query);
+    await openJapaneseTour(page, '/?delivery=direct&viewerOutcome=failed&viewerDelay=500&' + query);
     await expect(page.locator('body')).toHaveClass(/public-view/);
     await expect(page.locator('#toolbar-theme-toggle')).toBeVisible();
     await expect(page.locator('#viewer-tools')).toBeHidden();
@@ -181,7 +182,7 @@ for (const query of ['', 'mode=edit&editKey=invalid']) {
 }
 
 test('上部の共有とモード切替はホバーで背景が変わる', async ({ page }) => {
-  await page.goto('/?mode=edit');
+  await openJapaneseTour(page, '/?mode=edit');
   await expect(page.locator('#loading')).toBeHidden();
   await page.evaluate(() => document.body.style.setProperty('--theme-surface-hover', 'rgb(52, 73, 94)'));
   for (const selector of ['#embed-btn', '#mode-toggle']) {

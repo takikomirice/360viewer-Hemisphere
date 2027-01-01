@@ -1,3 +1,4 @@
+const { openJapaneseTour } = require('./language');
 const { test, expect } = require('@playwright/test');
 const { startHarnessServer } = require('./harness-server');
 
@@ -6,7 +7,7 @@ test.beforeAll(async () => { server = await startHarnessServer(); });
 test.afterAll(async () => { if (server) await server.close(); });
 
 async function open(page, query) {
-  await page.goto('/?' + query);
+  await openJapaneseTour(page, '/?' + query);
   await page.waitForFunction(() => document.body.dataset.harnessReady === 'true' && sceneDisplayReady);
 }
 

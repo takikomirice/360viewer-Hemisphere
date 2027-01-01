@@ -1,3 +1,4 @@
+const { openJapaneseTour } = require('./language');
 const { test, expect } = require('@playwright/test');
 const { startHarnessServer } = require('./harness-server');
 
@@ -24,7 +25,7 @@ async function openHarness(page, options = {}) {
   for (const key of ['hotspotDelay', 'imageDelay', 'base64Delay', 'viewerDelay', 'imageOutcome', 'viewerOutcome']) {
     if (options[key] !== undefined) params.set(key, String(options[key]));
   }
-  await page.goto(`/?${params}`, { waitUntil: 'load' });
+  await openJapaneseTour(page, `/?${params}`, { waitUntil: 'load' });
   await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
 }
 
@@ -630,7 +631,7 @@ test('編集権限がなくなったときは編集中の表示とプレビュ�
 
 for (const query of ['mode=public', 'mode=internal', '', 'mode=edit&role=viewer', 'mode=edit&editKey=invalid']) {
   test(`編集権限のないURLでプレビューと編集を開けない ${query || 'default'}`, async ({ page }) => {
-    await page.goto('/?' + query);
+    await openJapaneseTour(page, '/?' + query);
     await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
     await page.evaluate(() => toggleMode());
     expect(await page.evaluate(() => [canEdit, isEditMode, isPublicViewingMode()])).toEqual([false, false, true]);
@@ -1129,7 +1130,7 @@ test('fixed direct still tries display after preload failure or timeout, while a
   expect(result).toEqual({ viewerCreations: 1, base64Calls: 0, errors: [] });
 
   const timeoutStartedAt = Date.now();
-  await page.goto('/?mode=edit&sceneType=360&delivery=direct&imageOutcome=timeout&hotspotDelay=30', { waitUntil: 'load' });
+  await openJapaneseTour(page, '/?mode=edit&sceneType=360&delivery=direct&imageOutcome=timeout&hotspotDelay=30', { waitUntil: 'load' });
   await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
   const timeoutElapsed = Date.now() - timeoutStartedAt;
   result = await page.evaluate(() => ({
@@ -1142,7 +1143,7 @@ test('fixed direct still tries display after preload failure or timeout, while a
   expect(timeoutElapsed).toBeLessThan(7500);
   expect(result).toEqual({ viewerCreations: 1, imageOutcomes: ['timeout'], base64Calls: 0, errors: [] });
 
-  await page.goto('/?mode=edit&sceneType=360&delivery=auto&imageDelay=30&imageOutcome=failed&hotspotDelay=80&base64Delay=60', { waitUntil: 'load' });
+  await openJapaneseTour(page, '/?mode=edit&sceneType=360&delivery=auto&imageDelay=30&imageOutcome=failed&hotspotDelay=80&base64Delay=60', { waitUntil: 'load' });
   await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
   await page.waitForTimeout(180);
   result = await page.evaluate(() => ({
@@ -1588,7 +1589,7 @@ test('performance records are absent unless perf=1 and contain no URLs or scene 
   expect(await page.evaluate(() => (window.__SCENE_PERF_RECORDS__ || []).length)).toBe(0);
   expect(performanceLogs).toHaveLength(0);
 
-  await page.goto('/?mode=public&sceneType=360&delivery=direct&perf=1&imageDelay=20&hotspotDelay=20', { waitUntil: 'load' });
+  await openJapaneseTour(page, '/?mode=public&sceneType=360&delivery=direct&perf=1&imageDelay=20&hotspotDelay=20', { waitUntil: 'load' });
   await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
   const serialized = await page.evaluate(() => JSON.stringify((window.__SCENE_PERF_RECORDS__ || []).slice(-1)[0] || null));
   for (const mark of [

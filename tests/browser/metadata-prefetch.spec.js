@@ -1,3 +1,4 @@
+const { openJapaneseTour } = require('./language');
 const { test, expect } = require('@playwright/test');
 const { startHarnessServer } = require('./harness-server');
 let server;
@@ -13,7 +14,7 @@ for (const retry of [false, true]) {
         { id: 'fixture-subfolder', name: '別館', type: 'folder' }
       ] } };
     }), retry);
-    await page.goto('/?mode=public&delivery=direct&hotspotPrefetch=0&thumbnailDelivery=gas');
+    await openJapaneseTour(page, '/?mode=public&delivery=direct&hotspotPrefetch=0&thumbnailDelivery=gas');
     if (!retry) {
       await page.locator('#scene-list-toggle').click();
       await page.getByRole('button', { name: '別館' }).press('Enter');
@@ -33,7 +34,7 @@ for (const retry of [false, true]) {
 for (const setting of ['0', '1', 'default']) test(`first selection uses ${setting === '0' ? 'network' : 'prefetched'} metadata with direct images (${setting})`, async ({ page }) => {
   const enabled = setting !== '0';
   const query = setting === 'default' ? '' : `&metadataPrefetch=${setting}`;
-  await page.goto(`/?mode=public&sceneType=2D&delivery=direct&perf=1&hotspotDelay=1000${query}`);
+  await openJapaneseTour(page, `/?mode=public&sceneType=2D&delivery=direct&perf=1&hotspotDelay=1000${query}`);
   await expect(page.locator('#loading')).toBeHidden();
   if (enabled) await expect.poll(() => page.evaluate(() => window.__HARNESS_CALLS__.filter(c => c.method === 'loadHotspots' && c.completedAt).length)).toBe(2);
   await page.locator('#scene-list-toggle').click();
@@ -53,7 +54,7 @@ for (const setting of ['0', '1', 'default']) test(`first selection uses ${settin
 });
 
 test('selecting a scene during its prefetch shares the request and keeps final view data', async ({ page }) => {
-  await page.goto('/?mode=public&sceneType=2D&delivery=direct&perf=1&hotspotDelay=1500&metadataPrefetch=1');
+  await openJapaneseTour(page, '/?mode=public&sceneType=2D&delivery=direct&perf=1&hotspotDelay=1500&metadataPrefetch=1');
   await expect(page.locator('#loading')).toBeHidden();
   await page.evaluate(() => { window.__HARNESS_BEHAVIOR__.loadHotspots = { delay: 1500, response: {
     northOffset: 73, hotspots: [{ id: 'prefetched-marker', fileId: 'fixture-scene-360', label: '先読みした案内',
@@ -73,7 +74,7 @@ test('selecting a scene during its prefetch shares the request and keeps final v
 });
 
 test('list refresh discards prefetched metadata so updated marker data is fetched', async ({ page }) => {
-  await page.goto('/?mode=public&sceneType=2D&delivery=direct&metadataPrefetch=1');
+  await openJapaneseTour(page, '/?mode=public&sceneType=2D&delivery=direct&metadataPrefetch=1');
   await expect(page.locator('#loading')).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.__HARNESS_CALLS__.filter(c => c.method === 'loadHotspots' && c.completedAt).length)).toBe(2);
   await page.evaluate(() => { window.__HARNESS_BEHAVIOR__.loadHotspots = { response: { northOffset: 123,

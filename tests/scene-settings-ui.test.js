@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { createI18n, japaneseText } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const appPath = path.join(rootDir, 'app.html');
@@ -29,14 +30,14 @@ function getFunctionSource(source, functionName) {
 test('scene context menu exposes settings, upload and both ordering operations without independent rename', () => {
   const index = read(indexPath);
   const app = read(appPath);
-  const menuStart = index.indexOf('<div id="scene-context-menu">');
+  const menuStart = index.indexOf('<div id="scene-context-menu"');
   const menuEnd = index.indexOf('</div>', menuStart);
   const menu = index.slice(menuStart, menuEnd);
   const actions = Array.from(menu.matchAll(/data-action="([^"]+)"/g), (match) => match[1]);
 
   assert.deepEqual(actions, ['settings', 'set-home', 'properties', 'upload', 'move-back', 'move-forward', 'delete']);
-  assert.match(menu, /data-action="settings"[^>]*>設定の変更/);
-  assert.match(menu, /data-action="set-home"[^>]*>ホームに設定/);
+  assert.equal(japaneseText(menu.match(/<button[^>]*data-action="settings"[\s\S]*?<\/button>/)[0]), '設定の変更');
+  assert.equal(japaneseText(menu.match(/<button[^>]*data-action="set-home"[\s\S]*?<\/button>/)[0]), 'ホームに設定');
   assert.doesNotMatch(app, /function requestSceneRename\s*\(/);
   assert.doesNotMatch(app, /\.renameImageFile\s*\(/);
 });
@@ -46,8 +47,8 @@ test('scene settings modal has an editable display name plus accessible type and
 
   assert.match(index, /id="scene-settings-backdrop"/);
   assert.match(index, /id="scene-settings-dialog"[^>]*role="dialog"[^>]*aria-modal="true"/);
-  assert.match(index, /id="scene-settings-title"[^>]*>設定の変更</);
-  assert.match(index, /<label[^>]*for="scene-settings-name"[^>]*>名前<\/label>/);
+  assert.equal(japaneseText(index.match(/<[^>]*id="scene-settings-title"[^>]*>[^<]*/)[0]), '設定の変更');
+  assert.equal(japaneseText(index.match(/<label[^>]*for="scene-settings-name"[\s\S]*?<\/label>/)[0]), '名前');
   assert.match(index, /<input[^>]*id="scene-settings-name"[^>]*type="text"[^>]*required/);
   assert.match(index, /id="scene-settings-type-360"[^>]*value="360"/);
   assert.match(index, /id="scene-settings-type-2d"[^>]*value="2D"/);
@@ -165,7 +166,12 @@ test('modal closes from Escape or backdrop, preserves errors, and disables north
   assert.match(sync, /===\s*'2D'/);
   assert.match(sync, /northFieldset\.disabled\s*=\s*is2D/);
   assert.match(sync, /manualInput\.disabled\s*=\s*is2D\s*\|\|/);
-  assert.match(sync, /2D画像では北方向補正を使用しません/);
+  const note = { setAttribute() {} };
+  vm.runInNewContext(sync + '\nsyncSceneSettingsControls()', {
+    I18n: createI18n(), getSceneSettingsRadioValue: () => '2D',
+    document: { getElementById: id => id === 'scene-settings-note' ? note : {} }
+  });
+  assert.match(note.textContent, /2D画像では北方向補正を使用しません/);
   assert.match(saveSettings, /scene-settings-error/);
   assert.doesNotMatch(saveSettings, /withFailureHandler\([\s\S]{0,280}closeSceneSettingsModal\(/);
 });
@@ -220,12 +226,20 @@ test('upload home checkbox is root-only and its authenticated payload includes s
   const upload = getFunctionSource(app, 'onUploadConfirm');
 
   assert.match(index, /id="upload-set-home"[^>]*type="checkbox"/);
-  assert.match(index, /この画像をホームに設定する/);
+  assert.match(japaneseText(index.match(/<label[^>]*for="upload-set-home"[\s\S]*?<\/label>/)[0]), /この画像をホームに設定する/);
   assert.match(index, /id="upload-home-help"/);
   assert.match(syncUpload, /folderStack\.length\s*===\s*0/);
   assert.match(syncUpload, /getCurrentFolderId\(\)\s*===\s*rootFolderId/);
   assert.match(syncUpload, /homeCheckbox\.disabled\s*=\s*!isRootUpload/);
-  assert.match(syncUpload, /サブフォルダ/);
+  const help = { setAttribute() {} };
+  const checkbox = { checked: true };
+  vm.runInNewContext(syncUpload + '\nsyncUploadHomeOption()', {
+    I18n: createI18n(), folderStack: [{}],
+    document: { getElementById: id => id === 'upload-home-help' ? help : checkbox }
+  });
+  assert.match(help.textContent, /サブフォルダ/);
+  assert.equal(checkbox.checked, false);
+  assert.equal(checkbox.disabled, true);
   assert.match(upload, /setAsHome:\s*!!setAsHome/);
   assert.match(upload, /result\.homeSet/);
   assert.match(upload, /homeImageId\s*=/);

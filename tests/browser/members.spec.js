@@ -1,3 +1,4 @@
+const { openJapaneseTour } = require('./language');
 const { test, expect } = require('@playwright/test');
 const { startHarnessServer } = require('./harness-server');
 const { createMemberApp, installer } = require('../helpers/member-app');
@@ -15,7 +16,7 @@ const calls = (page, name) => page.evaluate(method =>
   window.__HARNESS_CALLS__.filter(call => call.method === method).map(call => call.args[0]), name);
 
 async function tour(page, query = 'mode=edit') {
-  await page.goto('/?' + query);
+  await openJapaneseTour(page, '/?' + query);
   await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
 }
 

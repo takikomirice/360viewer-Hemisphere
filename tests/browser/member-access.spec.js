@@ -1,3 +1,5 @@
+const fs = require('node:fs');
+const { openJapaneseTour } = require('./language');
 const vm = require('node:vm');
 const { test, expect } = require('@playwright/test');
 const { createMemberApp, installer } = require('../helpers/member-app');
@@ -29,6 +31,7 @@ async function tour(page, type = '360') {
   const { gas, session, parent, state } = createMemberApp({
     members: [['author', author, '', 'self', false], ['peer', peer, '', 'self', false]]
   });
+  vm.runInContext(fs.readFileSync(require.resolve('../../Ja.js'), 'utf8'), gas);
   session.activeEmail = author;
   const info = appendSheet(vm.runInContext('INFO_HEADERS', gas));
   const hotspotOwners = appendSheet(vm.runInContext('HOTSPOT_OWNER_HEADERS', gas));
@@ -80,7 +83,7 @@ async function tour(page, type = '360') {
     if (hours * hour > 0x7fffffff) await page.clock.setSystemTime(clock.Date.now());
     else await page.clock.fastForward(hours * hour);
   }
-  await page.goto('/?mode=edit');
+  await openJapaneseTour(page, '/?mode=edit');
   await ready(page, type);
   return { gas, session, state, parent, advance, info: info.rows, owners: hotspotOwners.rows };
 }

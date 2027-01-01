@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const test = require('node:test');
 const { createMemberApp } = require('./helpers/member-app');
+const { createI18n } = require('./helpers/i18n');
 
 const expired = '編集権限が確認できません。通常の編集画面を開き直してください。';
 function client(respond) {
@@ -10,6 +11,7 @@ function client(respond) {
   const context = { Promise, Error, actorKey: 'current', canEdit: true, canManage: true,
     document: { documentElement: { lang: 'en' } },
     google: { script: {} }, endEditAccess() { context.canEdit = false; context.canManage = false; } };
+  context.I18n = createI18n('en', context.document.documentElement);
   // GAS runners return a new configurable runner; model the callback chain, not the application.
   Object.defineProperty(context.google.script, 'run', { get() {
     let success, failure;
@@ -63,7 +65,8 @@ for (const code of ['ACCOUNT_CHANGED', 'IDENTITY_UNAVAILABLE', 'EDIT_FORBIDDEN',
         throw Object.assign(Error('Request failed'), { errorCode: code });
       });
       const pending = context.runEditRequest('commitMemberImport', { emails: ['a@example.test'], groupId: 'blue' });
-      context.document.documentElement.lang = 'ja';
+      context.I18n.setLanguage('ja');
+      assert.equal(context.document.documentElement.lang, 'ja');
       await assert.rejects(pending, { code });
       assert.equal(context.canEdit, !closes);
       assert.equal(context.canManage, !closes);
@@ -96,6 +99,7 @@ test('a successful response with a message matching a code does not revoke the c
 
 test('an unclassified failure asks to check the outcome before resubmitting, without claiming a closed draft survives', () => {
   const { context } = client();
+  context.I18n.setLanguage('ja');
   for (const error of [Error('connection lost'), Error(expired)]) {
     const message = context.getHotspotEditFailureMessage(error, true);
     assert.match(message, /保存結果/);
@@ -112,7 +116,7 @@ for (const change of ['suspended', 'switched']) {
     const { context, calls } = client((method, args) => gas[method](...args));
     context.actorKey = gas.getEditAccess_().actorKey;
     context.canManage = false;
-    context.document.documentElement.lang = 'ja';
+    context.I18n.setLanguage('ja');
     if (change === 'suspended') roster.getSheetByName('members').getRange(2, 5).setValue(true);
     else session.activeEmail = 'other@example.test';
     const writes = roster.writes.length;
@@ -134,9 +138,9 @@ test('switching language while a roster write loses its response never resubmits
   const selected = { groupId: 'blue', scope: 'group', emails: ['a@example.test'] };
   const { confirmation } = gas.previewMemberImport({ ...selected, __actor: context.actorKey });
   const pending = context.runEditRequest('commitMemberImport', { ...selected, confirmation });
-  context.document.documentElement.lang = 'ja';
+  context.I18n.setLanguage('ja');
   await assert.rejects(pending, /connection lost after write/);
-  context.document.documentElement.lang = 'en';
+  context.I18n.setLanguage('en');
   assert.equal(calls.length, 1);
   assert.equal(roster.writes.length, 1);
   assert.deepEqual(roster.writes[0].values[0].slice(1), ['a@example.test', 'blue', 'group', false]);
