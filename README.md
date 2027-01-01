@@ -117,7 +117,7 @@ The web preference is local to your browser (`hemisphere.language`). If an embed
 
 Only the interface changes. Tour names, labels, descriptions, links, quiz questions and answers, photos, file names and recordings stay as the author supplied them. For a bilingual tour, write both versions yourself. Switching languages leaves the view, drafts, playback and shared cells intact.
 
-- **Upgrading an older project?** Rename the three HTML files to `Index`, `Styles` and `App` in Apps Script. Replace their contents and `Code.gs` together. The diagnostic page is now in `Code.gs`, so you can remove the old `delivery-lab` and `progressive-client` files after checking the updated project.
+- **Upgrading an older project?** Rename the three HTML files to `Index`, `Styles` and `App` in Apps Script. Replace their contents and `Code.gs` together. If Japanese is installed, update `Ja.gs` with `Ja.js` from the same release. The diagnostic page is now in `Code.gs`, so you can remove the old `delivery-lab` and `progressive-client` files after checking the updated project.
 - **Add Japanese** by copying `Ja.js` from the matching release into `Ja.gs` in the same project. **Remove Japanese** by deleting only `Ja.gs` from that project. Keep the five base files.
 - **After either change**, save, reopen the spreadsheet and update the existing web app under **Deploy → Manage deployments → Edit → New version → Deploy**. Reload the web app. Without a valid pack both interfaces open in English, even with a saved `ja` preference. No language selector appears. Reinstalling the pack can restore the saved choice.
 - **Verify a fresh local copy** containing the five or six files with `npm run verify:gas -- <dir> --pack=none` or `npm run verify:gas -- <dir> --pack=ja`. Replace `<dir>` with the copy’s directory, using `.js` for script files. If PowerShell’s `npm.ps1` drops `--`, use `npm.cmd run verify:gas -- <dir> --pack=none` or `npm.cmd run verify:gas -- <dir> --pack=ja`. See the [pack and translation guide](docs/localization/README.md).
@@ -321,8 +321,8 @@ If your account changes, your identity becomes unavailable or your access is sus
 - **Google Drive** — stores 360° images and photos (accessed via DriveApp & Drive API v3)
 - **Mediabunny / @mediabunny/mp3-encoder** 1.50.8 — in-browser audio decoding and MP3 encoding, bundled as pinned GAS HTML
 
-- `README.md` is the English guide, `README.ja.md` the Japanese guide and `README.en.md` a link for old bookmarks.
-- Edit `src/server/`, `src/client/` and `src/i18n/`. The build generates `Code.js`, `App.html` and the optional `Ja.js`. The other two HTML files and `appsscript.json` live at the root. Keep `docs/`, `tests/`, `scripts/`, `src/` and `vendor/` out of uploads.
+- [`README.md`](README.md) is the English guide. [`README.ja.md`](README.ja.md) is its Japanese translation.
+- Edit `src/server/`, `src/client/`, `src/diagnostics/` and `src/i18n/`. The build generates `Code.js`, `App.html` and the optional `Ja.js`. The other two HTML files and `appsscript.json` live at the root. Keep `docs/`, `tests/`, `scripts/`, `src/` and `vendor/` out of uploads.
 - Run `npm ci` and `npm run check`. For the local harness run `npm run preview:ui`, then open `http://127.0.0.1:4173/?mode=public&pack=ja` or use `pack=none`. Stop the preview before browser tests. These pack parameters are for local tests only.
 - See [development and tests](docs/DEVELOPMENT.md), the [GAS workflow](docs/codex-gas-workflow.md) for [clasp](https://github.com/google/clasp), [delivery comparisons](docs/google-progressive-delivery.md) and [profiling](docs/image-delivery-profile.md).
 

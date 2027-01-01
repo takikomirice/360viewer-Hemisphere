@@ -492,7 +492,9 @@ test('both guides link to each other and distinguish the base installation from 
   for (const name of ['README.md', 'README.ja.md']) {
     const text = fs.readFileSync(path.join(rootDir, name), 'utf8');
     assert.ok(text.split(/\r?\n/).slice(0, 4).includes(links), name);
+    assert.doesNotMatch(text, /README\.en\.md/);
     const setup = text.split(/^## /m)[1];
+    assert.match(setup, name === 'README.md' ? /five English files[\s\S]+six files/ : /5本[\s\S]+6本/);
     for (const file of ['Code.js', 'App.html', 'Index.html', 'Styles.html',
       'appsscript.json', 'Ja.js']) {
       assert.ok(setup.includes('](' + file + ')'), name + ' setup missing link to ' + file);
@@ -504,5 +506,4 @@ test('both guides link to each other and distinguish the base installation from 
     assert.match(text, /--pack=none/);
     assert.match(text, /--pack=ja/);
   }
-  assert.match(fs.readFileSync(path.join(rootDir, 'README.en.md'), 'utf8'), /\[English\]\(README\.md\)/);
 });

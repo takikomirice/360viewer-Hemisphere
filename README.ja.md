@@ -117,7 +117,7 @@ Web の選択はブラウザの `hemisphere.language` に保存します。埋�
 
 切り替わるのは操作画面です。ツアー名、ラベル、解説、リンク、クイズの質問と答え、写真、ファイル名、録音は自動翻訳されません。両言語で読める解説にするには、作者が両方の文章を入力してください。切替中も視点、下書き、再生位置、共有セルの内容は変わりません。
 
-- **旧版から更新**するときは、Apps Script で既存の HTML の名前を `Index`、`Styles`、`App` に変更し、3本の内容と `Code.gs` を一緒に更新します。配信診断は `Code.gs` に組み込まれたので、動作確認後に旧 `delivery-lab` と `progressive-client` を削除できます。
+- **旧版から更新**するときは、Apps Script で既存の HTML の名前を `Index`、`Styles`、`App` に変更し、3本の内容と `Code.gs` を一緒に更新します。日本語パックを導入済みの場合は、`Ja.gs` も同じ版の `Ja.js` で更新します。配信診断は `Code.gs` に組み込まれたので、動作確認後に旧 `delivery-lab` と `progressive-client` を削除できます。
 - **日本語を追加**するときは同じ版の `Ja.js` を同じプロジェクトの `Ja.gs` にコピーします。**撤去**するときはプロジェクトから `Ja.gs` だけを削除して基本の5本を残します。
 - **どちらの場合も**保存して親シートを開き直します。Web は「デプロイ → デプロイを管理 → 編集 → 新バージョン → デプロイ」で既存の配布先を更新し、ページを再読み込みします。有効なパックがなければ、`ja` が保存済みでも両方とも英語で開き、切替項目が消えます。再追加すると以前の選択が戻ることがあります。
 - **ローカルで照合**する場合は、新しいフォルダに5本または6本のコピーを用意します。スクリプトの拡張子は `.js` とし、`<dir>` をそのフォルダに置き換えて `npm run verify:gas -- <dir> --pack=none` または `npm run verify:gas -- <dir> --pack=ja` を実行します。PowerShell の `npm.ps1` が `--` を除去する場合は `npm.cmd run verify:gas -- <dir> --pack=none` または `npm.cmd run verify:gas -- <dir> --pack=ja` を使います。[配布と翻訳の手引き](docs/localization/README.md)
@@ -324,8 +324,8 @@ Hemisphere Hotspot
 - **Google Drive** — 360度画像・写真の保存先（DriveApp・Drive API v3 でアクセス）
 - **Mediabunny / @mediabunny/mp3-encoder** 1.50.8 — ブラウザ内の音声デコード・MP3エンコード（固定版をGAS HTMLへ同梱）
 
-- `README.md` は英語版、`README.ja.md` は日本語版、`README.en.md` は旧リンクからの案内です。
-- `src/server/`、`src/client/`、`src/i18n/` が原本です。`Code.js`、`App.html` と任意の `Ja.js` を生成します。他の HTML 2本と `appsscript.json` は直下にあります。`docs/`、`tests/`、`scripts/`、`src/`、`vendor/` は送信しません。
+- [`README.md`](README.md) が英語版で、[`README.ja.md`](README.ja.md) がその日本語訳です。
+- `src/server/`、`src/client/`、`src/diagnostics/`、`src/i18n/` が原本です。`Code.js`、`App.html` と任意の `Ja.js` を生成します。他の HTML 2本と `appsscript.json` は直下にあります。`docs/`、`tests/`、`scripts/`、`src/`、`vendor/` は送信しません。
 - `npm ci` と `npm run check` を実行します。ローカル画面は `npm run preview:ui` で起動し、`http://127.0.0.1:4173/?mode=public&pack=ja` または `pack=none` で開きます。パック指定はローカル試験専用です。ブラウザ試験前にプレビューを終了します。
 - [開発と試験](docs/DEVELOPMENT.md)・[clasp](https://github.com/google/clasp) を使う [GAS 更新手順](docs/codex-gas-workflow.md)・[画像配信の比較](docs/google-progressive-delivery.md)・[計測手順](docs/image-delivery-profile.md)
 

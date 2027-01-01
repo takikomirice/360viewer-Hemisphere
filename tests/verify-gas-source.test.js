@@ -26,6 +26,15 @@ function fixture(t) {
   return { reference, downloaded, run };
 }
 
+test('installation and pack verification guides use the current file counts', () => {
+  const docs = path.resolve(__dirname, '../docs');
+  const migration = fs.readFileSync(path.join(docs, 'member-migration.md'), 'utf8');
+  const packs = fs.readFileSync(path.join(docs, 'localization/README.md'), 'utf8');
+  assert.match(migration, /5本.*6本/);
+  assert.match(packs, /5, 6 and 5 `match`/);
+  assert.match(packs, /`match`.*5件.*6件.*5件/);
+});
+
 test('English-only references match exactly five files and report each missing or changed file', t => {
   const { reference, downloaded, run } = fixture(t);
   const result = run();

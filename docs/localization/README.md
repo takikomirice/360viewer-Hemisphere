@@ -17,7 +17,7 @@ Choices are independent. Neither one changes shared cells, tour content, access 
 
 ## 配布と切替
 
-[新規設置](../../README.ja.md#はじめに)では同じ版の英語5本を用意し、日本語対応なら `Ja.js` を1本追加します。Apps Script でスクリプトは `Code.gs` と `Ja.gs` です。HTML 3本（Index、Styles、App）とマニフェストは配布ファイルと同名です。撤去は配布先の `Ja.gs` だけを削除します。リポジトリの生成物は残します。
+[新規設置](../../README.ja.md#はじめに)では英語版の5本を用意します。同じ版の日本語パック `Ja.js` を追加すると計6本です。Apps Script でスクリプトは `Code.gs` と `Ja.gs` です。HTML 3本（Index、Styles、App）とマニフェストは配布ファイルと同名です。撤去は配布先の `Ja.gs` だけを削除します。リポジトリの生成物は残します。
 
 追加・撤去後は保存して親シートを開き直し、Web は既存のデプロイを新バージョンに更新して開き直します。初回はどちらも英語です。上表のとおり Web はブラウザ別、シートは利用者別に設定します。埋め込みで保存が制限されても、ページ内では切り替えられます。パックがない場合や辞書検査で無効になった場合は、保存値が `ja` でも英語に戻り、切替項目は表示されません。再追加すると保存済みの選択が戻ることがあります。
 
@@ -48,9 +48,9 @@ npm.cmd run verify:gas -- $dir --pack=none
 if ($LASTEXITCODE -ne 0) { throw 'Removal failed' }
 ```
 
-Expect 7, 8 and 7 `match` lines. In other shells use `npm run verify:gas -- <dir> --pack=none` or `npm run verify:gas -- <dir> --pack=ja` with the path of the copy. In PowerShell use `npm.cmd run verify:gas -- <dir> --pack=none` or `npm.cmd run verify:gas -- <dir> --pack=ja`.
+Expect 5, 6 and 5 `match` lines for English only, Japanese added and Japanese removed, respectively. In other shells use `npm run verify:gas -- <dir> --pack=none` or `npm run verify:gas -- <dir> --pack=ja` with the path of the copy. In PowerShell use `npm.cmd run verify:gas -- <dir> --pack=none` or `npm.cmd run verify:gas -- <dir> --pack=ja`.
 
-照合元はリポジトリ直下です。読戻し先のスクリプトは `.js` で揃えます。`--pack=none` は `Ja.js` の残置、`--pack=ja` は欠落や差異があれば失敗します。指定を省くと照合元の `Ja.js` の有無で決まります。想定外の他ファイルは検査対象外なので、[GAS 更新時](../codex-gas-workflow.md)は対象一覧も確認します。
+`match` が英語版で5件、日本語パック追加後に6件、撤去後に5件出ることを確認します。照合元はリポジトリ直下です。読戻し先のスクリプトは `.js` で揃えます。`--pack=none` は `Ja.js` の残置、`--pack=ja` は欠落や差異があれば失敗します。指定を省くと照合元の `Ja.js` の有無で決まります。旧 `delivery-lab.html` と `progressive-client.html` の残置も検出します。それ以外の対象外ファイルは検査しないので、[GAS 更新時](../codex-gas-workflow.md)は対象一覧も確認します。
 
 ## Editing translations · 翻訳を変更する
 
