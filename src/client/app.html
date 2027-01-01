@@ -1278,13 +1278,16 @@ function getCurrentTheme() {
   return normalizeTheme(document.documentElement.getAttribute('data-theme')) || 'light';
 }
 
+function bindViewButton(button, render) {
+  I18n.bind(button, render, 'title');
+  I18n.bind(button, render, 'aria-label');
+}
+
 function syncThemeToggleButton(theme) {
   theme = normalizeTheme(theme) || getCurrentTheme();
   var isDark = theme === 'dark';
-  var label = isDark ? 'ライトテーマに切り替える' : 'ダークテーマに切り替える';
   var button = document.getElementById('toolbar-theme-toggle');
-  button.setAttribute('aria-label', label);
-  button.title = label;
+  bindViewButton(button, () => isDark ? I18n.t('view.themeLight') : I18n.t('view.themeDark'));
   button.setAttribute('aria-pressed', String(isDark));
 }
 
@@ -1314,10 +1317,10 @@ function maybeShowMobilePublicHint() {
   if (!isPublicViewingMode() || !isSmallViewport()) return;
   try {
     if (window.localStorage && localStorage.getItem(MOBILE_PUBLIC_HINT_STORAGE_KEY) === '1') return;
-    showToast('ドラッグで見回せます。ジャイロONで傾き操作もできます。', 'success');
+    showToast(() => I18n.t('view.mobileHint'), 'success');
     if (window.localStorage) localStorage.setItem(MOBILE_PUBLIC_HINT_STORAGE_KEY, '1');
   } catch (e) {
-    showToast('ドラッグで見回せます。ジャイロONで傾き操作もできます。', 'success');
+    showToast(() => I18n.t('view.mobileHint'), 'success');
   }
 }
 
@@ -1455,7 +1458,7 @@ function qrChooseVersion(bytes) {
       return version;
     }
   }
-  throw new Error('QRコードにするURLが長すぎます。');
+  throw Object.assign(new Error('QR_TOO_LONG'), { code: 'QR_TOO_LONG' });
 }
 
 function QrBitBuffer() {
@@ -1822,7 +1825,7 @@ function createQrMatrix(text) {
 function renderShareQrCode(url) {
   var container = document.getElementById('share-qr-code');
   if (!container) return false;
-  container.innerHTML = '';
+  container.replaceChildren();
 
   try {
     var qr = createQrMatrix(String(url || ''));
@@ -1832,7 +1835,7 @@ function renderShareQrCode(url) {
     var svg = document.createElementNS(svgNs, 'svg');
     svg.setAttribute('viewBox', '0 0 ' + viewSize + ' ' + viewSize);
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', '閲覧用リンクのQRコード');
+    I18n.bind(svg, () => I18n.t('view.qr'), 'aria-label');
     svg.setAttribute('shape-rendering', 'crispEdges');
 
     var background = document.createElementNS(svgNs, 'rect');
@@ -1856,7 +1859,10 @@ function renderShareQrCode(url) {
     container.appendChild(svg);
     return true;
   } catch (e) {
-    container.textContent = e && e.message ? e.message : 'QRコードを生成できませんでした。';
+    var errorLabel = document.createElement('span');
+    var tooLong = e && e.code === 'QR_TOO_LONG';
+    I18n.bind(errorLabel, () => tooLong ? I18n.t('view.qrTooLong') : I18n.t('view.qrError'));
+    container.appendChild(errorLabel);
     return false;
   }
 }
@@ -1868,7 +1874,7 @@ function updateShareQrPanel(url, format) {
   panel.hidden = !isQr;
   if (!isQr) {
     var qrCode = document.getElementById('share-qr-code');
-    if (qrCode) qrCode.innerHTML = '';
+    if (qrCode) qrCode.replaceChildren();
     return;
   }
 
@@ -2023,7 +2029,7 @@ window.addEventListener('load', function () {
         onConfigLoaded(config);
       })
       .withFailureHandler(function () {
-        showLoadError('設定の読み込みに失敗しました。');
+        showLoadError(() => I18n.t('view.loadError'));
       })
       .getConfig(appMode, !isPublicViewingMode());
   });
@@ -2075,7 +2081,7 @@ function loadSingleImageScene(config) {
     if (!isCurrentSingleLoad()) return;
     isSwitching = false;
     finishScenePerformanceRecord(performanceRecord, 'timeout');
-    showLoadError('画像の読み込みがタイムアウトしました。再度お試しください。');
+    showLoadError(() => I18n.t('view.timeout'));
   }, IMAGE_LOAD_TIMEOUT_MS);
   if (deliveryMode === 'auto') {
     autoFallbackController = createAutoFallbackController(
@@ -2125,7 +2131,7 @@ function loadSingleImageScene(config) {
   function beginSingleImageBase64Fallback() {
     if (!isCurrentSingleLoad() || !autoFallbackController || !autoFallbackController.hasFallbackStarted()) return;
     if (!config.fileId) {
-      showSingleImageDeliveryError('直リンクで画像を読み込めず、Base64 fallback用のファイルIDも見つかりませんでした。');
+      showSingleImageDeliveryError(() => I18n.t('view.fallbackError'));
       return;
     }
     showSceneLoading();
@@ -2133,11 +2139,11 @@ function loadSingleImageScene(config) {
     Promise.all([hotspotPreparation, fallbackImagePreparation]).then(function (prepared) {
       if (!isCurrentSingleLoad() || autoFallbackController.hasDirectDisplaySucceeded()) return;
       if (prepared[1].status !== 'loaded') {
-        showSingleImageDeliveryError('直リンクで画像を読み込めず、Base64 fallbackも取得できませんでした。Driveの共有設定を確認してください。');
+        showSingleImageDeliveryError(() => I18n.t('view.fallbackError'));
         return;
       }
       startSingleImageViewer(prepared[1].imageUrl, prepared[0], 'fallback', function () {
-        showSingleImageDeliveryError('直リンクとBase64 fallbackの両方で画像を読み込めませんでした。Driveの共有設定を確認してください。');
+        showSingleImageDeliveryError(() => I18n.t('view.fallbackError'));
       });
     });
   }
@@ -2206,17 +2212,17 @@ function loadSingleImageScene(config) {
 
   if (deliveryMode === 'base64') {
     if (!config.fileId) {
-      showSingleImageDeliveryError('Base64画像を取得するためのファイルIDが見つかりませんでした。');
+      showSingleImageDeliveryError(() => I18n.t('view.noImage'));
       return;
     }
     Promise.all([hotspotPreparation, base64Preparation]).then(function (prepared) {
       if (!isCurrentSingleLoad()) return;
       if (prepared[1].status !== 'loaded') {
-        showSingleImageDeliveryError(prepared[1].message || 'Base64画像を取得できませんでした。画像ファイルまたは権限を確認してください。');
+        showSingleImageDeliveryError(() => I18n.t('view.imageError'));
         return;
       }
       startSingleImageViewer(prepared[1].imageUrl, prepared[0], 'base64', function () {
-        showSingleImageDeliveryError('Base64画像の読み込みに失敗しました。画像ファイルまたは権限を確認してください。');
+        showSingleImageDeliveryError(() => I18n.t('view.imageError'));
       });
     });
     return;
@@ -2236,7 +2242,7 @@ function loadSingleImageScene(config) {
       if (autoFallbackController) {
         autoFallbackController.startFallback('direct-display-failed');
       } else {
-        showSingleImageDeliveryError('画像を読み込めませんでした。互換表示で再試行するか、画像の共有設定を確認してください。');
+        showSingleImageDeliveryError(() => I18n.t('view.directError'));
       }
     });
   });
@@ -2319,8 +2325,12 @@ function syncSceneNavigation() {
     sceneNavigationReturnFocus = null;
   }
   var current = getSceneImageById(currentFileId);
-  document.getElementById('scene-place').textContent = current ? getSceneDisplayName(current) : '写真を選択';
-  document.getElementById('scene-count').textContent = index < 0 ? '' : (index + 1) + ' / ' + ids.length;
+  I18n.bind(document.getElementById('scene-place'), () => current
+    ? getSceneDisplayName(current) || I18n.t('view.untitled')
+    : I18n.t('view.chooseScene'));
+  var count = document.getElementById('scene-count');
+  count.textContent = index < 0 ? '' : (index + 1) + ' / ' + ids.length;
+  I18n.bind(count, () => I18n.t('view.sceneCount', { count: ids.length }), 'title');
 }
 
 /**
@@ -2617,14 +2627,16 @@ function commitSceneOrder(draggedId, dropIndex) {
 }
 
 function onConfigLoaded(config) {
-  if (config.error) {
-    showLoadError(config.error);
+  var code = config && (config.errorCode || config.code);
+  if (!config || config.error || config.success === false || code) {
+    showLoadError(() => code === 'IMAGE_UNAVAILABLE' ? I18n.t('view.imageError')
+      : code === 'SCENE_UNAVAILABLE' ? I18n.t('view.sceneError') : I18n.t('view.loadError'));
     return;
   }
   appBaseUrl = config.execUrl || '';
   rootFolderId = config.rootFolderId || null;
 
-  if (config.images) {
+  if (Array.isArray(config.images)) {
     // フォルダモード: サイドバーを構築し、ホーム画像を初期ロード
     allImages = sortSceneListItems(config.images);
     currentFileId = null;
@@ -2636,11 +2648,7 @@ function onConfigLoaded(config) {
     var hasImageItems = !!homeImg;
     if (!hasImageItems) {
       syncActiveSceneItem(null);
-      if (allImages.length === 0) {
-        showSceneEmptyState('写真がありません。アップロードボタンから追加してください。');
-      } else {
-        showSceneEmptyState('フォルダをクリックして中の写真を選択してください。');
-      }
+      showSceneEmptyState(() => allImages.length ? I18n.t('view.chooseFolder') : I18n.t('view.empty'));
     } else {
       var requestedImg = getRootSceneImageById(allImages, initialSceneId);
       var startImg = requestedImg || homeImg;
@@ -2656,7 +2664,7 @@ function onConfigLoaded(config) {
     // 単一画像モード（後方互換）
     loadSingleImageScene(config);
   } else {
-    showLoadError('画像の設定が見つかりませんでした。');
+    showLoadError(() => I18n.t('view.noImage'));
   }
 }
 
@@ -2825,7 +2833,8 @@ function buildSceneSidebar(images) {
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
         '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>' +
         '</svg>' +
-        '<span class="scene-folder-item-name">' + escapeHtml(img.name) + '</span>';
+        '<span class="scene-folder-item-name"></span>';
+      I18n.bind(folderEl.querySelector('.scene-folder-item-name'), () => img.name || I18n.t('view.untitledFolder'));
       folderEl.addEventListener('click', function () {
         if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('open-subfolder')) return;
         openSubfolder(img);
@@ -2845,7 +2854,8 @@ function buildSceneSidebar(images) {
             '</button>'
           : '') +
         '<img class="scene-thumbnail" alt="" draggable="false" decoding="async">' +
-        '<button type="button" class="scene-item-name">' + escapeHtml(getSceneDisplayName(img)) + '</button>';
+        '<button type="button" class="scene-item-name"></button>';
+      I18n.bind(item.querySelector('.scene-item-name'), () => getSceneDisplayName(img) || I18n.t('view.untitled'));
       item.querySelector('.scene-thumbnail').dataset.fileId = img.id;
       if (canManage) {
         var menuButton = document.createElement('button');
@@ -2929,7 +2939,7 @@ function finishSceneListRequest(request) {
 function openSubfolder(folderItem) {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('open-subfolder')) return false;
   if (isSceneListBusy()) return false;
-  cancelHotspotMove('フォルダ移動のため移動をキャンセルしました。', { silent: true });
+  cancelHotspotMove(null, { silent: true });
   var request = beginSceneListRequest(folderItem);
   var refreshState = foldersRefreshedAfterManualRefresh;
   var forceRefresh = !folderCacheEnabled || !isPublicViewingMode() ||
@@ -2938,8 +2948,8 @@ function openSubfolder(folderItem) {
   google.script.run
     .withSuccessHandler(function (res) {
       if (!finishSceneListRequest(request)) return;
-      if (!res || res.error || !Array.isArray(res.images)) {
-        showToast('フォルダを開けませんでした: ' + ((res && res.error) || '不明なエラー'), 'error');
+      if (!res || res.error || res.success === false || !Array.isArray(res.images)) {
+        showToast(() => I18n.t('view.folderError'), 'error');
         return;
       }
       request.items = allImages;
@@ -2951,7 +2961,7 @@ function openSubfolder(folderItem) {
     })
     .withFailureHandler(function () {
       if (!finishSceneListRequest(request)) return;
-      showToast('フォルダの読み込みに失敗しました。', 'error');
+      showToast(() => I18n.t('view.folderError'), 'error');
     })
     .navigateToFolder(folderItem.id, forceRefresh);
 }
@@ -2962,7 +2972,7 @@ function openSubfolder(folderItem) {
 function goBackFolder() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('go-back-folder')) return false;
   if (isSceneListBusy() || folderStack.length === 0) return;
-  cancelHotspotMove('フォルダ移動のため移動をキャンセルしました。', { silent: true });
+  cancelHotspotMove(null, { silent: true });
   var prev = folderStack.pop();
   allImages = prev.items;
   buildSceneSidebar(allImages);
@@ -3007,19 +3017,19 @@ function refreshSceneList() {
   clearBase64ImageCache();
   clearHotspotCache();
   startSceneMetadataPrefetchQueue([]);
-  cancelHotspotMove('一覧更新のため移動をキャンセルしました。', { silent: true });
+  cancelHotspotMove(null, { silent: true });
 
   var request = beginSceneListRequest();
   google.script.run
     .withSuccessHandler(function (config) {
       if (!finishSceneListRequest(request)) return;
 
-      if (!config || config.error) {
-        showToast('シーン一覧の更新に失敗しました: ' + ((config && config.error) || '不明なエラー'), 'error');
+      if (!config || config.error || config.success === false) {
+        showToast(() => I18n.t('view.refreshError'), 'error');
         return;
       }
-      if (!config.images) {
-        showToast('フォルダ内の画像一覧を取得できませんでした。', 'error');
+      if (!Array.isArray(config.images)) {
+        showToast(() => I18n.t('view.refreshError'), 'error');
         return;
       }
 
@@ -3033,37 +3043,34 @@ function refreshSceneList() {
       var hasImgItems = allImages.some(function (i) { return i.type !== 'folder'; });
       if (!hasImgItems) {
         syncActiveSceneItem(null);
-        var emptyMsg = allImages.length === 0
-          ? '写真がありません。アップロードボタンから追加してください。'
-          : 'フォルダをクリックして中の写真を選択してください。';
-        showSceneEmptyState(emptyMsg);
-        showToast('シーン一覧を更新しました。', 'success');
+        showSceneEmptyState(() => allImages.length ? I18n.t('view.chooseFolder') : I18n.t('view.empty'));
+        showToast(() => I18n.t('view.refreshed'), 'success');
         return;
       }
 
       if (!currentFileId) {
         syncActiveSceneItem(null);
-        showSceneEmptyState('シーン一覧から写真を選択してください。');
-        showToast('シーン一覧を更新しました。', 'success');
+        showSceneEmptyState(() => I18n.t('view.chooseFromList'));
+        showToast(() => I18n.t('view.refreshed'), 'success');
         return;
       }
 
       var nextCurrent = getSceneImageById(currentFileId);
       if (nextCurrent) {
         syncActiveSceneItem(currentFileId);
-        showToast('シーン一覧を更新しました。', 'success');
+        showToast(() => I18n.t('view.refreshed'), 'success');
         return;
       }
 
       currentFileId = null;
-      showToast('現在の写真が見つからなかったため、先頭の写真を表示します。', 'success');
+      showToast(() => I18n.t('view.firstPhoto'), 'success');
       previousSceneId = null;
       var firstImage = allImages.filter(function (item) { return item.type !== 'folder'; })[0];
       loadScene(firstImage);
     })
     .withFailureHandler(function () {
       if (!finishSceneListRequest(request)) return;
-      showToast('通信エラーが発生しました。再度お試しください。', 'error');
+      showToast(() => I18n.t('view.refreshError'), 'error');
     })
     .getConfig(appMode, true);
 }
@@ -3419,8 +3426,7 @@ function toggleToolbar(button) {
   if (!opening) closeBulkInputDropdown();
   actions.hidden = !opening;
   button.setAttribute('aria-expanded', String(opening));
-  button.title = opening ? '操作を畳む' : '操作を開く';
-  button.setAttribute('aria-label', button.title);
+  bindViewButton(button, () => opening ? I18n.t('view.collapse') : I18n.t('view.expand'));
   button.focus({ preventScroll: true });
 }
 
@@ -4194,10 +4200,10 @@ function formatFileSize(bytes) {
 }
 
 function formatDateTime(value) {
-  if (!value) return '不明';
+  if (!value) return I18n.t('view.unknown');
   var date = new Date(value);
   if (isNaN(date.getTime())) return String(value);
-  return date.toLocaleString('ja-JP');
+  return date.toLocaleString(I18n.language === 'ja' ? 'ja-JP' : 'en-US');
 }
 
 /**
@@ -4409,10 +4415,10 @@ function startBase64ImagePreparation(fileId, shouldHandle, performanceRecord) {
       if (!canHandle()) return;
       markScenePerformanceRecord(performanceRecord, 'imagePreparationComplete');
       resolve({ status: 'loaded', imageUrl: imageUrl });
-    }, function (message) {
+    }, function () {
       if (!canHandle()) return;
       markScenePerformanceRecord(performanceRecord, 'imagePreparationFailure');
-      resolve({ status: 'failed', message: message || '' });
+      resolve({ status: 'failed' });
     });
   });
 }
@@ -4450,11 +4456,11 @@ function fallbackToBase64(fileId, onSuccess, onFailure) {
         }));
         onSuccess(res.imageUrl);
       } else {
-        onFailure((res && res.error) || 'Base64画像を取得できませんでした。');
+        onFailure('IMAGE_UNAVAILABLE');
       }
     })
     .withFailureHandler(function () {
-      onFailure('Base64画像の取得中に通信エラーが発生しました。');
+      onFailure('IMAGE_UNAVAILABLE');
     })
     .getImageDataUri(fileId, 'public', requestedQuality);
 }
@@ -4739,7 +4745,7 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
   closeQuizModal({ restoreFocus: false });
   closePhotoLightbox({ restoreFocus: false });
   stopGyroIfActive('load-scene');
-  cancelHotspotMove('シーンが変更されたため移動をキャンセルしました。', { silent: true });
+  cancelHotspotMove(null, { silent: true });
   closePopup();
   closeActiveInfoPopup({ restoreFocus: false });
   clearTimeout(scenePrefetchTimer);
@@ -4789,7 +4795,7 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
   var sceneLoadTimer = setTimeout(function () {
     if (isCurrentLoad() && isSwitching) {
       endSceneLoad('timeout');
-      showLoadError('画像の読み込みがタイムアウトしました。再度お試しください。');
+      showLoadError(() => I18n.t('view.timeout'));
     }
   }, 30000);
 
@@ -4874,11 +4880,11 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
     Promise.all([hotspotPreparation, fallbackImagePreparation]).then(function (prepared) {
       if (!isCurrentLoad() || autoFallbackController.hasDirectDisplaySucceeded()) return;
       if (prepared[1].status !== 'loaded') {
-        showDeliveryError('直リンクで画像を読み込めず、Base64 fallbackも取得できませんでした。Driveの共有設定を確認してください。');
+        showDeliveryError(() => I18n.t('view.fallbackError'));
         return;
       }
       displayPreparedImage(prepared[1].imageUrl, prepared[0], 'fallback', function () {
-        showDeliveryError('直リンクとBase64 fallbackの両方で画像を読み込めませんでした。Driveの共有設定を確認してください。');
+        showDeliveryError(() => I18n.t('view.fallbackError'));
       });
     });
   }
@@ -4913,7 +4919,7 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
       if (typeof onDisplayError === 'function') {
         onDisplayError();
       } else {
-        showDeliveryError('画像の読み込みに失敗しました。Driveの共有設定またはURLを確認してください。');
+        showDeliveryError(() => I18n.t('view.imageError'));
       }
     }
 
@@ -5007,11 +5013,11 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
     Promise.all([hotspotPreparation, base64Preparation]).then(function (prepared) {
       if (!isCurrentLoad()) return;
       if (prepared[1].status !== 'loaded') {
-        showDeliveryError(prepared[1].message || 'Base64画像を取得できませんでした。画像ファイルまたは権限を確認してください。');
+        showDeliveryError(() => I18n.t('view.imageError'));
         return;
       }
       displayPreparedImage(prepared[1].imageUrl, prepared[0], 'base64', function () {
-        showDeliveryError('Base64画像の読み込みに失敗しました。画像ファイルまたは権限を確認してください。');
+        showDeliveryError(() => I18n.t('view.imageError'));
       });
     });
     return;
@@ -5031,7 +5037,7 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
       if (autoFallbackController) {
         autoFallbackController.startFallback('direct-display-failed');
       } else {
-        showDeliveryError('画像を読み込めませんでした。互換表示で再試行するか、画像の共有設定を確認してください。');
+        showDeliveryError(() => I18n.t('view.directError'));
       }
     });
   });
@@ -5043,7 +5049,11 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
 function showSceneLoading() {
   setSceneDisplayReady(false);
   var loading = document.getElementById('loading');
-  loading.innerHTML = '<div class="loading-ring"></div><p>読み込んでいます...</p>';
+  var ring = document.createElement('div');
+  ring.className = 'loading-ring';
+  var status = document.createElement('p');
+  I18n.bind(status, () => I18n.t('view.loading'));
+  loading.replaceChildren(ring, status);
   loading.classList.remove('hidden');
 }
 
@@ -5054,10 +5064,9 @@ function showSceneEmptyState(message) {
   sceneGyroAvailable = false;
   setSceneDisplayReady(false);
   var loading = document.getElementById('loading');
-  loading.innerHTML =
-    '<p style="font-size:14px;color:#71717A;text-align:center;padding:0 20px">' +
-    escapeHtml(message || 'シーン一覧から写真を選択してください。') +
-    '</p>';
+  var status = document.createElement('p');
+  I18n.bind(status, typeof message === 'function' ? message : () => message || I18n.t('view.chooseFromList'));
+  loading.replaceChildren(status);
   loading.classList.remove('hidden');
   stopGyroIfActive('empty-state');
 }
@@ -5166,6 +5175,19 @@ function createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, i
     autoLoad:        true,
     autoRotate:     0,
     showControls:    false,
+    strings: {
+      loadButtonLabel: I18n.t('view.loadPanorama'),
+      loadingLabel: I18n.t('common.loading'),
+      bylineLabel: I18n.t('view.byline'),
+      noPanoramaError: I18n.t('view.noImage'),
+      // Pannellum substitutes the image URL for %s. Keep it out of error messages.
+      fileAccessError: I18n.t('view.imageError').replace(/%s/g, ''),
+      malformedURLError: I18n.t('view.imageError'),
+      iOS8WebGLError: I18n.t('view.webglError'),
+      genericWebGLError: I18n.t('view.webglError'),
+      textureSizeError: I18n.t('view.textureError'),
+      unknownError: I18n.t('view.panoramaError')
+    },
     hotSpots:        pannellumSpots
   };
 
@@ -5195,6 +5217,7 @@ function initViewer(imageUrl, spots, northOffset, initialYaw, initialPitch, init
   var initialSceneKey = '__delivery_initial';
   var initialSceneConfig = createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, initialPitch, initialHfov);
   var viewerConfig = {
+    escapeHTML: true,
     default: { firstScene: initialSceneKey },
     scenes: {}
   };
@@ -5283,7 +5306,7 @@ function initViewer(imageUrl, spots, northOffset, initialYaw, initialPitch, init
     if (typeof activeOnLoadError === 'function') {
       activeOnLoadError();
     } else {
-      showLoadError('パノラマ画像の読み込みに失敗しました。');
+      showLoadError(() => I18n.t('view.panoramaError'));
     }
   }
 
@@ -5360,9 +5383,9 @@ function updateQualityToggleBtn() {
   var btn = document.getElementById('quality-toggle-btn');
   var high = imageQualityMode === 'high';
   btn.classList.toggle('mode-high', high);
-  btn.title = high ? '現在は高画質。速度優先に切り替える' : '現在は速度優先。高画質に切り替える';
-  btn.setAttribute('aria-label', btn.title);
-  document.getElementById('quality-toggle-label').textContent = high ? '高画質' : '速度優先';
+  bindViewButton(btn, () => high ? I18n.t('view.switchToFast') : I18n.t('view.switchToHigh'));
+  I18n.bind(document.getElementById('quality-toggle-label'), () =>
+    high ? I18n.t('view.qualityHigh') : I18n.t('view.qualityFast'));
 }
 
 /**
@@ -5400,9 +5423,8 @@ function updateGyroBtn() {
   var btn = document.getElementById('gyro-toggle-btn');
   if (!btn) return;
   btn.classList.toggle('gyro-active', isGyroActive);
-  btn.title = isGyroActive ? 'ジャイロOFF' : 'ジャイロON';
-  if (gyroPermissionPending) btn.title = 'ジャイロの起動を確認中';
-  btn.setAttribute('aria-label', btn.title);
+  bindViewButton(btn, () => gyroPermissionPending ? I18n.t('view.gyroPending')
+    : isGyroActive ? I18n.t('view.gyroOff') : I18n.t('view.gyroOn'));
   btn.disabled = btn.hidden || !sceneDisplayReady || gyroPermissionPending;
   btn.setAttribute('aria-busy', gyroPermissionPending ? 'true' : 'false');
   btn.setAttribute('aria-pressed', isGyroActive ? 'true' : 'false');
@@ -5467,7 +5489,7 @@ function toggleGyro() {
       setTimeout(function () { checkStarted(attempt + 1); }, 100);
     } else {
       targetViewer.stopOrientation();
-      failStart('ジャイロを開始できませんでした。端末の対応と許可設定をご確認ください。');
+      failStart(() => I18n.t('view.gyroError'));
     }
   }
   // ---- ON ----
@@ -5477,7 +5499,7 @@ function toggleGyro() {
       targetViewer.startOrientation();
       checkStarted(0);
     } catch (e) {
-      failStart('ジャイロの起動に失敗しました');
+      failStart(() => I18n.t('view.gyroError'));
     }
   }
 
@@ -5488,7 +5510,7 @@ function toggleGyro() {
     try {
       permissionRequest = DeviceOrientationEvent.requestPermission();
     } catch (error) {
-      failStart('ジャイロの許可リクエストに失敗しました');
+      failStart(() => I18n.t('view.gyroRequestError'));
       return;
     }
     Promise.resolve(permissionRequest)
@@ -5496,11 +5518,11 @@ function toggleGyro() {
         if (permission === 'granted') {
           startGyro();
         } else {
-          failStart('ジャイロの許可が得られませんでした');
+          failStart(() => I18n.t('view.gyroDenied'));
         }
       })
       .catch(function () {
-        failStart('ジャイロの許可リクエストに失敗しました');
+        failStart(() => I18n.t('view.gyroRequestError'));
       });
   } else {
     // Android / デスクトップ等: 許可不要でそのまま開始
@@ -5714,17 +5736,14 @@ function updateFullscreenIcon_(isFullscreen) {
       '<polyline points="20 10 14 10 14 4"/>' +
       '<line x1="10" y1="14" x2="3" y2="21"/>' +
       '<line x1="21" y1="3" x2="14" y2="10"/>';
-    btn.title = '全画面を終了';
-    btn.setAttribute('aria-label', '全画面を終了');
   } else {
     icon.innerHTML =
       '<polyline points="15 3 21 3 21 9"/>' +
       '<polyline points="9 21 3 21 3 15"/>' +
       '<line x1="21" y1="3" x2="14" y2="10"/>' +
       '<line x1="3" y1="21" x2="10" y2="14"/>';
-    btn.title = '全画面表示';
-    btn.setAttribute('aria-label', '全画面表示');
   }
+  bindViewButton(btn, () => isFullscreen ? I18n.t('view.exitFullscreen') : I18n.t('view.fullscreen'));
 }
 
 // 全画面状態変化でアイコンを切り替える
@@ -6872,8 +6891,12 @@ function bindHotspotInteractions(container, args) {
   container.addEventListener('blur', hideJumpTooltip);
   container.tabIndex = 0;
   container.setAttribute('role', 'button');
-  var name = args.label || (args.jumpSceneId && getJumpSceneDisplayName(args.jumpSceneId));
-  container.setAttribute('aria-label', String(name || 'ホットスポット') + 'を開く');
+  I18n.bind(container, () => {
+    if (args.jumpSceneId) {
+      return I18n.t('view.jumpTo', { name: getJumpSceneDisplayName(args.jumpSceneId, args.label) });
+    }
+    return I18n.t('view.openHotspot', { name: args.label || I18n.t('view.hotspot') });
+  }, 'aria-label');
   var hold, touchStart, ignoreHoldClick;
   function showActions(evt) {
     if (!canEditHotspot(args)) return;
@@ -6942,7 +6965,7 @@ function onMarkerClick(evt, args) {
       previousSceneId = currentFileId; // 振り返り視点用: 移動前のシーンIDを記憶
       loadScene(target);
     } else {
-      showToast('ジャンプ先のシーンが見つかりません。', 'error');
+      showToast(() => I18n.t('view.jumpError'), 'error');
     }
     return;
   }
@@ -6951,13 +6974,13 @@ function onMarkerClick(evt, args) {
   if (args && args.markerIcon === 'quiz') {
     var quizOverlay = document.getElementById('quiz-modal-overlay');
     var parts       = (args.description || '').split('|');
-    var question    = parts[0].trim() || '問題が設定されていません';
-    var answer      = parts.length > 1 ? parts.slice(1).join('|').trim() : '答えが設定されていません';
+    var question    = parts[0].trim();
+    var answer      = parts.slice(1).join('|').trim();
     var linkUrl     = normalizeHttpUrl(args.linkUrl);
 
-    document.getElementById('quiz-card-title').textContent    = args.label || 'クイズ';
-    document.getElementById('quiz-card-question').innerHTML = escapeHtml(question).replace(/\r?\n|\r/g, '<br>');
-    document.getElementById('quiz-card-answer').innerHTML   = escapeHtml(answer).replace(/\r?\n|\r/g, '<br>');
+    I18n.bind(document.getElementById('quiz-card-title'), () => args.label || I18n.t('view.quiz'));
+    I18n.bind(document.getElementById('quiz-card-question'), () => question || I18n.t('view.noQuestion'));
+    I18n.bind(document.getElementById('quiz-card-answer'), () => answer || I18n.t('view.noAnswer'));
 
     var linkEl = document.getElementById('quiz-card-link');
     if (linkUrl) {
@@ -6997,28 +7020,27 @@ function onMarkerClick(evt, args) {
 
   var linkUrl = normalizeHttpUrl(args && args.linkUrl);
   var linkHtml = linkUrl
-    ? '<a href="' + escapeHtml(linkUrl) + '" target="_blank" rel="noopener noreferrer">リンクを開く</a>'
+    ? '<a href="' + escapeHtml(linkUrl) + '" target="_blank" rel="noopener noreferrer" data-i18n="view.openLink"></a>'
     : '';
 
   // 写真プレースホルダー（写真IDがあれば後から差し替え）
   var photoHtml = '';
   if (args && args.photoId) {
-    photoHtml = '<div class="info-popup-photo-placeholder" id="popup-photo-area">写真を読み込んでいます...</div>';
+    photoHtml = '<div class="info-popup-photo-placeholder" id="popup-photo-area" data-i18n="view.loadingPhoto"></div>';
   }
   var audioHtml = '';
   if (args && args.audioId) {
     audioHtml =
       '<div class="info-popup-audio is-loading" id="popup-audio-area">' +
-      '  <audio controls controlsList="nodownload" preload="none" aria-disabled="true" aria-label="' +
-           escapeHtml((args.label ? String(args.label) : 'ホットスポット') + 'の音声') + '"></audio>' +
-      '  <span class="info-popup-audio-status" role="status" aria-live="polite">音声を準備しています…</span>' +
+      '  <audio controls controlsList="nodownload" preload="none" aria-disabled="true"></audio>' +
+      '  <span class="info-popup-audio-status" role="status" aria-live="polite" data-i18n="view.audioLoading"></span>' +
       '</div>';
   }
 
   popup.innerHTML =
     '<div class="info-popup-header">' +
-    '  <span id="info-popup-title" class="info-popup-title">' + escapeHtml(args.label) + '</span>' +
-    '  <button class="info-popup-close" type="button" onclick="closeActiveInfoPopup()" aria-label="情報を閉じる">&times;</button>' +
+    '  <span id="info-popup-title" class="info-popup-title"></span>' +
+    '  <button class="info-popup-close" type="button" onclick="closeActiveInfoPopup()" data-i18n-aria-label="view.closeInfo">&times;</button>' +
     '</div>' +
     '<div class="info-popup-content">' +
     photoHtml +
@@ -7026,6 +7048,12 @@ function onMarkerClick(evt, args) {
     (args.description ? '<p class="info-popup-body">' + escapeHtml(args.description).replace(/\r?\n|\r/g, '<br>') + '</p>' : '') +
     linkHtml + '</div>';
 
+  I18n.apply(popup);
+  I18n.bind(popup.querySelector('#info-popup-title'), () => args.label || I18n.t('view.hotspot'));
+  if (args.audioId) {
+    I18n.bind(popup.querySelector('audio'), () =>
+      I18n.t('view.audioOf', { name: args.label || I18n.t('view.hotspot') }), 'aria-label');
+  }
   document.getElementById('ui-overlay').appendChild(popup);
   positionHotspotPopup();
   popup.querySelector('.info-popup-close').focus({ preventScroll: true });
@@ -7419,6 +7447,7 @@ function loadHotspotAudioForPopup(popup, args) {
     try { audio.load(); } catch (error) {}
     area.classList.remove('is-loading', 'info-popup-audio-error');
     if (status) {
+      status.removeAttribute('data-i18n');
       status.textContent = '';
       status.hidden = true;
     }
@@ -7435,7 +7464,7 @@ function loadHotspotAudioForPopup(popup, args) {
       area.classList.add('info-popup-audio-error');
       if (status) {
         status.hidden = false;
-        status.textContent = '音声を読み込めませんでした';
+        I18n.bind(status, () => I18n.t('view.audioError'));
       }
     }
   }
@@ -7464,12 +7493,11 @@ function renderPhotoInPopup(popup, args) {
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'info-popup-photo-button';
-    button.setAttribute('aria-label', '写真を拡大表示');
-    button.title = '写真を拡大表示';
+    bindViewButton(button, () => I18n.t('view.expandPhoto'));
     var img = document.createElement('img');
     img.className = 'info-popup-photo';
     img.src = dataUri;
-    img.alt = args && args.label ? String(args.label) + 'の写真' : 'ホットスポットの写真';
+    I18n.bind(img, () => I18n.t('view.photoOf', { name: args.label || I18n.t('view.hotspot') }), 'alt');
     button.appendChild(img);
     button.addEventListener('click', function () {
       openPhotoLightbox(dataUri, button, args && args.label);
@@ -7482,7 +7510,7 @@ function renderPhotoInPopup(popup, args) {
     failure: function () {
       if (!isCurrentPhotoRequest()) return;
       var area = popup.querySelector('#popup-photo-area');
-      if (area) area.textContent = '写真を読み込めませんでした';
+      if (area) I18n.bind(area, () => I18n.t('view.photoError'));
     }
   });
 }
@@ -7582,7 +7610,7 @@ function openPhotoLightbox(dataUri, trigger, label) {
   photoLightboxState.open = true;
   photoLightboxState.returnFocus = trigger && typeof trigger.focus === 'function' ? trigger : null;
   resetPhotoLightboxView();
-  image.alt = label ? String(label) + 'の拡大写真' : 'ホットスポットの拡大写真';
+  I18n.bind(image, () => I18n.t('view.enlargedPhotoOf', { name: label || I18n.t('view.hotspot') }), 'alt');
   image.src = dataUri;
   dialog.hidden = false;
   document.body.classList.add('photo-lightbox-open');
@@ -7609,7 +7637,7 @@ function closePhotoLightbox(options) {
   resetPhotoLightboxView();
   if (image) {
     image.removeAttribute('src');
-    image.alt = '';
+    I18n.bind(image, () => '', 'alt');
   }
   if (opts.restoreFocus !== false && returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function') {
     returnFocus.focus();
@@ -7811,8 +7839,10 @@ function showJumpTooltip(markerEl, jumpSceneId, savedLabel) {
   tip.innerHTML =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
     '<polyline points="9 18 15 12 9 6"/>' +
-    '</svg>' +
-    escapeHtml(sceneName) + ' へ';
+    '</svg>';
+  var label = document.createElement('span');
+  I18n.bind(label, () => I18n.t('view.jumpTo', { name: sceneName }));
+  tip.appendChild(label);
 
   placeHotspotTooltip(markerEl, tip);
 }
@@ -8406,18 +8436,20 @@ function showLoadError(message, compatibleRetry) {
   var transition = document.getElementById('scene-transition-overlay');
   if (transition) transition.classList.remove('active');
   loading.classList.remove('hidden');
-  loading.innerHTML =
-    '<p style="color:#ef4444;font-size:14px;text-align:center;padding:0 20px">' +
-    escapeHtml(message) + '<br><br>' +
-    '<button onclick="location.reload()" ' +
-    'style="background:#fbbf24;border:none;border-radius:8px;padding:8px 20px;' +
-    'font-size:13px;font-weight:600;color:#78350f;cursor:pointer">' +
-    '再読み込み</button></p>';
+  var status = document.createElement('p');
+  status.className = 'load-error';
+  I18n.bind(status, message);
+  var reload = document.createElement('button');
+  reload.type = 'button';
+  reload.className = 'reload-button';
+  I18n.bind(reload, () => I18n.t('view.reload'));
+  reload.addEventListener('click', () => location.reload());
+  loading.replaceChildren(status, reload);
   if (typeof compatibleRetry === 'function') {
     var retry = document.createElement('button');
     retry.type = 'button';
     retry.className = 'compatible-retry-button';
-    retry.textContent = '互換表示で再試行';
+    I18n.bind(retry, () => I18n.t('view.compatibleRetry'));
     retry.addEventListener('click', function () {
       if (retry.disabled) return;
       retry.disabled = true;
@@ -8437,7 +8469,7 @@ function setQuizAnswerVisible(visible) {
   front.setAttribute('aria-hidden', String(visible));
   back.setAttribute('aria-hidden', String(!visible));
   var button = document.getElementById('quiz-flip-button');
-  button.textContent = visible ? '問題に戻る' : '答えを見る';
+  I18n.bind(button, () => visible ? I18n.t('view.backToQuestion') : I18n.t('view.showAnswer'));
   button.setAttribute('aria-expanded', String(visible));
 }
 
@@ -8458,17 +8490,18 @@ function renderQuizAttachments(args) {
     var photo = document.createElement('div');
     photo.id = 'popup-photo-area';
     photo.className = 'info-popup-photo-placeholder';
-    photo.textContent = '写真を読み込んでいます...';
+    photo.setAttribute('data-i18n', 'view.loadingPhoto');
     media.appendChild(photo);
   }
   if (args.audioId) {
     var audioArea = document.createElement('div');
     audioArea.id = 'popup-audio-area';
     audioArea.className = 'info-popup-audio is-loading';
-    audioArea.innerHTML = '<audio controls preload="none" aria-disabled="true" aria-label="クイズの音声"></audio>' +
-      '<span class="info-popup-audio-status" role="status">音声を準備しています…</span>';
+    audioArea.innerHTML = '<audio controls preload="none" aria-disabled="true" data-i18n-aria-label="view.quizAudio"></audio>' +
+      '<span class="info-popup-audio-status" role="status" data-i18n="view.audioLoading"></span>';
     media.appendChild(audioArea);
   }
+  I18n.apply(media);
   var flip = document.getElementById('quiz-flip-button');
   flip.parentNode.insertBefore(media, flip);
   if (args.photoId) renderPhotoInPopup(media, args);
@@ -9469,7 +9502,7 @@ function show2DView(imageUrl, onLoadError, onLoaded, shouldHandle) {
 
   var img = document.createElement('img');
   img.id = 'flat-map-img';
-  img.alt = '';
+  I18n.bind(img, () => getSceneDisplayName(getKnownSceneImageById(currentFileId)) || I18n.t('view.untitled'), 'alt');
   img.draggable = false;
   img.style.cursor = isEditMode ? 'crosshair' : 'default';
   img.onload = function () {
@@ -9481,7 +9514,7 @@ function show2DView(imageUrl, onLoadError, onLoaded, shouldHandle) {
     if (typeof onLoadError === 'function') {
       onLoadError();
     } else {
-      showLoadError('2D画像の読み込みに失敗しました。');
+      showLoadError(() => I18n.t('view.mapError'));
     }
   };
   img.addEventListener('click', onFlatMapClick);
@@ -9900,21 +9933,25 @@ function updateShareOutput() {
   if (outputRow) outputRow.hidden = isQr;
 
   var label = document.getElementById('share-output-label');
-  if (label) label.textContent = isIframe ? 'iframeコード' : (isQr ? 'QRコード用URL' : '共有URL');
+  if (label) I18n.bind(label, () => isIframe ? I18n.t('view.iframe')
+    : isQr ? I18n.t('view.qrUrl') : I18n.t('view.shareUrl'));
   updateShareQrPanel(url, options.format);
   return text;
 }
 
 function openShareModal() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('open-share')) return false;
-  cancelHotspotMove('共有画面を開いたため移動をキャンセルしました。', { silent: true });
+  cancelHotspotMove(null, { silent: true });
   stopGyroIfActive('share');
   setCheckedRadioValue('share-format', 'url');
   setCheckedRadioValue('share-delivery', 'auto');
   setCheckedRadioValue('share-target', 'home');
   updateShareOutput();
   document.getElementById('embed-modal-backdrop').classList.add('visible');
-  document.getElementById('embed-modal').classList.add('visible');
+  var modal = document.getElementById('embed-modal');
+  // The normal overlay is behind the modal and its backdrop.
+  modal.appendChild(document.getElementById('toast'));
+  modal.classList.add('visible');
 }
 
 /**
@@ -9928,6 +9965,7 @@ function openEmbedModal() {
 function closeShareModal() {
   document.getElementById('embed-modal-backdrop').classList.remove('visible');
   document.getElementById('embed-modal').classList.remove('visible');
+  document.getElementById('ui-overlay').appendChild(document.getElementById('toast'));
 }
 
 /**
@@ -9944,15 +9982,17 @@ function copyShareOutput() {
   var text = textarea.value;
   if (!text) return;
 
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(function () {
-      showToast('コピーしました。', 'success');
-    }).catch(function () {
-      fallbackCopy_(textarea);
-    });
-  } else {
-    fallbackCopy_(textarea);
-  }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        showToast(() => I18n.t('view.copied'), 'success');
+      }, function () {
+        if (textarea.value === text) fallbackCopy_(textarea);
+      });
+      return;
+    }
+  } catch (_) { /* Embedded pages may block access to the clipboard itself. */ }
+  fallbackCopy_(textarea);
 }
 
 /**
@@ -10053,13 +10093,21 @@ function onBulkInputDropdownClick(evt) {
  * @param {HTMLTextAreaElement} textarea
  */
 function fallbackCopy_(textarea) {
-  textarea.select();
+  // The QR panel normally hides the URL. Leave it selectable if copying fails.
+  var row = document.getElementById('share-output-row');
+  var wasHidden = row.hidden;
+  row.hidden = false;
+  var copied = false;
   try {
-    document.execCommand('copy');
-    showToast('コピーしました。', 'success');
-  } catch (e) {
-    showToast('コピーに失敗しました。手動でコピーしてください。', 'error');
+    textarea.select();
+    copied = document.execCommand('copy');
+  } catch (_) { /* Clipboard access may be blocked by an embedding page. */ }
+  if (copied) {
+    row.hidden = wasHidden;
+    showToast(() => I18n.t('view.copied'), 'success');
+    window.getSelection().removeAllRanges();
+  } else {
+    showToast(() => I18n.t('view.copyError'), 'error');
   }
-  window.getSelection().removeAllRanges();
 }
 </script>

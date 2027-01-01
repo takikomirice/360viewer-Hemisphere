@@ -65,14 +65,14 @@
       </button>
       <span class="topbar-title">Hemisphere</span>
       <!-- 状態バッジ -->
-      <div id="mode-badge" role="status" aria-live="polite" aria-label="閲覧中">
+      <div id="mode-badge" role="status" aria-live="polite" data-i18n-aria-label="view.viewing">
         <span class="dot"></span>
-        <span id="mode-label">閲覧中</span>
+        <span id="mode-label" data-i18n="view.viewing"></span>
       </div>
     </div>
 
     <div class="topbar-right tour-glass">
-      <div id="tour-actions" role="group" aria-label="表示操作">
+      <div id="tour-actions" role="group" data-i18n-aria-label="view.controls">
         <div id="topbar">
           <div id="bulk-input-group">
             <button id="bulk-input-trigger" type="button" data-i18n-aria-label="common.more" data-i18n-title="common.more" aria-label="More actions" title="More actions" aria-haspopup="true" aria-expanded="false" aria-controls="bulk-input-dropdown">
@@ -110,7 +110,7 @@
             </svg>
           </button>
           <!-- 共有ボタン -->
-          <button id="embed-btn" type="button" onclick="openEmbedModal()" title="共有URLまたはiframeコードを表示" aria-label="共有URLまたはiframeコードを表示">
+          <button id="embed-btn" type="button" onclick="openEmbedModal()" data-i18n-title="view.openShare" data-i18n-aria-label="view.openShare">
             <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
@@ -125,7 +125,7 @@
             </svg>
           </button>
         </div>
-        <button id="toolbar-theme-toggle" class="theme-toggle" type="button" onclick="toggleTheme()" title="ダークテーマに切り替える" aria-label="ダークテーマに切り替える" aria-pressed="false">
+        <button id="toolbar-theme-toggle" class="theme-toggle" type="button" onclick="toggleTheme()" data-i18n-title="view.themeDark" data-i18n-aria-label="view.themeDark" aria-pressed="false">
           <svg class="theme-icon theme-icon-moon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>
           </svg>
@@ -135,10 +135,10 @@
         </button>
         <div id="viewer-tools">
           <!-- ホームボタン -->
-          <button id="btn-home" type="button" onclick="goHome()" hidden disabled aria-label="ホームへ戻る" title="ホームへ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11 12 3l9 8v10h-6v-7H9v7H3z"/></svg></button>
+          <button id="btn-home" type="button" onclick="goHome()" hidden disabled data-i18n-aria-label="view.home" data-i18n-title="view.home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11 12 3l9 8v10h-6v-7H9v7H3z"/></svg></button>
 
           <!-- 全画面ボタン（写真右上） -->
-          <button id="fullscreen-btn" type="button" onclick="toggleFullscreen()" title="全画面表示" aria-label="全画面表示" hidden disabled>
+          <button id="fullscreen-btn" type="button" onclick="toggleFullscreen()" data-i18n-title="view.fullscreen" data-i18n-aria-label="view.fullscreen" hidden disabled>
             <svg id="fullscreen-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 3 21 3 21 9"/>
               <polyline points="9 21 3 21 3 15"/>
@@ -147,7 +147,7 @@
             </svg>
           </button>
 
-          <button id="quality-toggle-btn" type="button" onclick="toggleQuality()" title="現在は速度優先。高画質に切り替える" aria-label="現在は速度優先。高画質に切り替える" hidden disabled>
+          <button id="quality-toggle-btn" type="button" onclick="toggleQuality()" data-i18n-title="view.switchToHigh" data-i18n-aria-label="view.switchToHigh" hidden disabled>
             <svg class="quality-fast" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M3.3 18a10 10 0 1 1 17.4 0M12 15l5-6M5 13h1M8 8l.6.7M12 6v1"/><circle cx="12" cy="15" r="1.5"/>
             </svg>
@@ -158,7 +158,7 @@
           <span id="quality-toggle-label" class="visually-hidden" role="status"></span>
 
           <!-- ジャイロ（傾き連動）トグルボタン -->
-          <button id="gyro-toggle-btn" type="button" onclick="toggleGyro()" title="ジャイロON" aria-label="ジャイロON" hidden disabled>
+          <button id="gyro-toggle-btn" type="button" onclick="toggleGyro()" data-i18n-title="view.gyroOn" data-i18n-aria-label="view.gyroOn" hidden disabled>
             <!-- スマホを傾けているコンパス/ジャイロアイコン -->
             <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="9"/>
@@ -169,7 +169,7 @@
           </button>
         </div>
       </div>
-      <button id="toolbar-toggle" type="button" aria-expanded="true" aria-controls="tour-actions" aria-label="操作を畳む" title="操作を畳む" onclick="toggleToolbar(this)">
+      <button id="toolbar-toggle" type="button" aria-expanded="true" aria-controls="tour-actions" data-i18n-aria-label="view.collapse" data-i18n-title="view.collapse" onclick="toggleToolbar(this)">
         <svg class="collapse-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
         <svg class="expand-icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
       </button>
@@ -188,30 +188,28 @@
     </label>
   </div>
   <div id="view-only-notice" class="access-notice" role="status">
-    <strong>閲覧専用</strong>
-    <span>編集するには登録済みの Google アカウントで /exec?mode=edit を開いてください</span>
+    <strong data-i18n="view.readOnly"></strong>
+    <span data-i18n="view.signIn"></span>
   </div>
-  <div id="edit-access-warning" class="access-warning" role="status" aria-live="polite">
-    閲覧専用です。登録済みの Google アカウントで /exec?mode=edit を開いてください。編集できない場合は管理者に確認してください。
-  </div>
+  <div id="edit-access-warning" class="access-warning" role="status" aria-live="polite" data-i18n="view.accessWarning"></div>
 
-  <nav id="scene-nav" class="tour-glass" aria-label="写真の移動" hidden>
-    <button type="button" id="scene-prev" aria-label="前の写真" onclick="stepScene(-1)">
+  <nav id="scene-nav" class="tour-glass" data-i18n-aria-label="view.navigation" hidden>
+    <button type="button" id="scene-prev" data-i18n-aria-label="view.previous" onclick="stepScene(-1)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
     </button>
     <div id="scene-current" aria-live="polite" aria-atomic="true">
       <span id="scene-place"></span><span id="scene-count"></span>
     </div>
-    <button type="button" id="scene-next" aria-label="次の写真" onclick="stepScene(1)">
+    <button type="button" id="scene-next" data-i18n-aria-label="view.next" onclick="stepScene(1)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
     </button>
-    <button type="button" id="scene-list-toggle" aria-label="写真一覧" title="写真一覧" aria-controls="scene-sidebar" aria-expanded="false" onclick="setSceneListOpen(this.getAttribute('aria-expanded') !== 'true')">
+    <button type="button" id="scene-list-toggle" data-i18n-aria-label="view.sceneList" data-i18n-title="view.sceneList" aria-controls="scene-sidebar" aria-expanded="false" onclick="setSceneListOpen(this.getAttribute('aria-expanded') !== 'true')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
     </button>
   </nav>
-  <section id="scene-sidebar" class="tour-glass" aria-label="写真一覧" hidden>
+  <section id="scene-sidebar" class="tour-glass" data-i18n-aria-label="view.sceneList" hidden>
     <div class="scene-actions">
-      <button id="scene-refresh-btn" type="button" onclick="refreshSceneList()" title="シーン一覧を更新" aria-label="シーン一覧を更新">
+      <button id="scene-refresh-btn" type="button" onclick="refreshSceneList()" data-i18n-title="view.refresh" data-i18n-aria-label="view.refresh">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="23 4 23 10 17 10"/>
           <polyline points="1 20 1 14 7 14"/>
@@ -223,7 +221,7 @@
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="15 18 9 12 15 6"/>
         </svg>
-        <span id="sidebar-back-label">戻る</span>
+        <span id="sidebar-back-label" data-i18n="view.back"></span>
       </button>
       <button id="upload-btn" type="button" onclick="openUploadModal()" title="写真をアップロード" aria-label="写真をアップロード">
         <span aria-hidden="true">⬆</span>
@@ -786,14 +784,14 @@
 <div id="photo-lightbox" class="photo-lightbox" role="dialog" aria-modal="true" aria-labelledby="photo-lightbox-title" hidden>
   <div id="photo-lightbox-backdrop" class="photo-lightbox-backdrop" aria-hidden="true" onclick="closePhotoLightbox()"></div>
   <div class="photo-lightbox-shell">
-    <h2 id="photo-lightbox-title" class="visually-hidden">ホットスポット写真の拡大表示</h2>
-    <div class="photo-lightbox-toolbar" role="toolbar" aria-label="写真の拡大操作">
-      <button id="photo-lightbox-zoom-out" type="button" onclick="zoomPhotoLightbox(-1)" aria-label="写真を縮小" title="縮小">−</button>
-      <button id="photo-lightbox-reset" type="button" onclick="resetPhotoLightboxView()" aria-label="写真を初期倍率に戻す" title="初期倍率に戻す">初期</button>
-      <button id="photo-lightbox-zoom-in" type="button" onclick="zoomPhotoLightbox(1)" aria-label="写真を拡大" title="拡大">＋</button>
-      <button id="photo-lightbox-close" type="button" onclick="closePhotoLightbox()" aria-label="拡大写真を閉じる" title="閉じる">×</button>
+    <h2 id="photo-lightbox-title" class="visually-hidden" data-i18n="view.lightbox"></h2>
+    <div class="photo-lightbox-toolbar" role="toolbar" data-i18n-aria-label="view.zoomControls">
+      <button id="photo-lightbox-zoom-out" type="button" onclick="zoomPhotoLightbox(-1)" data-i18n-aria-label="view.zoomOutPhoto" data-i18n-title="view.zoomOut">−</button>
+      <button id="photo-lightbox-reset" type="button" onclick="resetPhotoLightboxView()" data-i18n-aria-label="view.resetPhoto" data-i18n-title="view.resetZoom" data-i18n="view.reset"></button>
+      <button id="photo-lightbox-zoom-in" type="button" onclick="zoomPhotoLightbox(1)" data-i18n-aria-label="view.zoomInPhoto" data-i18n-title="view.zoomIn">＋</button>
+      <button id="photo-lightbox-close" type="button" onclick="closePhotoLightbox()" data-i18n-aria-label="view.closePhoto" data-i18n-title="common.close">×</button>
     </div>
-    <div id="photo-lightbox-stage" class="photo-lightbox-stage" aria-label="拡大写真。拡大時はドラッグで移動できます">
+    <div id="photo-lightbox-stage" class="photo-lightbox-stage" data-i18n-aria-label="view.panPhoto">
       <img id="photo-lightbox-image" alt="" draggable="false">
     </div>
   </div>
@@ -802,23 +800,23 @@
 <!-- =============================================
      クイズ（はてな）モーダル
 ============================================= -->
-<div id="quiz-modal-overlay" class="hidden" role="dialog" aria-modal="true" aria-label="クイズ">
+<div id="quiz-modal-overlay" class="hidden" role="dialog" aria-modal="true" data-i18n-aria-label="view.quiz">
   <div class="quiz-card-container">
     <div class="quiz-card" id="quiz-card">
       <div class="quiz-card-front">
         <h3 id="quiz-card-title"></h3>
         <p id="quiz-card-question"></p>
-        <span class="flip-hint">カードを押して答えを見る ↻</span>
+        <span class="flip-hint" data-i18n="view.quizHint"></span>
       </div>
       <div class="quiz-card-back" aria-hidden="true" inert>
-        <h3>こたえ</h3>
+        <h3 data-i18n="view.answer"></h3>
         <p id="quiz-card-answer"></p>
-        <a id="quiz-card-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden">さらに詳しく</a>
+        <a id="quiz-card-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden" data-i18n="view.learnMore"></a>
       </div>
     </div>
-    <button id="quiz-flip-button" type="button" aria-controls="quiz-card" aria-expanded="false">答えを見る</button>
+    <button id="quiz-flip-button" type="button" aria-controls="quiz-card" aria-expanded="false" data-i18n="view.showAnswer"></button>
   </div>
-  <button id="quiz-modal-close" type="button" aria-label="クイズを閉じる">×</button>
+  <button id="quiz-modal-close" type="button" data-i18n-aria-label="view.closeQuiz">×</button>
 </div>
 
 <dialog id="members-panel" aria-labelledby="members-title" onkeydown="event.stopPropagation()" oncancel="closeMembersPanel()">
@@ -836,8 +834,8 @@
 <div id="embed-modal-backdrop" onclick="closeEmbedModal()"></div>
 <div id="embed-modal" role="dialog" aria-modal="true" aria-labelledby="embed-modal-title">
   <div class="embed-modal-header">
-    <span id="embed-modal-title">共有</span>
-    <button class="embed-modal-close" onclick="closeEmbedModal()" title="閉じる" aria-label="閉じる">
+    <span id="embed-modal-title" data-i18n="view.share"></span>
+    <button class="embed-modal-close" onclick="closeEmbedModal()" data-i18n-title="common.close" data-i18n-aria-label="common.close">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
       </svg>
@@ -845,9 +843,9 @@
   </div>
   <div class="embed-modal-body">
     <div class="embed-section">
-      <div class="share-option-title">形式</div>
+      <div class="share-option-title" data-i18n="view.format"></div>
       <div class="share-segment share-icon-segment">
-        <label class="share-icon-option" title="URLをコピー">
+        <label class="share-icon-option" data-i18n-title="view.copyUrl">
           <input type="radio" name="share-format" value="url" checked onchange="updateShareOutput()">
           <span class="share-format-icon" aria-hidden="true">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -857,7 +855,7 @@
           </span>
           <span>URL</span>
         </label>
-        <label class="share-icon-option" title="Webサイトへの埋め込みコードをコピー">
+        <label class="share-icon-option" data-i18n-title="view.embedHint">
           <input type="radio" name="share-format" value="iframe" onchange="updateShareOutput()">
           <span class="share-format-icon" aria-hidden="true">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -865,9 +863,9 @@
               <polyline points="8 6 2 12 8 18"/>
             </svg>
           </span>
-          <span>埋め込み</span>
+          <span data-i18n="view.embed"></span>
         </label>
-        <label class="share-icon-option" title="閲覧用リンクのQRコードを表示">
+        <label class="share-icon-option" data-i18n-title="view.qrHint">
           <input type="radio" name="share-format" value="qr" onchange="updateShareOutput()">
           <span class="share-format-icon" aria-hidden="true">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
@@ -880,71 +878,71 @@
     </div>
 
     <div class="embed-section">
-      <div class="share-option-title">画像の表示方法</div>
+      <div class="share-option-title" data-i18n="view.delivery"></div>
       <div class="share-segment share-compact-segment">
-        <label class="share-compact-option" title="画像を直接読み込みます。共有設定によっては表示できない場合があります。">
+        <label class="share-compact-option" data-i18n-title="view.directHint">
           <input type="radio" name="share-delivery" value="direct" onchange="updateShareOutput()">
-          <span class="share-choice-main">直接表示</span>
-          <span class="share-choice-sub">高速</span>
+          <span class="share-choice-main" data-i18n="view.direct"></span>
+          <span class="share-choice-sub" data-i18n="view.fast"></span>
         </label>
-        <label class="share-compact-option" title="直接読み込めない場合は、互換表示に自動で切り替えます。">
+        <label class="share-compact-option" data-i18n-title="view.autoHint">
           <input type="radio" name="share-delivery" value="auto" checked onchange="updateShareOutput()">
-          <span class="share-choice-main">自動</span>
-          <span class="share-choice-sub">推奨</span>
+          <span class="share-choice-main" data-i18n="view.auto"></span>
+          <span class="share-choice-sub" data-i18n="view.recommended"></span>
         </label>
-        <label class="share-compact-option" title="最初から互換表示を使います。初回の読み込みには時間がかかります。">
+        <label class="share-compact-option" data-i18n-title="view.compatibleHint">
           <input type="radio" name="share-delivery" value="base64" onchange="updateShareOutput()">
-          <span class="share-choice-main">互換表示</span>
-          <span class="share-choice-sub">固定</span>
+          <span class="share-choice-main" data-i18n="view.compatible"></span>
+          <span class="share-choice-sub" data-i18n="view.fixed"></span>
         </label>
       </div>
     </div>
 
     <div class="embed-section">
-      <div class="share-option-title">共有対象</div>
+      <div class="share-option-title" data-i18n="view.target"></div>
       <div class="share-segment share-compact-segment">
-        <label class="share-compact-option" title="ホームに設定された画像から開きます。">
+        <label class="share-compact-option" data-i18n-title="view.homeHint">
           <input type="radio" name="share-target" value="home" checked onchange="updateShareOutput()">
-          <span class="share-choice-main">ホーム</span>
-          <span class="share-choice-sub">最初の画像</span>
+          <span class="share-choice-main" data-i18n="view.startHome"></span>
+          <span class="share-choice-sub" data-i18n="view.homePhoto"></span>
         </label>
-        <label class="share-compact-option" title="いま表示している画像から開きます。">
+        <label class="share-compact-option" data-i18n-title="view.sceneHint">
           <input type="radio" name="share-target" value="scene" onchange="updateShareOutput()">
-          <span class="share-choice-main">写真</span>
-          <span class="share-choice-sub">この画像</span>
+          <span class="share-choice-main" data-i18n="view.photo"></span>
+          <span class="share-choice-sub" data-i18n="view.thisPhoto"></span>
         </label>
-        <label class="share-compact-option" title="いま見ている画像と向きで開きます。">
+        <label class="share-compact-option" data-i18n-title="view.viewHint">
           <input type="radio" name="share-target" value="view" onchange="updateShareOutput()">
-          <span class="share-choice-main">視点</span>
-          <span class="share-choice-sub">この向き</span>
+          <span class="share-choice-main" data-i18n="view.view"></span>
+          <span class="share-choice-sub" data-i18n="view.direction"></span>
         </label>
       </div>
     </div>
 
     <div class="embed-section">
       <div class="embed-section-label">
-        <span id="share-output-label" class="embed-badge embed-badge-public">共有URL</span>
-        <span class="embed-section-desc">閲覧用のリンクです。編集権限は含みません。</span>
+        <span id="share-output-label" class="embed-badge embed-badge-public" data-i18n="view.shareUrl"></span>
+        <span class="embed-section-desc" data-i18n="view.viewOnlyLink"></span>
       </div>
       <div id="share-qr-panel" class="share-qr-panel" hidden>
-        <div id="share-qr-code" class="share-qr-code" aria-label="共有URLのQRコード"></div>
-        <p id="share-qr-note" class="share-qr-note">カメラで読み取ると閲覧画面が開きます。</p>
-        <button class="embed-copy-btn share-qr-copy-btn" onclick="copyShareOutput()" title="URLをコピー">
+        <div id="share-qr-code" class="share-qr-code" data-i18n-aria-label="view.qr"></div>
+        <p id="share-qr-note" class="share-qr-note" data-i18n="view.qrNote"></p>
+        <button class="embed-copy-btn share-qr-copy-btn" onclick="copyShareOutput()" data-i18n-title="view.copyUrl">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
           </svg>
-          <span>URLをコピー</span>
+          <span data-i18n="view.copyUrl"></span>
         </button>
       </div>
       <div id="share-output-row" class="embed-code-row">
-        <textarea id="share-output" class="embed-textarea" readonly spellcheck="false"></textarea>
-        <button class="embed-copy-btn" onclick="copyShareOutput()" title="コピー">
+        <textarea aria-labelledby="share-output-label" id="share-output" class="embed-textarea" readonly spellcheck="false"></textarea>
+        <button class="embed-copy-btn" onclick="copyShareOutput()" data-i18n-title="view.copy">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
           </svg>
-          <span>コピー</span>
+          <span data-i18n="view.copy"></span>
         </button>
       </div>
     </div>
