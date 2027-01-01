@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { createI18n } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const codePath = path.join(rootDir, 'Code.js');
@@ -115,7 +116,17 @@ test('single-image auto fallback keeps internal trigger reasons out of user-faci
   const loadSingleImageBody = getFunctionBody(app, 'loadSingleImageScene');
 
   assert.match(loadSingleImageBody, /function beginSingleImageBase64Fallback\(\)/);
-  assert.match(loadSingleImageBody, /Base64 fallback用のファイルIDも見つかりませんでした/);
+  const fallback = getFunctionBody(loadSingleImageBody, 'beginSingleImageBase64Fallback');
+  const errors = [];
+  vm.runInNewContext('(function () {' + fallback + '})()', {
+    I18n: createI18n(), config: {}, isCurrentSingleLoad: () => true,
+    autoFallbackController: { hasFallbackStarted: () => true },
+    showSingleImageDeliveryError(message) {
+      errors.push(typeof message === 'function' ? message() : message);
+    }
+  });
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /Base64 fallback用のファイルIDも見つかりませんでした/);
 });
 
 test('delivery=base64 uses Base64 before starting the viewer', () => {

@@ -1,3 +1,4 @@
+const { openJapaneseTour } = require('./language');
 const { test, expect } = require('@playwright/test');
 const { startHarnessServer } = require('./harness-server');
 const { createWavBuffer } = require('../helpers/create-wav-fixture');
@@ -111,7 +112,7 @@ async function openHarness(page, options = {}) {
     sceneType: options.sceneType || '2D',
     storageMode: options.storageMode || 'single'
   });
-  await page.goto(`/?${params.toString()}`, { waitUntil: 'load' });
+  await openJapaneseTour(page, `/?${params.toString()}`, { waitUntil: 'load' });
   await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
 }
 

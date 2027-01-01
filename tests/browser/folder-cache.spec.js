@@ -1,3 +1,4 @@
+const { openJapaneseTour } = require('./language');
 const { test, expect } = require('@playwright/test');
 const { startHarnessServer } = require('./harness-server');
 let server;
@@ -5,7 +6,7 @@ test.beforeAll(async () => { server = await startHarnessServer(); });
 test.afterAll(async () => { if (server) await server.close(); });
 
 async function openFolders(page, mode = 'public') {
-  await page.goto(`/?mode=${mode}&sceneType=360`);
+  await openJapaneseTour(page, `/?mode=${mode}&sceneType=360`);
   await expect(page.locator('#loading')).toBeHidden();
   await page.locator('#scene-list-toggle').click();
   await expect(page.locator('.scene-folder-item')).toBeVisible();

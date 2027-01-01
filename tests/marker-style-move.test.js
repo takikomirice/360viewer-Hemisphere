@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { createI18n, japaneseText } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const app = fs.readFileSync(path.join(rootDir, 'app.html'), 'utf8');
@@ -20,6 +21,15 @@ const EXPECTED_SELECTABLE_ICONS = [
 ];
 const EXPECTED_LEGACY_ICONS = ['video'];
 const EXPECTED_SUPPORTED_ICONS = EXPECTED_SELECTABLE_ICONS.concat(EXPECTED_LEGACY_ICONS);
+
+function toastContext(toasts) {
+  return {
+    I18n: createI18n(),
+    showToast(message, type) {
+      toasts.push([typeof message === 'function' ? message() : message, type]);
+    }
+  };
+}
 
 function getFunctionSource(source, functionName) {
   const start = source.indexOf(`function ${functionName}(`);
@@ -156,7 +166,7 @@ test('new marker selector lists exactly thirteen icons including audio in the sp
       label: '旧アイコン', id: 'marker-icon-legacy-group', hidden: true, values: []
     }
   ]);
-  assert.match(index, /<option value="info" selected>|<option value="info">情報<\/option>/);
+  assert.equal(japaneseText(index.match(/<option[^>]*value="info"[^>]*>[^<]*/)[0]), '情報');
   assert.doesNotMatch(index, /<option value="star">/);
 });
 
@@ -262,6 +272,7 @@ test('legacy edit options are injected only for video while audio remains a norm
     LEGACY_MARKER_ICONS: EXPECTED_LEGACY_ICONS,
     SUPPORTED_MARKER_ICONS: EXPECTED_SUPPORTED_ICONS,
     MARKER_ICON_LABELS: readVarObject('MARKER_ICON_LABELS'),
+    I18n: createI18n(),
     document: {
       getElementById(id) {
         if (id === 'marker-icon') return select;
@@ -270,7 +281,7 @@ test('legacy edit options are injected only for video while audio remains a norm
       },
       createElement(tagName) {
         assert.equal(tagName, 'option');
-        return { value: '', textContent: '' };
+        return { value: '', textContent: '', setAttribute() {} };
       }
     }
   };
@@ -773,7 +784,7 @@ test('jump mode hides and disables labels, preserves existing values, and requir
   const openPopup = getFunctionSource(app, 'openPopup');
   assert.match(index, /id="input-label-label"/);
   assert.match(index, /id="input-label-group"/);
-  assert.match(index, /閲覧時にはジャンプ先のシーン名が表示されます/);
+  assert.match(japaneseText(index), /閲覧時にはジャンプ先のシーン名が表示されます/);
   assert.match(popupMode, /labelGroup\.style\.display\s*=\s*mode\s*===\s*'jump'\s*\?\s*'none'/);
   assert.match(popupMode, /labelInput\.disabled\s*=\s*mode\s*===\s*'jump'/);
   assert.doesNotMatch(popupMode, /labelInput\.value\s*=/);
@@ -906,7 +917,7 @@ test('a submitted move cannot be cancelled or replaced while its server save is 
   const context = {
     hotspotMoveState: state,
     cleanupHotspotMovePreview() { cleaned += 1; state.active = false; },
-    showToast(message, type) { toasts.push([message, type]); }
+    ...toastContext(toasts)
   };
   vm.createContext(context);
   vm.runInContext(getFunctionSource(app, 'cancelHotspotMove'), context);
@@ -1022,7 +1033,7 @@ test('normal edit, delete, and popup actions are refused while a move save is pe
   const toasts = [];
   const context = {
     hotspotMoveState: { active: true, saving: true },
-    showToast(message, type) { toasts.push([message, type]); }
+    ...toastContext(toasts)
   };
   vm.createContext(context);
   vm.runInContext(getFunctionSource(app, 'canStartHotspotMutation'), context);
@@ -1066,7 +1077,7 @@ test('scene switching is refused while a move save is pending', () => {
   const toasts = [];
   const context = {
     hotspotMoveState: { active: true, saving: true },
-    showToast(message, type) { toasts.push([message, type]); }
+    ...toastContext(toasts)
   };
   vm.createContext(context);
   vm.runInContext(getFunctionSource(app, 'loadScene'), context);
@@ -1120,7 +1131,7 @@ test('scene settings do not open while the same scene has a pending hotspot CRUD
       cancelCalls += 1;
       return true;
     },
-    showToast(message, type) { toasts.push([message, type]); },
+    ...toastContext(toasts),
     document: {
       getElementById() {
         documentReads += 1;
@@ -1144,11 +1155,13 @@ test('closing the hotspot popup always restores its save control state', () => {
   const popup = { classList: { remove() {} }, style: {} };
   const button = {
     disabled: true,
+    getAttribute(name) { return this[name]; },
     setAttribute(name, value) { this[name] = value; },
     classList: { toggle(name, value) { this[name] = value; } }
   };
-  const title = { textContent: '' };
+  const title = { textContent: '', setAttribute() {} };
   const context = {
+    I18n: createI18n(),
     hotspotSaveUiRequestId: 12,
     pendingPitch: 1,
     pendingYaw: 2,

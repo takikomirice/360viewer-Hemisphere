@@ -1,3 +1,4 @@
+const { openJapaneseTour } = require('./language');
 const { test, expect } = require('@playwright/test');
 const { startHarnessServer } = require('./harness-server');
 let server;
@@ -7,7 +8,7 @@ test.afterAll(async () => { if (server) await server.close(); });
 for (const width of [390, 1360]) for (const mode of ['public', 'edit']) {
   test(`写真一覧はモックと同じ実寸で名前を写真の下に表示する ${mode} ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 810 });
-    await page.goto(`/?mode=${mode}&sceneType=360&thumbnailDelivery=gas`);
+    await openJapaneseTour(page, `/?mode=${mode}&sceneType=360&thumbnailDelivery=gas`);
     await expect(page.locator('#loading')).toBeHidden();
     if (mode === 'edit') await page.locator('#mode-toggle').click();
     await page.locator('#scene-list-toggle').click();
@@ -77,7 +78,7 @@ test('mobile editing keeps the card menu above the caption and the card inside t
   const context = await browser.newContext({ baseURL, viewport: { width:390, height:844 }, isMobile:true, hasTouch:true });
   const page = await context.newPage();
   try {
-    await page.goto('/?mode=edit&sceneType=360');
+    await openJapaneseTour(page, '/?mode=edit&sceneType=360');
     await expect(page.locator('#loading')).toBeHidden();
     await page.getByRole('button', { name:'編集モードに切り替える', exact:true }).click();
     await page.locator('#scene-list-toggle').click();
@@ -99,7 +100,7 @@ test('mobile editing keeps the card menu above the caption and the card inside t
 
 test('scene list shows decoded thumbnails with names and restores focus on close and reopen', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
-  await page.goto('/?mode=public&sceneType=360');
+  await openJapaneseTour(page, '/?mode=public&sceneType=360');
   await page.locator('#scene-list-toggle').click();
   const thumb = page.locator('.scene-thumbnail').first();
   await expect(thumb).toHaveClass(/loaded/);
@@ -119,7 +120,7 @@ test('scene list shows decoded thumbnails with names and restores focus on close
 
 test('狭い画面での前後移動は同じ順序保存を使い失敗時に表示と内部順を戻す', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto('/?mode=edit&sceneType=360');
+  await openJapaneseTour(page, '/?mode=edit&sceneType=360');
   await expect(page.locator('#loading')).toBeHidden();
   await page.locator('#mode-toggle').click();
   await page.locator('#scene-list-toggle').click();
@@ -144,7 +145,7 @@ test('狭い画面での前後移動は同じ順序保存を使い失敗時に�
 });
 
 test('failed thumbnail leaves scene selection usable and another thumbnail can complete', async ({ page }) => {
-  await page.goto('/?mode=edit&sceneType=2D');
+  await openJapaneseTour(page, '/?mode=edit&sceneType=2D');
   await page.evaluate(() => { window.__HARNESS_BEHAVIOR__.prepareSceneThumbnail = { queue: [{ outcome: 'failure' }, { outcome: 'success' }] }; });
   await expect(page.locator('#loading')).toBeHidden();
   await page.locator('#scene-list-toggle').click();
@@ -157,7 +158,7 @@ test('failed thumbnail leaves scene selection usable and another thumbnail can c
 
 test('mobile viewer uses horizontal scrolling without desktop resizing', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/?mode=public&sceneType=360');
+  await openJapaneseTour(page, '/?mode=public&sceneType=360');
   await expect(page.locator('#loading')).toBeHidden();
   await page.locator('#scene-list-toggle').click();
   await expect(page.locator('#scene-list')).toHaveCSS('overflow-x', 'auto');
@@ -166,7 +167,7 @@ test('mobile viewer uses horizontal scrolling without desktop resizing', async (
 });
 
 test('intent prefetch keeps direct delivery on selection without an image GAS call', async ({ page }) => {
-  await page.goto('/?mode=public&sceneType=360&imageDelay=10');
+  await openJapaneseTour(page, '/?mode=public&sceneType=360&imageDelay=10');
   await expect(page.locator('#loading')).toBeHidden();
   await page.locator('#scene-list-toggle').click();
   const next = page.locator('.scene-item-name').nth(1);
@@ -179,7 +180,7 @@ test('intent prefetch keeps direct delivery on selection without an image GAS ca
 
 test('編集の写真メニューから追加、設定、プロパティ、ホームへ到達できる', async ({ page }) => {
   await page.setViewportSize({ width: 650, height: 320 });
-  await page.goto('/?mode=edit&sceneType=360');
+  await openJapaneseTour(page, '/?mode=edit&sceneType=360');
   await expect(page.locator('#loading')).toBeHidden();
   await page.locator('#mode-toggle').click();
   await page.locator('#scene-list-toggle').click();
@@ -211,7 +212,7 @@ test('タップで360°と2Dのマーカーの外周からも開ける', async (
   const page = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
   try {
     for (const sceneType of ['360', '2D']) {
-      await page.goto('/?mode=public&sceneType=' + sceneType);
+      await openJapaneseTour(page, '/?mode=public&sceneType=' + sceneType);
       await expect(page.locator('#loading')).toBeHidden();
       await page.evaluate(() => {
         const spot = { id: 'test', label: '解説', description: '案内', yaw: is2DMode ? 50 : 0, pitch: is2DMode ? 50 : 0 };
@@ -226,7 +227,7 @@ test('タップで360°と2Dのマーカーの外周からも開ける', async (
 });
 
 test('並べ替えハンドルからキーボードで順序変更を選べる', async ({ page }) => {
-  await page.goto('/?mode=edit&sceneType=360');
+  await openJapaneseTour(page, '/?mode=edit&sceneType=360');
   await expect(page.locator('#loading')).toBeHidden();
   await page.locator('#mode-toggle').click();
   await page.locator('#scene-list-toggle').click();
@@ -242,7 +243,7 @@ test('並べ替えハンドルからキーボードで順序変更を選べる',
 
 test('公開の空フォルダでも一覧端から戻り、キーボードで更新できる', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto('/?mode=public&sceneType=360');
+  await openJapaneseTour(page, '/?mode=public&sceneType=360');
   await expect(page.locator('#loading')).toBeHidden();
   await page.evaluate(() => { __HARNESS_BEHAVIOR__.navigateToFolder = { response: { images: [] } }; });
   await page.locator('#scene-list-toggle').click();
