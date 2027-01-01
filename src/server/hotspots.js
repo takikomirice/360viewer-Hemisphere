@@ -13,7 +13,7 @@ function getHotspotStorageContext_(storageFileId) {
   const rootFolderId = extractDriveFolderId_(configuredUrl) || '';
 
   if (rootFolderId) {
-    if (!storageId) throw new Error('対象シーンIDが指定されていません。');
+    if (!storageId) throw new RpcValidationError_('対象シーンIDが指定されていません。');
     const editable = getEditableSceneContext_(storageId, { appConfig: config });
     return {
       storageFileId: storageId,
@@ -27,10 +27,10 @@ function getHotspotStorageContext_(storageFileId) {
 
   const configuredFileId = extractDriveFileId_(configuredUrl) || '';
   if (!configuredFileId) {
-    throw new Error('IMAGE_DRIVE_URLに有効な画像またはフォルダが設定されていません。');
+    throw new RpcValidationError_('IMAGE_DRIVE_URLに有効な画像またはフォルダが設定されていません。');
   }
   if (storageId && storageId !== configuredFileId) {
-    throw new Error('対象シーンは設定済み単一画像と一致しません。');
+    throw new RpcValidationError_('対象シーンは設定済み単一画像と一致しません。');
   }
   const readable = getReadableImageContext_(configuredFileId);
   return {
@@ -50,7 +50,7 @@ function getHotspotReadContext_(fileId, hotspotFileId) {
   const northFileId = String(fileId || '').trim();
   const storage = getHotspotStorageContext_(hotspotFileId);
   if (northFileId !== storage.actualFileId) {
-    throw new Error('northOffset対象とホットスポット対象が一致しません。');
+    throw new RpcValidationError_('northOffset対象とホットスポット対象が一致しません。');
   }
   return storage;
 }
@@ -76,7 +76,7 @@ function assertHotspotSceneTypeUnchanged_(data, currentSceneType) {
   const requestedType = normalizeSceneType_(data.sceneType);
   const currentType = normalizeSceneType_(currentSceneType) || SCENE_TYPE_360;
   if (!requestedType || requestedType !== currentType) {
-    throw new Error('シーン種別が変更されました。再読み込み後に座標を指定し直してください。');
+    throw new RpcValidationError_('シーン種別が変更されました。再読み込み後に座標を指定し直してください。');
   }
 }
 
@@ -91,16 +91,16 @@ function validateHotspotRelatedIds_(data, storageContext, allowedExistingPhotoId
   const hasPhotoUpload = !!(data && data.photoUpload);
   const hasAudioUpload = !!(data && data.audioUpload);
   if (photoId && hasPhotoUpload) {
-    throw new Error('既存のphotoIdと写真アップロードは同時に指定できません。');
+    throw new RpcValidationError_('既存のphotoIdと写真アップロードは同時に指定できません。');
   }
   if (audioId && hasAudioUpload) {
-    throw new Error('既存のaudioIdと音声アップロードは同時に指定できません。');
+    throw new RpcValidationError_('既存のaudioIdと音声アップロードは同時に指定できません。');
   }
   if (jumpSceneId && (audioId || hasAudioUpload)) {
-    throw new Error('ジャンプ用ホットスポットには音声を添付できません。');
+    throw new RpcValidationError_('ジャンプ用ホットスポットには音声を添付できません。');
   }
   if (!storageContext.rootFolderId && jumpSceneId) {
-    throw new Error('単一画像モードではジャンプ先を指定できません。');
+    throw new RpcValidationError_('単一画像モードではジャンプ先を指定できません。');
   }
   if (photoId) {
     let registeredScenePhoto = false;
@@ -115,19 +115,19 @@ function validateHotspotRelatedIds_(data, storageContext, allowedExistingPhotoId
     }
     if (!registeredScenePhoto) {
       if (photoId !== String(allowedExistingPhotoId || '').trim()) {
-        throw new Error('写真IDは登録済みシーンまたは現在の管理添付と一致しません。');
+        throw new RpcValidationError_('写真IDは登録済みシーンまたは現在の管理添付と一致しません。');
       }
       if (!getManagedHotspotPhotoFile_(photoId)) {
-        throw new Error('現在の添付写真を正式な保存先で確認できません。');
+        throw new RpcValidationError_('現在の添付写真を正式な保存先で確認できません。');
       }
     }
   }
   if (audioId) {
     if (audioId !== String(allowedExistingAudioId || '').trim()) {
-      throw new Error('音声IDは現在の管理添付と一致しません。');
+      throw new RpcValidationError_('音声IDは現在の管理添付と一致しません。');
     }
     if (!getManagedHotspotAudioFile_(audioId)) {
-      throw new Error('現在の添付音声を正式な保存先で確認できません。');
+      throw new RpcValidationError_('現在の添付音声を正式な保存先で確認できません。');
     }
   }
   if (jumpSceneId) getEditableSceneContext_(jumpSceneId);
@@ -233,7 +233,7 @@ function addHotspotCleanupWarning_(result, error, action, attachmentType) {
     ? 'ホットスポットは削除されましたが、古い' + attachmentLabel + 'の整理に失敗しました。'
     : 'ホットスポットは保存されましたが、古い' + attachmentLabel + 'の整理に失敗しました。';
   addPartialSuccessWarning_(result, warning);
-  console.error('ホットスポット' + attachmentLabel + '整理エラー:', error && error.message ? error.message : error);
+  console.error('ホットスポット' + attachmentLabel + '整理エラー');
   return result;
 }
 
@@ -244,13 +244,8 @@ function rollbackCreatedHotspotAttachment_(file, attachmentLabel) {
   try {
     file.setTrashed(true);
     return true;
-  } catch (rollbackError) {
-    let fileId = '';
-    try { fileId = String(file.getId() || ''); } catch (idError) { fileId = ''; }
-    console.error(
-      'ホットスポット' + label + 'rollbackエラー fileId=' + fileId + ':',
-      rollbackError.message
-    );
+  } catch (_) {
+    console.error('ホットスポット' + label + 'rollbackエラー');
     return false;
   }
 }
@@ -325,7 +320,7 @@ function loadHotspots(request) {
     accessContext = getHotspotReadContext_(fileId, hotspotFileId);
   } catch (accessError) {
     if (actor) rethrowHotspotAccessError_(accessError);
-    console.warn('loadHotspots: 対象範囲外のため取得スキップ:', accessError.message);
+    console.warn('loadHotspots: 対象範囲外のため取得スキップ');
     return result;
   }
 
@@ -342,7 +337,7 @@ function loadHotspots(request) {
       result.northOffset = getOrExtractNorthOffset_(fileId, accessContext.file, validatedNorthAccess);
     } catch (metaErr) {
       if (actor) rethrowHotspotAccessError_(metaErr);
-      console.warn('loadHotspots: northOffset 取得スキップ:', metaErr.message);
+      console.warn('loadHotspots: northOffset 取得スキップ');
     }
   }
 
@@ -401,8 +396,11 @@ function loadHotspots(request) {
     return result;
 
   } catch (e) {
-    if (actor) throw e;
-    console.error('loadHotspots エラー:', e.message);
+    if (actor) {
+      rethrowHotspotAccessError_(e);
+      throw new Error('SCENE_UNAVAILABLE');
+    }
+    console.error('loadHotspots エラー');
     return result;
   }
 }
@@ -427,13 +425,13 @@ function saveHotspot(data) {
   try {
     const actor = requireAction_('saveHotspot', data);
     if (!hasHotspotLabelOrJump_(data)) {
-      return { success: false, error: 'ラベルが空です。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: 'ラベルが空です。' };
     }
     const storageContext = getHotspotStorageContext_(data.fileId);
     assertHotspotSceneTypeUnchanged_(data, storageContext.sceneType);
     const coordinates = normalizeHotspotCoordinates_(data.pitch, data.yaw, storageContext.sceneType);
     if (!coordinates) {
-      return { success: false, error: '座標データが不正です。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: '座標データが不正です。' };
     }
     const relatedIds = validateHotspotRelatedIds_(data, storageContext);
     const normalizedUpload = data.photoUpload
@@ -533,8 +531,8 @@ function saveHotspot(data) {
     const rollbackFailed = (pendingOwner || createdPhotoFile || createdAudioFile) && !infoSaved &&
       !rollbackHotspotWrite_(sheet, createdPhotoFile, createdAudioFile, pendingOwner);
     rethrowHotspotAccessError_(e);
-    console.error('saveHotspot エラー:', e.message);
-    const failure = { success: false, error: e.message };
+    console.error('saveHotspot エラー');
+    const failure = { success: false, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, 'ホットスポットの変更を保存できませんでした。') };
     if (rollbackFailed) {
       failure.cleanupRequired = true;
       failure.warning = '保存結果または添付・所有記録の整理を確認できません。再読み込みし、管理者へ連絡してください。';
@@ -559,16 +557,16 @@ function deleteHotspot(payload) {
     const actor = requireAction_('deleteHotspot', payload);
     const hotspotId = payload.id;
     if (typeof hotspotId !== 'string' || !hotspotId) {
-      return { success: false, error: 'ホットスポットIDが指定されていません。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: 'ホットスポットIDが指定されていません。' };
     }
     const storageContext = getHotspotStorageContext_(payload.fileId);
 
     const ss    = getAppSpreadsheet_();
     const sheet = ss.getSheetByName(INFO_SHEET_NAME);
-    if (!sheet && actor.role === 'owner') return { success: false, error: 'シートが見つかりません。' };
+    if (!sheet && actor.role === 'owner') return { success: false, errorCode: 'SAVE_FAILED', error: 'シートが見つかりません。' };
 
     const target = findEditableHotspot_(ss, sheet, actor, storageContext.storageFileId, hotspotId);
-    if (!target) return { success: false, error: '削除対象が見つかりません。再読み込みしてください。' };
+    if (!target) return { success: false, errorCode: 'SAVE_FAILED', error: '削除対象が見つかりません。再読み込みしてください。' };
     if (target.duplicate) pruneHotspotOwners_(ss, hotspotId);
     ensureInfoSheetSchema_(sheet);
     const previousPhotoId = String(target.row[10] || '').trim();
@@ -604,8 +602,8 @@ function deleteHotspot(payload) {
     return result;
   } catch (e) {
     rethrowHotspotAccessError_(e);
-    console.error('deleteHotspot エラー:', e.message);
-    return { success: false, error: e.message };
+    console.error('deleteHotspot エラー');
+    return { success: false, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, 'ホットスポットの変更を保存できませんでした。') };
   } finally {
     lock.releaseLock();
   }
@@ -630,25 +628,25 @@ function updateHotspot(data, hotspotId) {
   try {
     const actor = requireAction_('updateHotspot', data);
     if (!hasHotspotLabelOrJump_(data)) {
-      return { success: false, error: 'ラベルが空です。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: 'ラベルが空です。' };
     }
     if (typeof hotspotId !== 'string' || !hotspotId) {
-      return { success: false, error: 'ホットスポットIDが不正です。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: 'ホットスポットIDが不正です。' };
     }
 
     const storageContext = getHotspotStorageContext_(data.fileId);
     assertHotspotSceneTypeUnchanged_(data, storageContext.sceneType);
     const coordinates = normalizeHotspotCoordinates_(data.pitch, data.yaw, storageContext.sceneType);
     if (!coordinates) {
-      return { success: false, error: '座標データが不正です。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: '座標データが不正です。' };
     }
 
     const ss    = getAppSpreadsheet_();
     sheet = ss.getSheetByName(INFO_SHEET_NAME);
-    if (!sheet && actor.role === 'owner') return { success: false, error: 'シートが見つかりません。' };
+    if (!sheet && actor.role === 'owner') return { success: false, errorCode: 'SAVE_FAILED', error: 'シートが見つかりません。' };
     const target = findEditableHotspot_(ss, sheet, actor, storageContext.storageFileId, hotspotId);
     if (!target) {
-      return { success: false, error: '更新対象が見つかりません。再読み込みしてください。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: '更新対象が見つかりません。再読み込みしてください。' };
     }
 
     const previousRow = target.row;
@@ -747,8 +745,8 @@ function updateHotspot(data, hotspotId) {
     const rollbackFailed = hasCreatedFiles && !infoSaved &&
       !rollbackHotspotWrite_(sheet, createdPhotoFile, createdAudioFile);
     rethrowHotspotAccessError_(e);
-    console.error('updateHotspot エラー:', e.message);
-    const failure = { success: false, error: e.message };
+    console.error('updateHotspot エラー');
+    const failure = { success: false, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, 'ホットスポットの変更を保存できませんでした。') };
     if (rollbackFailed) {
       failure.cleanupRequired = true;
       failure.warning = '更新結果または添付の整理を確認できません。再読み込みし、管理者へ連絡してください。';

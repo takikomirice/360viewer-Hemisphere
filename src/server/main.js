@@ -146,6 +146,13 @@ function acquireLock_() {
 // @include classroom.js
 // @include i18n.js
 
+// Compatibility detail for older RPC clients. Only use with fixed, non-personal validation text.
+class RpcValidationError_ extends Error {}
+
+function rpcErrorText_(error, fallback) {
+  return error instanceof RpcValidationError_ ? error.message : fallback;
+}
+
 // 空文字を返す式は空欄ではない。未知の見出しとして補修対象から外す。
 function readSheetHeaders_(sheet, width) {
   const range = sheet.getRange(1, 1, 1, width);
@@ -443,7 +450,7 @@ function syncHotspotFolderUrlConfig_(folderId, sheet, structure) {
       : { removed: 0, warnings: [] };
     return { success: true, url: url, warnings: cleanup.warnings, removedLegacyRows: cleanup.removed };
   } catch (e) {
-    console.error('HotspotフォルダURLのconfig同期エラー:', e && e.message ? e.message : e);
+    console.error('HotspotフォルダURLのconfig同期エラー');
     return {
       success: false,
       url: url,
@@ -882,20 +889,14 @@ function readSceneRows_(sheet) {
  * setupSheets用の安全なscenes補修。
  * IDなし実データまたは重複IDがあれば移動せず、そうでなければID行だけを順序どおり上へ詰める。
  */
-function repairScenesDataRows_(sheet) {
+function repairScenesDataRows_(sheet, t) {
   const snapshot = readSceneRows_(sheet);
   const warnings = [];
   if (snapshot.orphanRowNumbers.length > 0) {
-    warnings.push(
-      'DriveファイルIDなしの実データ行があるため、scenesの自動移動を行いませんでした（行: ' +
-      snapshot.orphanRowNumbers.join(', ') + '）。'
-    );
+    warnings.push(t('server.scenesOrphans', { rows: snapshot.orphanRowNumbers.join(', ') }));
   }
   if (snapshot.duplicateFileIds.length > 0) {
-    warnings.push(
-      '重複ファイルIDがあるため、scenesの自動移動を行いませんでした: ' +
-      snapshot.duplicateFileIds.join(', ')
-    );
+    warnings.push(t('server.scenesDuplicates'));
   }
   if (warnings.length > 0) {
     applyScenesDataValidations_(sheet);
@@ -919,11 +920,7 @@ function repairScenesDataRows_(sheet) {
   });
 
   if (movingFormulaRows.length > 0) {
-    warnings.push(
-      '数式を含む行を移動する必要があるため、scenesの自動移動を行いませんでした（行: ' +
-      movingFormulaRows.map(function(plan) { return plan.rowNumber; }).join(', ') +
-      '）。既存の数式と参照先は変更していません。'
-    );
+    warnings.push(t('server.scenesFormulas', { rows: movingFormulaRows.map(plan => plan.rowNumber).join(', ') }));
     const trailingRowCount = Math.max(snapshot.physicalLastRow - snapshot.logicalLastRow, 0);
     if (trailingRowCount > 0) {
       sheet.getRange(
@@ -1152,16 +1149,16 @@ function normalizeSceneNameForSave_(requestedName, originalFileName, mimeType) {
   const original = String(originalFileName || '').trim();
   const extensionInfo = getSupportedImageExtension_(original);
   if (!extensionInfo) {
-    throw new Error('元のDrive名に対応画像拡張子がないため、名前を変更できません。');
+    throw new RpcValidationError_('元のDrive名に対応画像拡張子がないため、名前を変更できません。');
   }
   if (String(mimeType || '').trim().toLowerCase() !== extensionInfo.mimeType) {
-    throw new Error('元のDrive名の拡張子とMIMEタイプが一致しません。');
+    throw new RpcValidationError_('元のDrive名の拡張子とMIMEタイプが一致しません。');
   }
 
   let baseName = String(requestedName == null ? '' : requestedName).trim();
-  if (!baseName) throw new Error('名前を空にはできません。');
+  if (!baseName) throw new RpcValidationError_('名前を空にはできません。');
   if (/[\u0000-\u001f\u007f-\u009f]/.test(baseName)) {
-    throw new Error('名前に制御文字は使用できません。');
+    throw new RpcValidationError_('名前に制御文字は使用できません。');
   }
 
   const originalBaseName = original.slice(0, -extensionInfo.extension.length);
@@ -1174,14 +1171,14 @@ function normalizeSceneNameForSave_(requestedName, originalFileName, mimeType) {
     if (extensionLikeMatch) {
       const requestedExtension = String(extensionLikeMatch[1] || '').toLowerCase();
       if (requestedExtension !== extensionInfo.normalizedExtension) {
-        throw new Error('元の画像と異なる拡張子は指定できません。');
+        throw new RpcValidationError_('元の画像と異なる拡張子は指定できません。');
       }
       baseName = baseName.slice(0, -extensionLikeMatch[0].length).trim();
     }
   }
-  if (!baseName) throw new Error('名前を空にはできません。');
+  if (!baseName) throw new RpcValidationError_('名前を空にはできません。');
   if (/[\u0000-\u001f\u007f-\u009f]/.test(baseName)) {
-    throw new Error('名前に制御文字は使用できません。');
+    throw new RpcValidationError_('名前に制御文字は使用できません。');
   }
 
   return {
@@ -1201,47 +1198,47 @@ function normalizeSceneNameForSave_(requestedName, originalFileName, mimeType) {
  */
 function getEditableSceneContext_(fileId, options) {
   const targetId = String(fileId || '').trim();
-  if (!targetId) throw new Error('ファイルIDが指定されていません。');
+  if (!targetId) throw new RpcValidationError_('ファイルIDが指定されていません。');
 
   const opts = options || {};
   const config = opts.appConfig || getAppConfig_();
   const rootFolderId = extractDriveFolderId_(config[IMAGE_DRIVE_URL_CONFIG_KEY] || '') || '';
-  if (!rootFolderId) throw new Error('IMAGE_DRIVE_URLに有効なルートフォルダが設定されていません。');
+  if (!rootFolderId) throw new RpcValidationError_('IMAGE_DRIVE_URLに有効なルートフォルダが設定されていません。');
 
   const scenesSheet = opts.scenesSheet || getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
-  if (!scenesSheet) throw new Error('scenesシートに対象画像が登録されていません。');
+  if (!scenesSheet) throw new RpcValidationError_('scenesシートに対象画像が登録されていません。');
   const snapshot = opts.snapshot || readSceneRows_(scenesSheet);
   if (opts.profile) opts.profile.mark('sceneRowsMs');
   if ((snapshot.duplicateFileIds || []).indexOf(targetId) !== -1) {
-    throw new Error('scenesシートに対象ファイルIDの重複があります。先に重複を解消してください。');
+    throw new RpcValidationError_('scenesシートに対象ファイルIDの重複があります。先に重複を解消してください。');
   }
   const scene = snapshot.byFileId[targetId];
-  if (!scene) throw new Error('scenesシートに対象画像が登録されていません。');
+  if (!scene) throw new RpcValidationError_('scenesシートに対象画像が登録されていません。');
 
   const sceneParentFolderId = String(scene.parentFolderId || '').trim();
   if (!sceneParentFolderId || !isDriveFolderWithinRoot_(sceneParentFolderId, rootFolderId)) {
-    throw new Error('対象シーンは設定済みルートフォルダの配下ではありません。');
+    throw new RpcValidationError_('対象シーンは設定済みルートフォルダの配下ではありません。');
   }
 
   const file = DriveApp.getFileById(targetId);
   if (opts.profile) opts.profile.mark('registeredParentMs');
   if (String(file.getId() || '').trim() !== targetId) {
-    throw new Error('DriveファイルIDがscenesの登録内容と一致しません。');
+    throw new RpcValidationError_('DriveファイルIDがscenesの登録内容と一致しません。');
   }
   if (IMAGE_MIME_TYPES.indexOf(String(file.getMimeType() || '')) === -1) {
-    throw new Error('対象ファイルは対応画像形式ではありません。');
+    throw new RpcValidationError_('対象ファイルは対応画像形式ではありません。');
   }
 
   const parentFolderIds = getFileParentFolderIds_(file);
   if (opts.profile) opts.profile.mark('fileMetadataMs');
   if (parentFolderIds.indexOf(sceneParentFolderId) === -1) {
-    throw new Error('Drive上の親フォルダとscenesの親フォルダが一致しません。一覧を同期してください。');
+    throw new RpcValidationError_('Drive上の親フォルダとscenesの親フォルダが一致しません。一覧を同期してください。');
   }
   const hasParentWithinRoot = parentFolderIds.some(function(parentFolderId) {
     return isDriveFolderWithinRoot_(parentFolderId, rootFolderId);
   });
   if (!hasParentWithinRoot) {
-    throw new Error('対象Driveファイルは設定済みルートフォルダの配下ではありません。');
+    throw new RpcValidationError_('対象Driveファイルは設定済みルートフォルダの配下ではありません。');
   }
 
   if (opts.profile) opts.profile.mark('actualParentMs');
@@ -1291,8 +1288,8 @@ function getSceneSettings(payload) {
     const context = getEditableSceneContext_(fileId);
     return { success: true, scene: buildEditableSceneResult_(context) };
   } catch (e) {
-    console.error('[scene-settings] stage=get:', e && e.message ? e.message : e);
-    return { success: false, error: e && e.message ? e.message : 'シーン設定を取得できませんでした。' };
+    console.error('[scene-settings] stage=get');
+    return { success: false, errorCode: 'SCENE_UNAVAILABLE', error: rpcErrorText_(e, 'シーン設定を取得できませんでした。') };
   }
 }
 
@@ -1326,24 +1323,24 @@ function updateSceneSettings(payload) {
     validatedContext = getEditableSceneContext_(req.fileId);
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('[scene-settings] fileId=' + String(req.fileId || '') + ' stage=validate-target:', e && e.message ? e.message : e);
-    return { success: false, error: e && e.message ? e.message : '対象シーンを確認できませんでした。' };
+    console.error('[scene-settings] stage=validate-target');
+    return { success: false, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, '対象シーンを確認できませんでした。') };
   }
 
   const requestedType = normalizeSceneType_(req.type);
   if (!requestedType) {
-    return { success: false, error: '種別は360または2Dを指定してください。' };
+    return { success: false, errorCode: 'SAVE_FAILED', error: '種別は360または2Dを指定してください。' };
   }
   const validatedCurrentType = normalizeSceneType_(validatedContext.scene.type) || SCENE_TYPE_360;
   try {
     if (requestedType !== validatedCurrentType && hasStoredHotspotsForScene_(validatedContext.fileId)) {
       return {
         success: false,
-        error: '保存済みのホットスポットがあるため、シーン種別を360と2Dの間で変更できません。先にホットスポットを削除してください。'
+        errorCode: 'SAVE_FAILED', error: '保存済みのホットスポットがあるため、シーン種別を360と2Dの間で変更できません。先にホットスポットを削除してください。'
       };
     }
   } catch (e) {
-    return { success: false, error: e && e.message ? e.message : 'ホットスポットを確認できませんでした。' };
+    return { success: false, errorCode: 'SAVE_FAILED', error: 'ホットスポットを確認できませんでした。' };
   }
 
   const hasRequestedName = Object.prototype.hasOwnProperty.call(req, 'name');
@@ -1356,7 +1353,7 @@ function updateSceneSettings(payload) {
         validatedContext.file.getMimeType()
       );
     } catch (e) {
-      return { success: false, error: e && e.message ? e.message : '名前が不正です。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, '名前が不正です。') };
     }
   }
 
@@ -1366,12 +1363,12 @@ function updateSceneSettings(payload) {
   let manualNorthOffset = null;
   if (requestedType === SCENE_TYPE_360 && hasNorthOffsetMode) {
     if (['auto', 'manual', 'none'].indexOf(northOffsetMode) === -1) {
-      return { success: false, error: '北方向補正モードが不正です。' };
+      return { success: false, errorCode: 'SAVE_FAILED', error: '北方向補正モードが不正です。' };
     }
     if (northOffsetMode === 'manual') {
       manualNorthOffset = normalizeManualNorthOffset_(req.northOffset);
       if (manualNorthOffset == null) {
-        return { success: false, error: '手動northOffsetは0以上360未満の有限数を指定してください。' };
+        return { success: false, errorCode: 'SAVE_FAILED', error: '手動northOffsetは0以上360未満の有限数を指定してください。' };
       }
     }
   }
@@ -1410,16 +1407,13 @@ function updateSceneSettings(payload) {
           context.file.setName(validatedName.fullName);
           driveUpdated = true;
         } catch (driveError) {
-          console.error(
-            '[scene-settings] fileId=' + context.fileId + ' stage=rename-drive:',
-            driveError && driveError.message ? driveError.message : driveError
-          );
+          console.error('[scene-settings] stage=rename-drive');
           return {
             success: false,
             partialSuccess: false,
             driveUpdated: false,
             sceneUpdated: false,
-            error: '名前の変更に失敗しました。scenesの設定は変更していません。'
+            errorCode: 'SAVE_FAILED', error: '名前の変更に失敗しました。scenesの設定は変更していません。'
           };
         }
       }
@@ -1457,10 +1451,7 @@ function updateSceneSettings(payload) {
     } catch (sceneError) {
       if (!driveUpdated) throw sceneError;
       warnings.push('Drive名は変更済みですが、scenesの設定更新に失敗しました。次回同期で表示名を修復できます。');
-      console.error(
-        '[scene-settings] fileId=' + context.fileId + ' stage=update-scenes-after-drive:',
-        sceneError && sceneError.message ? sceneError.message : sceneError
-      );
+      console.error('[scene-settings] stage=update-scenes-after-drive');
       updatedScene = Object.assign({}, context.scene, {
         displayName: String(context.file.getName() || validatedName.fullName),
         driveUpdatedAt: context.file.getLastUpdated ? context.file.getLastUpdated() : context.scene.driveUpdatedAt
@@ -1468,14 +1459,14 @@ function updateSceneSettings(payload) {
     }
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('[scene-settings] fileId=' + String(req.fileId || '') + ' stage=update:', e && e.message ? e.message : e);
+    console.error('[scene-settings] stage=update');
     if (!driveUpdated) {
       return {
         success: false,
         partialSuccess: false,
         driveUpdated: false,
         sceneUpdated: false,
-        error: e && e.message ? e.message : 'シーン設定を更新できませんでした。'
+        errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, 'シーン設定を更新できませんでした。')
       };
     }
     warnings.push('Drive名は変更済みですが、scenesの設定更新に失敗しました。次回同期で表示名を修復できます。');
@@ -1534,14 +1525,11 @@ function setHomeSceneInternal_(fileId, options) {
     const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
     const snapshot = readSceneRows_(scenesSheet);
     if ((snapshot.duplicateFileIds || []).length > 0) {
-      throw new Error(
-        'scenesシートにファイルIDの重複があります。ホーム設定の前に重複を解消してください: ' +
-        snapshot.duplicateFileIds.join(', ')
-      );
+      throw new RpcValidationError_('scenesシートにファイルIDの重複があります。ホーム設定の前に重複を解消してください。');
     }
     context = getEditableSceneContext_(targetId, { scenesSheet: scenesSheet, snapshot: snapshot });
     if (String(context.scene.parentFolderId || '') !== context.rootFolderId) {
-      throw new Error('ホームに設定できるのはルートフォルダ直下の画像だけです。サブフォルダ画像は指定できません。');
+      throw new RpcValidationError_('ホームに設定できるのはルートフォルダ直下の画像だけです。サブフォルダ画像は指定できません。');
     }
 
     const updates = [];
@@ -1593,8 +1581,8 @@ function setHomeScene(payload) {
     return setHomeSceneInternal_(fileId, { payload });
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('[scene-home] fileId=' + String(fileId || '') + ' stage=update:', e && e.message ? e.message : e);
-    return { success: false, error: e && e.message ? e.message : 'ホームシーンを更新できませんでした。' };
+    console.error('[scene-home] stage=update');
+    return { success: false, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, 'ホームシーンを更新できませんでした。') };
   }
 }
 
@@ -1613,22 +1601,22 @@ function reorderScenes(payload) {
     requireAction_('reorderScenes', payload);
 
     if (typeof request.folderId !== 'string' || !request.folderId.trim()) {
-      throw new Error('並び替え対象のフォルダIDが指定されていません。');
+      throw new RpcValidationError_('並び替え対象のフォルダIDが指定されていません。');
     }
     const folderId = request.folderId.trim();
     if (!Array.isArray(request.orderedFileIds) || request.orderedFileIds.length === 0) {
-      throw new Error('並び替え対象の画像ID一覧が指定されていません。');
+      throw new RpcValidationError_('並び替え対象の画像ID一覧が指定されていません。');
     }
 
     const orderedFileIds = [];
     const requestedIdSet = {};
     request.orderedFileIds.forEach(function(rawFileId) {
       if (typeof rawFileId !== 'string' || !rawFileId.trim()) {
-        throw new Error('画像ID一覧に空または不正な値が含まれています。');
+        throw new RpcValidationError_('画像ID一覧に空または不正な値が含まれています。');
       }
       const fileId = rawFileId.trim();
       if (requestedIdSet[fileId]) {
-        throw new Error('画像ID一覧に重複があります: ' + fileId);
+        throw new RpcValidationError_('画像ID一覧に重複があります。');
       }
       requestedIdSet[fileId] = true;
       orderedFileIds.push(fileId);
@@ -1638,7 +1626,7 @@ function reorderScenes(payload) {
       getAppConfig_()[IMAGE_DRIVE_URL_CONFIG_KEY] || ''
     ) || '';
     if (!rootFolderId || !isDriveFolderWithinRoot_(folderId, rootFolderId)) {
-      throw new Error('並び替え対象のフォルダは設定済みルートフォルダの配下ではありません。');
+      throw new RpcValidationError_('並び替え対象のフォルダは設定済みルートフォルダの配下ではありません。');
     }
 
     const driveListing = listDriveFolderItems_(folderId);
@@ -1648,28 +1636,25 @@ function reorderScenes(payload) {
     const currentIdSet = {};
     currentFileIds.forEach(function(fileId) { currentIdSet[fileId] = true; });
     if (orderedFileIds.length !== currentFileIds.length) {
-      throw new Error('送信された画像一覧が現在のフォルダ直下の画像一覧と一致しません。');
+      throw new RpcValidationError_('送信された画像一覧が現在のフォルダ直下の画像一覧と一致しません。');
     }
     orderedFileIds.forEach(function(fileId) {
       if (!currentIdSet[fileId]) {
-        throw new Error('並び替え対象外の画像IDが含まれています: ' + fileId);
+        throw new RpcValidationError_('並び替え対象外の画像IDが含まれています。');
       }
     });
 
     const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
-    if (!scenesSheet) throw new Error('scenesシートが見つかりません。シーン一覧を再読み込みしてください。');
+    if (!scenesSheet) throw new RpcValidationError_('scenesシートが見つかりません。シーン一覧を再読み込みしてください。');
     const snapshot = readSceneRows_(scenesSheet);
     if ((snapshot.duplicateFileIds || []).length > 0) {
-      throw new Error(
-        'scenesシートにファイルIDの重複があります。並び替えの前に重複を解消してください: ' +
-        snapshot.duplicateFileIds.join(', ')
-      );
+      throw new RpcValidationError_('scenesシートにファイルIDの重複があります。並び替えの前に重複を解消してください。');
     }
 
     const targetRows = orderedFileIds.map(function(fileId) {
       const scene = snapshot.byFileId[fileId];
       if (!scene || String(scene.parentFolderId || '') !== folderId) {
-        throw new Error('対象画像のscenes行が現在のフォルダと一致しません: ' + fileId);
+        throw new RpcValidationError_('対象画像のscenes行が現在のフォルダと一致しません。');
       }
       return scene.rowNumber;
     });
@@ -1711,11 +1696,8 @@ function reorderScenes(payload) {
     };
   } catch (e) {
     rethrowAccessError_(e);
-    console.error(
-      '[scene-reorder] folderId=' + String(request.folderId || '') + ' stage=update:',
-      e && e.message ? e.message : e
-    );
-    return { success: false, error: e && e.message ? e.message : 'シーンの並び順を保存できませんでした。' };
+    console.error('[scene-reorder] stage=update');
+    return { success: false, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, 'シーンの並び順を保存できませんでした。') };
   } finally {
     if (lock) lock.releaseLock();
   }
@@ -2435,7 +2417,7 @@ function getOrExtractNorthOffset_(fileId, file, validatedAccess) {
   try {
     updateExistingSceneNorthOffset_(targetId, northOffset, northOffset == null ? 'none' : 'xmp');
   } catch (cacheError) {
-    console.warn('northOffsetのscenes保存をスキップしました:', cacheError.message);
+    console.warn('northOffsetのscenes保存をスキップしました');
   }
   return northOffset;
 }
@@ -2526,7 +2508,12 @@ function locateAudioVendorRegion_(appSource) {
  */
 function getAudioVendorBundle(payload) {
   requireAction_('getAudioVendorBundle', payload);
-  const appSource = HtmlService.createHtmlOutputFromFile('app').getContent();
+  let appSource;
+  try {
+    appSource = HtmlService.createHtmlOutputFromFile('app').getContent();
+  } catch (_) {
+    throw new Error('ATTACHMENT_UNAVAILABLE');
+  }
   const region = locateAudioVendorRegion_(appSource);
   return { version: AUDIO_VENDOR_VERSION, source: region.source };
 }
@@ -2589,30 +2576,31 @@ function getAppConfig_() {
  * @returns {{ imageUrl?: string, fileId?: string, imageName?: string, images?: Array<{id:string,name:string}>, error?: string }}
  */
 function getConfig(mode, forceRefresh) {
-  const appConfig     = getAppConfig_();
-  var execUrl = getConfiguredWebAppUrl_(appConfig);
-  const imageDriveUrl = appConfig['IMAGE_DRIVE_URL'] || '';
-
-  // URL未設定 → デモ画像
-  if (!imageDriveUrl) {
-    return { imageUrl: 'https://pannellum.org/images/alma.jpg', execUrl: execUrl };
-  }
-
-  const folderId = extractDriveFolderId_(imageDriveUrl);
-  if (folderId) {
-    const result = getConfigFromFolder_(folderId, {
-      forceRefresh: !!forceRefresh,
-      rootFolderId: folderId
-    });
-    result.execUrl = execUrl;
-    result.rootFolderId = folderId;
-    return result;
-  }
-
-  const fileId = extractDriveFileId_(imageDriveUrl);
-  if (!fileId) return { imageUrl: 'https://pannellum.org/images/alma.jpg', execUrl: execUrl };
-
+  let execUrl = '';
   try {
+    const appConfig = getAppConfig_();
+    execUrl = getConfiguredWebAppUrl_(appConfig);
+    const imageDriveUrl = appConfig['IMAGE_DRIVE_URL'] || '';
+
+    // URL未設定 → デモ画像
+    if (!imageDriveUrl) {
+      return { imageUrl: 'https://pannellum.org/images/alma.jpg', execUrl: execUrl };
+    }
+
+    const folderId = extractDriveFolderId_(imageDriveUrl);
+    if (folderId) {
+      const result = getConfigFromFolder_(folderId, {
+        forceRefresh: !!forceRefresh,
+        rootFolderId: folderId
+      });
+      result.execUrl = execUrl;
+      result.rootFolderId = folderId;
+      return result;
+    }
+
+    const fileId = extractDriveFileId_(imageDriveUrl);
+    if (!fileId) return { imageUrl: 'https://pannellum.org/images/alma.jpg', execUrl: execUrl };
+
     const file = DriveApp.getFileById(fileId);
     return {
       imageUrl: 'https://lh3.googleusercontent.com/d/' + fileId + '=s0',
@@ -2621,8 +2609,7 @@ function getConfig(mode, forceRefresh) {
       execUrl: execUrl
     };
   } catch (e) {
-    console.error('画像取得エラー:', e.message);
-    return { error: '画像の取得に失敗しました。ファイルIDまたは権限を確認してください。', execUrl: execUrl };
+    return { errorCode: 'CONFIG_UNAVAILABLE', error: '画像の取得に失敗しました。ファイルIDまたは権限を確認してください。', execUrl: execUrl };
   }
 }
 
@@ -2654,13 +2641,10 @@ function getConfigFromFolder_(folderId, options) {
     setCachedFolderList_(folderId, result);
     return result;
   } catch (e) {
-    const errorStage = e && e.sceneSyncStage ? e.sceneSyncStage : 'unknown';
-    console.error(
-      '[scene-sync] folderId=' + String(folderId || '') + ' stage=' + errorStage + ':',
-      e && e.message ? e.message : e
-    );
+    const errorStage = e && ['drive-list', 'scenes-sync'].includes(e.sceneSyncStage) ? e.sceneSyncStage : 'unknown';
+    console.error('[scene-sync] stage=' + errorStage);
     return {
-      error: 'フォルダまたはscenesの同期に失敗しました。フォルダID、権限、scenesシートを確認してください。',
+      errorCode: 'CONFIG_UNAVAILABLE', error: 'フォルダまたはscenesの同期に失敗しました。フォルダID、権限、scenesシートを確認してください。',
       errorStage: errorStage
     };
   } finally {
@@ -2720,7 +2704,7 @@ function isDriveFolderWithinRoot_(folderId, rootFolderId, parentIdsByFolder) {
  * @returns {{ images: Array, error?: string }}
  */
 function navigateToFolder(folderId, forceRefresh) {
-  if (!folderId) return { error: 'フォルダIDが指定されていません。' };
+  if (!folderId) return { errorCode: 'CONFIG_UNAVAILABLE', error: 'フォルダIDが指定されていません。' };
   let rootFolderId = '';
   try {
     rootFolderId = extractDriveFolderId_(getAppConfig_()[IMAGE_DRIVE_URL_CONFIG_KEY] || '') || '';
@@ -2728,22 +2712,19 @@ function navigateToFolder(folderId, forceRefresh) {
     rootFolderId = '';
   }
   if (!rootFolderId) {
-    return { error: '設定済みルートフォルダを確認できません。configを確認してください。' };
+    return { errorCode: 'CONFIG_UNAVAILABLE', error: '設定済みルートフォルダを確認できません。configを確認してください。' };
   }
   try {
     if (!isDriveFolderWithinRoot_(folderId, rootFolderId)) {
       console.warn(
-        '[scene-sync] folderId=' + String(folderId || '') + ' stage=folder-scope: configured root subtree rejected'
+        '[scene-sync] stage=folder-scope: configured root subtree rejected'
       );
-      return { error: '指定フォルダは設定済みルートフォルダの配下ではありません。' };
+      return { errorCode: 'CONFIG_UNAVAILABLE', error: '指定フォルダは設定済みルートフォルダの配下ではありません。' };
     }
   } catch (scopeError) {
-    console.error(
-      '[scene-sync] folderId=' + String(folderId || '') + ' stage=folder-scope:',
-      scopeError && scopeError.message ? scopeError.message : scopeError
-    );
+    console.error('[scene-sync] stage=folder-scope');
     return {
-      error: '指定フォルダの範囲確認に失敗しました。フォルダIDまたは権限を確認してください。',
+      errorCode: 'CONFIG_UNAVAILABLE', error: '指定フォルダの範囲確認に失敗しました。フォルダIDまたは権限を確認してください。',
       errorStage: 'drive-list'
     };
   }
@@ -2980,7 +2961,7 @@ function readSceneThumbnail_(fileId, persist, payload) {
 
 function getSceneThumbnail(fileId) {
   try { return readSceneThumbnail_(fileId, false); }
-  catch (error) { return { success: false, error: 'サムネイルを取得できませんでした。' }; }
+  catch (error) { return { success: false, errorCode: 'IMAGE_UNAVAILABLE', error: 'サムネイルを取得できませんでした。' }; }
 }
 
 /** Read-only experimental derivatives. Revalidate scene scope and source revision on every RPC. */
@@ -3031,7 +3012,7 @@ function getSceneProgressiveImage(fileId, kind) {
     const file = DriveApp.getFileById(matches[0].id);
     return { success:true, checksum:context.checksum, width:context.manifest.width, height:context.manifest.height,
       imageUrl:fileToDataUri_(file) };
-  } catch (error) { return { success:false, error:'比較用画像が未準備、変更済み、または取得できません。' }; }
+  } catch (error) { return { success:false, errorCode: 'IMAGE_UNAVAILABLE', error: '比較用画像が未準備、変更済み、または取得できません。' }; }
 }
 
 function getSceneTileBatch(request) {
@@ -3064,7 +3045,7 @@ function getSceneTileBatch(request) {
       tiles.push({index:indices[i], imageUrl:'data:image/jpeg;base64,' + Utilities.base64Encode(bytes)});
     });
     return {success:true, tiles:tiles, failed:failed};
-  } catch (error) { return {success:false, error:'分割画像を取得できませんでした。'}; }
+  } catch (error) { return {success:false, errorCode: 'IMAGE_UNAVAILABLE', error: '分割画像を取得できませんでした。'}; }
 }
 
 function prepareSceneThumbnail(payload) {
@@ -3073,7 +3054,7 @@ function prepareSceneThumbnail(payload) {
     return readSceneThumbnail_(payload.fileId, true, payload);
   } catch (error) {
     rethrowAccessError_(error);
-    return { success: false, error: 'サムネイルを準備できませんでした。' };
+    return { success: false, errorCode: 'IMAGE_UNAVAILABLE', error: 'サムネイルを準備できませんでした。' };
   }
 }
 
@@ -3092,7 +3073,7 @@ function getImageDeliveryProfile(fileId, nativeEncoding) {
     timings.totalMs = Date.now() - started;
     return { success: true, imageUrl: imageUrl, quality: preview ? 'fast' : 'original', timings: timings };
   } catch (error) {
-    return { success: false, error: '画像の取得に失敗しました。' };
+    return { success: false, errorCode: 'IMAGE_UNAVAILABLE', error: '画像の取得に失敗しました。' };
   }
 }
 
@@ -3106,8 +3087,8 @@ function getImageDataUri(fileId, mode, quality) {
     }
     return { success: true, imageUrl: 'https://lh3.googleusercontent.com/d/' + context.fileId + '=s0' };
   } catch (e) {
-    console.error('getImageDataUri エラー:', e.message);
-    return { success: false, error: '画像の取得に失敗しました。' };
+    console.error('getImageDataUri エラー');
+    return { success: false, errorCode: 'IMAGE_UNAVAILABLE', error: '画像の取得に失敗しました。' };
   }
 }
 
@@ -3124,7 +3105,7 @@ function getHotspotPhotoDataUri(request) {
     const hotspotId = String(req.hotspotId || '').trim();
     const photoId = String(req.photoId || '').trim();
     if (!fileId || !hotspotId || !photoId) {
-      return { success: false, error: '写真の関連付け情報が不足しています。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '写真の関連付け情報が不足しています。' };
     }
 
     const hotspotContext = getHotspotStorageContext_(fileId);
@@ -3132,7 +3113,7 @@ function getHotspotPhotoDataUri(request) {
     // 写真Driveへ触れる前に、scene・hotspot・photoの三値が現在のinfo行と一致することを確認する。
     const sheet = getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
     if (!sheet || sheet.getLastRow() <= 1 || !hasReadableInfoSheetSchema_(sheet)) {
-      return { success: false, error: '写真は公開中のホットスポットに関連付けられていません。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '写真は公開中のホットスポットに関連付けられていません。' };
     }
     const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, INFO_HEADERS.length).getValues();
     const allowedStorageIds = [String(hotspotContext.storageFileId || '')];
@@ -3145,7 +3126,7 @@ function getHotspotPhotoDataUri(request) {
         String(row[10] || '').trim() === photoId;
     });
     if (!isAssociated) {
-      return { success: false, error: '写真は公開中のホットスポットに関連付けられていません。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '写真は公開中のホットスポットに関連付けられていません。' };
     }
 
     let photoFile = null;
@@ -3163,12 +3144,12 @@ function getHotspotPhotoDataUri(request) {
       photoFile = getManagedHotspotPhotoFile_(photoId);
     }
     if (!photoFile) {
-      return { success: false, error: '写真は公開可能な保存先にありません。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '写真は公開可能な保存先にありません。' };
     }
     return { success: true, dataUri: fileToDataUri_(photoFile) };
   } catch (e) {
-    console.error('getHotspotPhotoDataUri エラー:', e.message);
-    return { success: false, error: '写真の取得に失敗しました。' };
+    console.error('getHotspotPhotoDataUri エラー');
+    return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '写真の取得に失敗しました。' };
   }
 }
 
@@ -3308,7 +3289,7 @@ function getHotspotFolderContainerContext_() {
     return !configuredImageRootId || !isDriveFolderWithinRoot_(folderId, configuredImageRootId);
   });
   if (eligibleParents.length === 0) {
-    throw new Error('HotspotフォルダはIMAGE_DRIVE_URL配下には作成・移行できません。');
+    throw new RpcValidationError_('HotspotフォルダはIMAGE_DRIVE_URL配下には作成・移行できません。');
   }
   return {
     spreadsheetParentIds: spreadsheetParentIds,
@@ -3732,7 +3713,7 @@ function rollbackHotspotFolderTransaction_(transaction) {
     state.mode = previousMode;
     state.phase = previousPhase;
     failures.push('移行ジャーナルのrollback状態保存');
-    console.error('Hotspotフォルダjournal rollback開始エラー:', error && error.message ? error.message : error);
+    console.error('Hotspotフォルダjournal rollback開始エラー');
     return failures;
   }
 
@@ -3747,14 +3728,14 @@ function rollbackHotspotFolderTransaction_(transaction) {
     if (component.oldName && String(folder.getName() || '') !== component.oldName) {
       try { folder.setName(component.oldName); } catch (error) {
         failures.push(key + 'フォルダ名の復元');
-        console.error('Hotspotフォルダ名rollbackエラー:', error && error.message ? error.message : error);
+        console.error('Hotspotフォルダ名rollbackエラー');
       }
     }
     const parentIds = getFileParentFolderIds_(folder);
     if (component.oldParentId && (parentIds.length !== 1 || parentIds[0] !== component.oldParentId)) {
       try { folder.moveTo(DriveApp.getFolderById(component.oldParentId)); } catch (error) {
         failures.push(key + '親フォルダの復元');
-        console.error('Hotspotフォルダ親rollbackエラー:', error && error.message ? error.message : error);
+        console.error('Hotspotフォルダ親rollbackエラー');
       }
     }
   });
@@ -3775,7 +3756,7 @@ function rollbackHotspotFolderTransaction_(transaction) {
       folder.setTrashed(true);
     } catch (error) {
       failures.push('作成した' + key + 'フォルダの破棄');
-      console.error('Hotspot子フォルダrollbackエラー:', error && error.message ? error.message : error);
+      console.error('Hotspot子フォルダrollbackエラー');
     }
   });
 
@@ -3786,12 +3767,12 @@ function rollbackHotspotFolderTransaction_(transaction) {
   Object.keys(oldValueByKey).forEach(function(key) {
     try { restoreHotspotFolderProperty_(properties, key, oldValueByKey[key]); } catch (error) {
       failures.push('ScriptPropertiesの復元');
-      console.error('HotspotフォルダScriptProperties rollbackエラー:', error && error.message ? error.message : error);
+      console.error('HotspotフォルダScriptProperties rollbackエラー');
     }
   });
   try { restoreHotspotFolderConfigState_(transaction.configSheet, state.oldConfig); } catch (error) {
     failures.push('configの復元');
-    console.error('Hotspotフォルダconfig rollbackエラー:', error && error.message ? error.message : error);
+    console.error('Hotspotフォルダconfig rollbackエラー');
   }
 
   if (state.root.created && rootFolder) {
@@ -3800,7 +3781,7 @@ function rollbackHotspotFolderTransaction_(transaction) {
       rootFolder.setTrashed(true);
     } catch (error) {
       failures.push('作成したルートフォルダの破棄');
-      console.error('Hotspotルートフォルダrollbackエラー:', error && error.message ? error.message : error);
+      console.error('Hotspotルートフォルダrollbackエラー');
     }
   }
 
@@ -3838,13 +3819,13 @@ function rollbackHotspotFolderTransaction_(transaction) {
     }
   } catch (error) {
     failures.push('rollback結果の再検証');
-    console.error('Hotspotフォルダrollback再検証エラー:', error && error.message ? error.message : error);
+    console.error('Hotspotフォルダrollback再検証エラー');
   }
 
   if (failures.length === 0) {
     try { properties.deleteProperty(HOTSPOT_FOLDER_MIGRATION_STATE_KEY); } catch (error) {
       failures.push('移行ジャーナルの削除');
-      console.error('Hotspotフォルダjournal削除エラー:', error && error.message ? error.message : error);
+      console.error('Hotspotフォルダjournal削除エラー');
     }
   }
   return failures;
@@ -4200,8 +4181,8 @@ function getHotspotFolderUrlForEdit(payload) {
     return result;
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('Hotspotフォルダ取得エラー:', e && e.message ? e.message : e);
-    return { success: false, error: 'Hotspotフォルダを開けませんでした。管理者に設定を確認してください。' };
+    console.error('Hotspotフォルダ取得エラー');
+    return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: 'Hotspotフォルダを開けませんでした。管理者に設定を確認してください。' };
   } finally {
     if (lock) lock.releaseLock();
   }
@@ -4219,8 +4200,8 @@ function getHotspotPhotoFolderUrlForEdit(payload) {
     return { success: true, url: buildHotspotFolderUrl_(structure.photoFolder.getId()) };
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('写真フォルダ取得エラー:', e && e.message ? e.message : e);
-    return { success: false, error: '写真フォルダを開けませんでした。管理者に設定を確認してください。' };
+    console.error('写真フォルダ取得エラー');
+    return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '写真フォルダを開けませんでした。管理者に設定を確認してください。' };
   } finally {
     if (lock) lock.releaseLock();
   }
@@ -4370,10 +4351,10 @@ function getHotspotAudioFolderUrlForEdit(payload) {
     return { success: true, url: buildHotspotFolderUrl_(structure.audioFolder.getId()) };
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('音声フォルダ取得エラー:', e && e.message ? e.message : e);
+    console.error('音声フォルダ取得エラー');
     return {
       success: false,
-      error: '音声フォルダを開けませんでした。管理者に設定を確認してください。'
+      errorCode: 'ATTACHMENT_UNAVAILABLE', error: '音声フォルダを開けませんでした。管理者に設定を確認してください。'
     };
   } finally {
     if (lock) lock.releaseLock();
@@ -4444,12 +4425,12 @@ function getHotspotAudioData(request) {
     const hotspotId = String(req.hotspotId || '').trim();
     const audioId = String(req.audioId || '').trim();
     if (!fileId || !hotspotId || !audioId) {
-      return { success: false, error: '音声の関連付け情報が不足しています。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '音声の関連付け情報が不足しています。' };
     }
     const hotspotContext = getHotspotStorageContext_(fileId);
     const sheet = getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
     if (!sheet || sheet.getLastRow() <= 1 || !hasReadableInfoSheetSchema_(sheet)) {
-      return { success: false, error: '音声は公開中のホットスポットに関連付けられていません。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '音声は公開中のホットスポットに関連付けられていません。' };
     }
     const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, INFO_HEADERS.length).getValues();
     const allowedStorageIds = [String(hotspotContext.storageFileId || '')];
@@ -4460,17 +4441,17 @@ function getHotspotAudioData(request) {
         String(row[AUDIO_ID_COL_INDEX] || '').trim() === audioId;
     });
     if (!isAssociated) {
-      return { success: false, error: '音声は公開中のホットスポットに関連付けられていません。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '音声は公開中のホットスポットに関連付けられていません。' };
     }
     const audioFile = getManagedHotspotAudioFile_(audioId);
     if (!audioFile) {
-      return { success: false, error: '音声は公開可能な保存先にありません。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '音声は公開可能な保存先にありません。' };
     }
     const blob = audioFile.getBlob();
     const bytes = blob.getBytes();
     if (!bytes || bytes.length === 0 || bytes.length > HOTSPOT_AUDIO_FINAL_MAX_BYTES ||
         !hasHotspotMp3Frame_(bytes)) {
-      return { success: false, error: '音声ファイルを確認できません。' };
+      return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '音声ファイルを確認できません。' };
     }
     return {
       success: true,
@@ -4479,8 +4460,8 @@ function getHotspotAudioData(request) {
       sizeBytes: bytes.length
     };
   } catch (e) {
-    console.error('getHotspotAudioData エラー:', e && e.message ? e.message : e);
-    return { success: false, error: '音声の取得に失敗しました。' };
+    console.error('getHotspotAudioData エラー');
+    return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '音声の取得に失敗しました。' };
   }
 }
 
@@ -4507,7 +4488,7 @@ function getImageFileProperties(payload) {
   requireAction_('getImageFileProperties', payload);
   const fileId = payload && typeof payload === 'object' ? String(payload.fileId || '').trim() : '';
   try {
-    if (!fileId) return { success: false, error: 'ファイルIDが指定されていません。' };
+    if (!fileId) return { success: false, errorCode: 'IMAGE_UNAVAILABLE', error: 'ファイルIDが指定されていません。' };
 
     const targetContext = getEditableSceneContext_(fileId);
     const file = targetContext.file;
@@ -4517,7 +4498,7 @@ function getImageFileProperties(payload) {
     try {
       northOffset = getOrExtractNorthOffset_(fileId, file);
     } catch (headingErr) {
-      console.warn('northOffset 取得スキップ (properties):', headingErr.message);
+      console.warn('northOffset 取得スキップ (properties)');
     }
 
     // Advanced Drive API で imageMediaMetadata を取得する
@@ -4533,7 +4514,7 @@ function getImageFileProperties(payload) {
         exifDate    = meta.time        || null; // EXIF の撮影日時
       }
     } catch (metaErr) {
-      console.warn('imageMediaMetadata 取得スキップ:', metaErr.message);
+      console.warn('imageMediaMetadata 取得スキップ');
     }
 
     return {
@@ -4554,8 +4535,8 @@ function getImageFileProperties(payload) {
       }
     };
   } catch (e) {
-    console.error('getImageFileProperties エラー:', e.message);
-    return { success: false, error: 'プロパティの取得に失敗しました。' };
+    console.error('getImageFileProperties エラー');
+    return { success: false, errorCode: 'IMAGE_UNAVAILABLE', error: 'プロパティの取得に失敗しました。' };
   }
 }
 
@@ -4635,7 +4616,7 @@ function deleteImageFile(payload) {
     requireAction_('deleteImageFile', payload);
     const fileId = payload && typeof payload === 'object' ? payload.fileId : payload;
     targetId = String(fileId || '').trim();
-    if (!targetId) return { success: false, error: 'ファイルIDが指定されていません。' };
+    if (!targetId) return { success: false, errorCode: 'SAVE_FAILED', error: 'ファイルIDが指定されていません。' };
 
     const targetContext = getEditableSceneContext_(targetId);
     targetId = targetContext.fileId;
@@ -4662,10 +4643,7 @@ function deleteImageFile(payload) {
     } catch (infoError) {
       const warning = 'Driveファイルは削除済みですが、infoの関連ホットスポット削除に失敗しました。';
       warnings.push(warning);
-      console.error(
-        '[scene-mutation] fileId=' + targetId + ' stage=delete-info:',
-        infoError && infoError.message ? infoError.message : infoError
-      );
+      console.error('[scene-mutation] stage=delete-info');
     }
 
     if (infoDeleted && infoSheet) {
@@ -4683,10 +4661,7 @@ function deleteImageFile(payload) {
         } catch (cleanupError) {
           const warning = '関連ホットスポットは削除済みですが、孤立した添付写真の整理に失敗しました。';
           warnings.push(warning);
-          console.error(
-            '[scene-mutation] fileId=' + targetId + ' stage=delete-hotspot-photo-cleanup:',
-            cleanupError && cleanupError.message ? cleanupError.message : cleanupError
-          );
+          console.error('[scene-mutation] stage=delete-hotspot-photo-cleanup');
         }
       });
       candidates.audio.forEach(function(audioId) {
@@ -4695,10 +4670,7 @@ function deleteImageFile(payload) {
         } catch (cleanupError) {
           const warning = '関連ホットスポットは削除済みですが、孤立した添付音声の整理に失敗しました。';
           warnings.push(warning);
-          console.error(
-            '[scene-mutation] fileId=' + targetId + ' stage=delete-hotspot-audio-cleanup:',
-            cleanupError && cleanupError.message ? cleanupError.message : cleanupError
-          );
+          console.error('[scene-mutation] stage=delete-hotspot-audio-cleanup');
         }
       });
     }
@@ -4710,10 +4682,7 @@ function deleteImageFile(payload) {
     } catch (sceneError) {
       const warning = 'Driveファイルは削除済みですが、scenes行の削除に失敗しました。';
       warnings.push(warning);
-      console.error(
-        '[scene-mutation] fileId=' + targetId + ' stage=delete-scenes:',
-        sceneError && sceneError.message ? sceneError.message : sceneError
-      );
+      console.error('[scene-mutation] stage=delete-scenes');
     }
 
     const cacheInvalidated = invalidateFolderListCaches_(parentFolderIds);
@@ -4738,17 +4707,14 @@ function deleteImageFile(payload) {
     };
   } catch (e) {
     rethrowAccessError_(e);
-    console.error(
-      '[scene-mutation] fileId=' + targetId + ' stage=delete-drive:',
-      e && e.message ? e.message : e
-    );
+    console.error('[scene-mutation] stage=delete-drive');
     return {
       success: false,
       partialSuccess: false,
       driveDeleted: driveDeleted,
       infoDeleted: false,
       sceneDeleted: false,
-      error: '写真の削除に失敗しました。'
+      errorCode: 'SAVE_FAILED', error: '写真の削除に失敗しました。'
     };
   } finally {
     if (lock) lock.releaseLock();
@@ -4945,7 +4911,7 @@ function extractHeadingFromBlob_(blob) {
 
     return null;
   } catch (e) {
-    console.warn('extractHeadingFromBlob_ エラー:', e.message);
+    console.warn('extractHeadingFromBlob_ エラー');
     return null;
   }
 }
@@ -4980,18 +4946,18 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
       req = normalizeUploadPayload_(payload, fileName, mimeType, is2D);
       const config = getAppConfig_();
       const folderUrl = config['IMAGE_DRIVE_URL'] || '';
-      if (!folderUrl) throw new Error('IMAGE_DRIVE_URL が設定されていません。config シートを確認してください。');
+      if (!folderUrl) throw new RpcValidationError_('IMAGE_DRIVE_URL が設定されていません。config シートを確認してください。');
 
       rootFolderId = extractDriveFolderId_(folderUrl);
-      if (!rootFolderId) throw new Error('IMAGE_DRIVE_URL にはフォルダのURLを設定してください（ファイルURLは不可）。');
+      if (!rootFolderId) throw new RpcValidationError_('IMAGE_DRIVE_URL にはフォルダのURLを設定してください（ファイルURLは不可）。');
 
       // targetFolderId が指定されている場合はそのフォルダへ、なければルートフォルダへ
       uploadFolderId = req.targetFolderId || rootFolderId;
       if (!isDriveFolderWithinRoot_(uploadFolderId, rootFolderId)) {
-        throw new Error('アップロード先は設定済みルートフォルダの配下を指定してください。');
+        throw new RpcValidationError_('アップロード先は設定済みルートフォルダの配下を指定してください。');
       }
       if (req.setAsHome && uploadFolderId !== rootFolderId) {
-        throw new Error('ホームに設定できるのはルートフォルダへアップロードする画像だけです。');
+        throw new RpcValidationError_('ホームに設定できるのはルートフォルダへアップロードする画像だけです。');
       }
       const folder = DriveApp.getFolderById(uploadFolderId);
 
@@ -4999,7 +4965,7 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
       let base64Data = req.base64;
       const commaIdx = base64Data.indexOf(',');
       if (commaIdx !== -1) base64Data = base64Data.slice(commaIdx + 1);
-      if (!base64Data) throw new Error('画像データが空です。');
+      if (!base64Data) throw new RpcValidationError_('画像データが空です。');
 
       const blob = Utilities.newBlob(
         Utilities.base64Decode(base64Data),
@@ -5011,14 +4977,11 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
       try {
         createdFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
       } catch (sharingErr) {
-        console.warn('setSharing スキップ（権限制限の可能性）:', sharingErr.message);
+        console.warn('setSharing スキップ（権限制限の可能性）');
       }
     } catch (e) {
-      console.error(
-        '[scene-mutation] fileId=' + (createdFile ? createdFile.getId() : '') + ' stage=upload-drive:',
-        e && e.message ? e.message : e
-      );
-      return { success: false, driveUpdated: !!createdFile, error: e.message };
+      console.error('[scene-mutation] stage=upload-drive');
+      return { success: false, driveUpdated: !!createdFile, errorCode: 'SAVE_FAILED', error: rpcErrorText_(e, 'SAVE_FAILED') };
     }
 
     const fileId = createdFile.getId();
@@ -5062,10 +5025,7 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
       if (!synced || synced.error) {
         const warning = 'Driveへの保存は完了しましたが、scenes同期に失敗しました。次回の一覧同期で再登録してください。';
         const warnings = mutationWarnings.concat([warning]);
-        console.error(
-          '[scene-mutation] fileId=' + fileId + ' stage=upload-scenes:',
-          synced && synced.error ? synced.error : 'unknown scenes sync error'
-        );
+        console.error('[scene-mutation] stage=upload-scenes');
         return {
           success: true,
           partialSuccess: true,
@@ -5097,10 +5057,7 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
           }
         } catch (homeError) {
           mutationWarnings.push('Drive保存とscenes登録は完了しましたが、ホーム設定に失敗しました。右クリックメニューから再設定してください。');
-          console.error(
-            '[scene-mutation] fileId=' + fileId + ' stage=upload-home:',
-            homeError && homeError.message ? homeError.message : homeError
-          );
+          console.error('[scene-mutation] stage=upload-home');
         }
       }
       return {
@@ -5117,10 +5074,7 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
     } catch (sceneError) {
       const warning = 'Driveへの保存は完了しましたが、scenes同期に失敗しました。次回の一覧同期で再登録してください。';
       const warnings = mutationWarnings.concat([warning]);
-      console.error(
-        '[scene-mutation] fileId=' + fileId + ' stage=upload-scenes:',
-        sceneError && sceneError.message ? sceneError.message : sceneError
-      );
+      console.error('[scene-mutation] stage=upload-scenes');
       return {
         success: true,
         partialSuccess: true,
@@ -5341,11 +5295,31 @@ function repairStudentSheetUrlConfigFromProperty_(configSheet, configRows) {
     }
     return { repaired: true, repairedHeaders: headerResult.repaired };
   } catch (e) {
-    return { repaired: false, warning: e.message };
+    return { repaired: false, warning: 'IMPORT_FAILED' };
   }
 }
 
+// Notifications run after lock release. A missing UI cannot invalidate a completed write.
+function bulkMenuNotice_(container, t, message, seconds) {
+  try {
+    if (container) {
+      container.toast(message, t('server.bulkTitle'), seconds);
+    } else {
+      const ui = SpreadsheetApp.getUi();
+      ui.alert(t('server.bulkTitle'), message, ui.ButtonSet.OK);
+    }
+  } catch (_) {}
+}
+
+function bulkMenuFailure_(container, t, error, id) {
+  const code = menuErrorCode_(error);
+  const message = code ? t('server.installerOnly') : t(id);
+  bulkMenuNotice_(container, t, message, 8);
+  return { success: false, error: code || message, errorCode: code || 'IMPORT_FAILED' };
+}
+
 function createStudentSheetFromMenu() {
+  const t = menuTranslator_();
   let container = null;
   let officialId = '';
   let lock = null;
@@ -5377,38 +5351,14 @@ function createStudentSheetFromMenu() {
 
     // 入力規則の更新も同じスクリプトロックを使うため、参照保存後に解放してから更新する。
     const dropdownResult = updateStudentSheetDropdowns_();
-    const warning = dropdownResult.success
-      ? ''
-      : '入力規則は更新できませんでした: ' + dropdownResult.error;
     result.dropdownUpdated = !!dropdownResult.success;
-    result.warning = warning;
-
-    if (result.alreadyExists) {
-      container.toast(
-        '一括入力用スプシは作成済みです。正式IDとconfig URLを確認しました。' + (warning ? ' ' + warning : ''),
-        '一括入力用スプシ',
-        warning ? 8 : 5
-      );
-    } else {
-      container.toast(
-        '一括入力用スプシを作成し、正式IDとconfig URLを保存しました。' +
-          (warning ? ' ' + warning : ''),
-        '一括入力用スプシ',
-        warning ? 8 : 5
-      );
-    }
+    result.warning = dropdownResult.success ? '' : t('server.listsFailed');
+    const message = t(result.alreadyExists ? 'server.sheetExists' : 'server.sheetCreated');
+    bulkMenuNotice_(container, t, message + (result.warning ? ' ' + result.warning : ''), result.warning ? 8 : 5);
     return result;
-  } catch (e) {
+  } catch (error) {
     if (lock) lock.releaseLock();
-    console.error('createStudentSheetFromMenu エラー:', e.message);
-    if (container) {
-      container.toast(
-        '一括入力用スプシの確認または作成に失敗しました: ' + e.message,
-        '一括入力用スプシ',
-        8
-      );
-    }
-    return { success: false, alreadyExists: !!officialId, error: e.message };
+    return { ...bulkMenuFailure_(container, t, error, 'server.createFailed'), alreadyExists: !!officialId };
   }
 }
 
@@ -5465,20 +5415,15 @@ function createStudentSheet_() {
  * 結果をtoastで表示する。
  */
 function updateStudentSheetDropdownsFromMenu() {
+  const t = menuTranslator_();
   let container = null;
   try {
     container = getOwnerMenuContainer_();
     const result = updateStudentSheetDropdowns_();
-    if (result.success) {
-      container.toast('一括入力用スプシの入力規則を更新しました。', '一括入力用スプシ', 5);
-    } else {
-      container.toast('更新に失敗しました: ' + result.error, '一括入力用スプシ', 8);
-    }
+    bulkMenuNotice_(container, t, t(result.success ? 'server.listsUpdated' : 'server.listsFailed'), result.success ? 5 : 8);
     return result;
-  } catch (e) {
-    console.error('updateStudentSheetDropdownsFromMenu エラー:', e.message);
-    if (container) container.toast('予期しないエラーが発生しました: ' + e.message, '一括入力用スプシ', 8);
-    return { success: false, error: e.message };
+  } catch (error) {
+    return bulkMenuFailure_(container, t, error, 'server.listsFailed');
   }
 }
 
@@ -5503,6 +5448,8 @@ function updateStudentSheetDropdowns(payload) {
 function finishStudentSheetWrite_(lock, authorized) {
   try {
     if (authorized) SpreadsheetApp.flush();
+  } catch (_) {
+    throw new Error('IMPORT_FAILED');
   } finally {
     lock.releaseLock();
   }
@@ -5529,19 +5476,19 @@ function updateStudentSheetDropdowns_(payload) {
     const folderUrl  = appConfig['IMAGE_DRIVE_URL'] || '';
     const folderId   = extractDriveFolderId_(folderUrl);
     if (!folderId) {
-      return { success: false, error: 'config シートの IMAGE_DRIVE_URL にフォルダURLが設定されていません。' };
+      return { success: false, errorCode: 'IMPORT_FAILED', error: 'config シートの IMAGE_DRIVE_URL にフォルダURLが設定されていません。' };
     }
 
     // 3. フォルダ内の画像名リストを取得
     const folderResult = getConfigFromFolder_(folderId, { rootFolderId: folderId, lockAlreadyHeld: true });
-    if (folderResult.error) return { success: false, error: folderResult.error };
+    if (folderResult.error) return { success: false, errorCode: 'IMPORT_FAILED', error: 'IMPORT_FAILED' };
 
     const imageNames = folderResult.images
       .filter(function(item) { return item.type !== 'folder' && item.name; })
       .map(function(item) { return item.name; });
 
     if (imageNames.length === 0) {
-      return { success: false, error: 'フォルダ内に画像が見つかりません。' };
+      return { success: false, errorCode: 'IMPORT_FAILED', error: 'フォルダ内に画像が見つかりません。' };
     }
 
     // 4. 入力規則を作成
@@ -5559,8 +5506,7 @@ function updateStudentSheetDropdowns_(payload) {
 
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('updateStudentSheetDropdowns エラー:', e.message);
-    return { success: false, error: e.message };
+    return { success: false, errorCode: 'IMPORT_FAILED', error: 'IMPORT_FAILED' };
   } finally {
     finishStudentSheetWrite_(lock, authorized);
   }
@@ -5583,27 +5529,19 @@ function bulkImportStudentSheet(payload) {
  * スプレッドシートメニューから一括入力データを取り込む。
  */
 function bulkImportStudentSheetFromMenu() {
+  const t = menuTranslator_();
   let container = null;
   try {
     container = getOwnerMenuContainer_();
     const result = importDataFromStudentSheet_();
-    if (result.success) {
-      const skippedMessage = Number(result.skipped || 0) > 0
-        ? ' ' + String(result.skipped) + '件は参照先・同名重複・ラベルを確認するため未処理のまま残しました。'
-        : '';
-      container.toast(
-        String(result.count || 0) + '件の入力データを取り込みました。' + skippedMessage,
-        '一括入力データ',
-        skippedMessage ? 8 : 5
-      );
-    } else {
-      container.toast('取り込みに失敗しました: ' + result.error, '一括入力データ', 8);
-    }
+    const skipped = result.success && result.skipped > 0;
+    const message = result.success
+      ? t('server.imported', { count: result.count }) + (skipped ? ' ' + t('server.skipped', { count: result.skipped }) : '')
+      : t('server.importFailed');
+    bulkMenuNotice_(container, t, message, result.success && !skipped ? 5 : 8);
     return result;
-  } catch (e) {
-    console.error('bulkImportStudentSheetFromMenu エラー:', e.message);
-    if (container) container.toast('予期しないエラーが発生しました: ' + e.message, '一括入力データ', 8);
-    return { success: false, count: 0, error: e.message };
+  } catch (error) {
+    return { ...bulkMenuFailure_(container, t, error, 'server.importFailed'), count: 0 };
   }
 }
 
@@ -5639,14 +5577,14 @@ function importDataFromStudentSheet_(action, payload) {
     const folderUrl  = appConfig['IMAGE_DRIVE_URL'] || '';
     const folderId   = extractDriveFolderId_(folderUrl);
     if (!folderId) {
-      return { success: false, count: 0, error: 'config シートの IMAGE_DRIVE_URL にフォルダURLが設定されていません。' };
+      return { success: false, count: 0, errorCode: 'IMPORT_FAILED', error: 'config シートの IMAGE_DRIVE_URL にフォルダURLが設定されていません。' };
     }
 
     const folderResult = getConfigFromFolder_(folderId, {
       rootFolderId: folderId,
       lockAlreadyHeld: true
     });
-    if (folderResult.error) return { success: false, count: 0, error: folderResult.error };
+    if (folderResult.error) return { success: false, count: 0, errorCode: 'IMPORT_FAILED', error: 'IMPORT_FAILED' };
 
     /** @type {{ [name: string]: Array<string> }} */
     const nameToIds = {};
@@ -5756,8 +5694,7 @@ function importDataFromStudentSheet_(action, payload) {
 
   } catch (e) {
     rethrowAccessError_(e);
-    console.error('importDataFromStudentSheet エラー:', e.message);
-    return { success: false, count: 0, error: e.message };
+    return { success: false, count: 0, errorCode: 'IMPORT_FAILED', error: 'IMPORT_FAILED' };
   } finally {
     finishStudentSheetWrite_(lock, authorized);
   }

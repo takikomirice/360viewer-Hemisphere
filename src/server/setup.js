@@ -2,21 +2,73 @@
 //  スプレッドシートメニュー（onOpen トリガー）
 // ============================================================
 
-/**
- * スプレッドシートを開いたときにカスタムメニューを追加する。
- */
+const MENU_LANGUAGE_KEY = 'hemisphere.language';
+
+function menuLanguage_() {
+  try {
+    return PropertiesService.getUserProperties().getProperty(MENU_LANGUAGE_KEY) === 'ja' ? 'ja' : 'en';
+  } catch (_) {
+    return 'en';
+  }
+}
+
+function menuTranslator_(messages = getMessages_('server', menuLanguage_())) {
+  return (id, params) => formatI18nMessage_(messages[id], params);
+}
+
 function onOpen() {
+  buildMenu_(menuLanguage_(), getI18nBundle_('server'));
+}
+
+function buildMenu_(language, { en, pack }) {
+  const japanese = pack && language === 'ja';
+  const t = menuTranslator_(japanese ? pack.messages : en);
+  const menu = SpreadsheetApp.getUi().createMenu('Hemisphere')
+    .addItem(t('server.setup'), 'setupSheets')
+    .addSeparator()
+    .addItem(t('server.inspect'), 'inspectMemberMigration_')
+    .addItem(t('server.migrate'), 'migrateMembers_')
+    .addSeparator()
+    .addItem(t('server.createSheet'), 'createStudentSheetFromMenu')
+    .addItem(t('server.updateLists'), 'updateStudentSheetDropdownsFromMenu')
+    .addItem(t('server.import'), 'bulkImportStudentSheetFromMenu');
+  if (pack) {
+    menu.addSeparator().addItem(t('server.language', { language: japanese ? 'English' : pack.label }),
+      japanese ? 'useEnglishMenu_' : 'useJapaneseMenu_');
+  }
+  menu.addToUi();
+}
+
+function useEnglishMenu_() { setMenuLanguage_('en'); }
+function useJapaneseMenu_() { setMenuLanguage_('ja'); }
+
+function setMenuLanguage_(language) {
+  const bundle = getI18nBundle_('server');
+  if (!bundle.pack) return buildMenu_('en', bundle);
   const ui = SpreadsheetApp.getUi();
-  ui.createMenu('設定')
-    .addItem('初期設定・更新', 'setupSheets')
-    .addSeparator()
-    .addItem('移行前の点検（読取のみ）', 'inspectMemberMigration_')
-    .addItem('既存ツアーを移行・再開', 'migrateMembers_')
-    .addSeparator()
-    .addItem('一括入力用スプシを作成', 'createStudentSheetFromMenu')
-    .addItem('一括入力用スプシを更新', 'updateStudentSheetDropdownsFromMenu')
-    .addItem('一括入力データを取り込む', 'bulkImportStudentSheetFromMenu')
-    .addToUi();
+  try {
+    PropertiesService.getUserProperties().setProperty(MENU_LANGUAGE_KEY, language);
+  } catch (_) {
+    const t = menuTranslator_(menuLanguage_() === 'ja' ? bundle.pack.messages : bundle.en);
+    ui.alert('Hemisphere', t('server.languageFailed'), ui.ButtonSet.OK);
+    return;
+  }
+  buildMenu_(language, bundle);
+}
+
+// Only known denial codes can cross the menu boundary. Never display service exceptions.
+function menuErrorCode_(error) {
+  const code = error && error.message;
+  return ['OWNER_ONLY', 'IDENTITY_UNAVAILABLE', 'EDIT_FORBIDDEN', 'ACCOUNT_CHANGED',
+    'ACCESS_CHECK_FAILED', 'ROSTER_CHANGED', 'MIGRATION_REQUIRED'].includes(code) ? code : '';
+}
+
+function installerFailure_(error, t, fallback) {
+  const code = menuErrorCode_(error);
+  if (!code) return new Error(t(fallback));
+  const id = code === 'MIGRATION_REQUIRED' ? 'server.migrationRequired'
+    : code === 'ROSTER_CHANGED' ? 'server.checkRoster' : 'server.installerOnly';
+  return new Error(code + ': ' + t(id));
 }
 
 // ============================================================
@@ -43,14 +95,14 @@ function migrateLegacyNorthOffsets_(configSheet, scenesSheet, configRowsSnapshot
     const fileId = row.key.slice('NORTH_'.length).trim();
     const rawValue = String(row.value == null ? '' : row.value).trim();
     if (!fileId) {
-      warnings.push(row.key + ': DriveファイルIDが空のため移行しませんでした。');
+      warnings.push('server.northMissing');
       return;
     }
 
     const isNone = rawValue.toUpperCase() === 'NONE';
     const number = isNone ? null : toFiniteNumber_(rawValue);
     if (!isNone && number == null) {
-      warnings.push(row.key + ': 値「' + rawValue + '」が不正なためconfigに残しました。');
+      warnings.push('server.northInvalid');
       return;
     }
 
@@ -60,14 +112,13 @@ function migrateLegacyNorthOffsets_(configSheet, scenesSheet, configRowsSnapshot
         ? existing.northOffset == null
         : existing.northOffset === number;
       if (!sameManualValue) {
-        warnings.push(row.key + ': scenesのmanual値を保護するためconfigに残しました。');
+        warnings.push('server.northManual');
         return;
       }
     }
 
     candidates.push({
       rowNumber: row.rowNumber,
-      key: row.key,
       fileId: fileId,
       isNone: isNone,
       number: number
@@ -95,7 +146,7 @@ function migrateLegacyNorthOffsets_(configSheet, scenesSheet, configRowsSnapshot
     if (verified) {
       verifiedRows.push(candidate.rowNumber);
     } else {
-      warnings.push(candidate.key + ': scenes側の保存結果を確認できないためconfigに残しました。');
+      warnings.push('server.northUnverified');
     }
   });
 
@@ -123,140 +174,123 @@ function checkNewTour_(ss) {
     return sheet && sheet.getLastRow() > 1;
   });
   if (rows.length || keys.length || hasReferences || configured || hasData) {
-    throw new Error('MIGRATION_REQUIRED: 新規設置中に既存データを検出しました。親シートとバックアップを確認してください。');
+    throw new Error('MIGRATION_REQUIRED');
   }
   if (pendingMemberIssues_(ss).length) throw new Error('ROSTER_CHANGED');
 }
 
 /** 新規設置または移行済みの親シートの補修。旧版からの切替は移行メニューだけで行う。 */
 function setupSheets() {
-  const { binding } = verifyInstaller_();
-  const updating = binding.mode === 'members';
-  if (!updating && binding.source !== 'new') {
-    throw new Error('MIGRATION_REQUIRED: 設定メニューから「移行前の点検（読取のみ）」を実行してください。');
-  }
-  // 初回の登録だけは bindInstaller_ 自身がロックを取得する。
-  if (binding.mode === 'unbound') bindInstaller_();
-
-  const ui = SpreadsheetApp.getUi();
-  const msgs = [];
-  const lock = acquireLock_();
+  const t = menuTranslator_();
   try {
-    const { ss, binding: current } = verifyInstaller_();
-    if (installerRecord_(current) !== installerRecord_(binding) || updating !== (current.mode === 'members')) {
-      throw new Error('IDENTITY_UNAVAILABLE');
+    const { binding } = verifyInstaller_();
+    const updating = binding.mode === 'members';
+    if (!updating && binding.source !== 'new') {
+      throw new Error('MIGRATION_REQUIRED');
     }
-    let configSheet = ss.getSheetByName(CONFIG_SHEET_NAME);
-    if (configSheet) configSheetFormat_(configSheet); // 旧キーの削除も列順の確認後に限る。
-    if (updating) {
-      // 更新では欠落した権限情報を空で作り直したり、設置者を再登録したりしない。
-      readMemberRoster_(ss);
-      readHotspotOwners_(ss);
-      removeLegacySettings_(ss);
-    } else {
-      checkNewTour_(ss);
-      prepareInstaller_('new');
-    }
+    // 初回の登録だけは bindInstaller_ 自身がロックを取得する。
+    if (binding.mode === 'unbound') bindInstaller_();
 
-    // ---- config シート ----
-    const configExisted = !!configSheet;
-    let configRepair;
-    if (!configSheet) {
-      configSheet = ss.insertSheet(CONFIG_SHEET_NAME);
-      configRepair = initializeConfigSheet_(configSheet);
-    } else {
-      configRepair = repairConfigSheet_(configSheet);
-    }
-    msgs.push(configExisted
-      ? '✅ 「config」シートの既存値を保持して不足項目と順序を補修しました。'
-      : '✅ 「config」シートを作成しました。');
-    if (configRepair.removedDuplicateKeys.length > 0) {
-      msgs.push('⚠️ configの重複基本項目を1行へ統合しました: ' + configRepair.removedDuplicateKeys.join(', '));
-    }
-    const hasOfficialHotspotFolder = !!(
-      getOfficialHotspotFolderId_() ||
-      getOfficialHotspotPhotoFolderId_() ||
-      getOfficialHotspotAudioFolderId_() ||
-      String(PropertiesService.getScriptProperties().getProperty(HOTSPOT_FOLDER_MIGRATION_STATE_KEY) || '').trim()
-    );
-    if (hasOfficialHotspotFolder) {
-      try {
-        const hotspotStructure = getHotspotFolderStructure_(true, configSheet);
-        msgs.push('✅ Hemisphere Hotspot/photos/audioの構成を検証・補修し、configのHOTSPOT_FOLDER_URLを同期しました。');
-        (hotspotStructure.warnings || []).forEach(function(warning) { msgs.push('⚠️ ' + warning); });
-      } catch (hotspotFolderError) {
-        msgs.push('⚠️ Hotspot添付フォルダ構成を安全に検証・移行できませんでした。既存データは置き換えていません。');
-        console.error(
-          'setupSheets Hotspotフォルダ検証・移行エラー:',
-          hotspotFolderError && hotspotFolderError.message ? hotspotFolderError.message : hotspotFolderError
-        );
+    const ui = SpreadsheetApp.getUi();
+    const msgs = [];
+    const lock = acquireLock_();
+    try {
+      const { ss, binding: current } = verifyInstaller_();
+      if (installerRecord_(current) !== installerRecord_(binding) || updating !== (current.mode === 'members')) {
+        throw new Error('IDENTITY_UNAVAILABLE');
       }
-    } else {
-      const emptyFolderSync = syncHotspotFolderUrlConfig_('', configSheet, null);
-      if (!emptyFolderSync.success) msgs.push('⚠️ ' + emptyFolderSync.warning);
-    }
-    const configRows = readConfigRows_(configSheet);
-
-    const studentReferenceRepair = repairStudentSheetUrlConfigFromProperty_(configSheet, configRows);
-    if (studentReferenceRepair.repaired) {
-      msgs.push('✅ 正式なSTUDENT_SHEET_IDからconfigのSTUDENT_SHEET_URLを修復しました。');
-    } else if (studentReferenceRepair.warning) {
-      msgs.push('⚠️ STUDENT_SHEET_URLの修復をスキップしました: ' + studentReferenceRepair.warning);
-    }
-
-    // ---- info シート ----
-    let infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
-    if (!infoSheet) {
-      infoSheet = ss.insertSheet(INFO_SHEET_NAME);
-      applyInfoSheetSchema_(infoSheet);
-      msgs.push('✅ 「info」シートを作成しました。');
-    } else {
-      const infoMigration = migrateSheetIfNeeded_(infoSheet);
-      if (infoMigration.warning) {
-        msgs.push('⚠️ ' + infoMigration.warning + ' 既存データは変更していません。');
+      let configSheet = ss.getSheetByName(CONFIG_SHEET_NAME);
+      if (configSheet) configSheetFormat_(configSheet); // 旧キーの削除も列順の確認後に限る。
+      if (updating) {
+        // 更新では欠落した権限情報を空で作り直したり、設置者を再登録したりしない。
+        readMemberRoster_(ss);
+        readHotspotOwners_(ss);
+        removeLegacySettings_(ss);
       } else {
-        msgs.push('✅ 「info」シートの既存行を保持してスキーマを確認・補修しました。');
+        checkNewTour_(ss);
+        prepareInstaller_('new');
       }
+
+      // ---- config シート ----
+      const configExisted = !!configSheet;
+      let configRepair;
+      if (!configSheet) {
+        configSheet = ss.insertSheet(CONFIG_SHEET_NAME);
+        configRepair = initializeConfigSheet_(configSheet);
+      } else {
+        configRepair = repairConfigSheet_(configSheet);
+      }
+      msgs.push(t(configExisted ? 'server.configRepaired' : 'server.configCreated'));
+      if (configRepair.removedDuplicateKeys.length > 0) {
+        msgs.push(t('server.configDuplicates', { keys: configRepair.removedDuplicateKeys.join(', ') }));
+      }
+      const hasOfficialHotspotFolder = !!(
+        getOfficialHotspotFolderId_() ||
+        getOfficialHotspotPhotoFolderId_() ||
+        getOfficialHotspotAudioFolderId_() ||
+        String(PropertiesService.getScriptProperties().getProperty(HOTSPOT_FOLDER_MIGRATION_STATE_KEY) || '').trim()
+      );
+      if (hasOfficialHotspotFolder) {
+        try {
+          const hotspotStructure = getHotspotFolderStructure_(true, configSheet);
+          msgs.push(t('server.foldersChecked'));
+          if (hotspotStructure.warnings && hotspotStructure.warnings.length) msgs.push(t('server.foldersKept'));
+        } catch (_) {
+          msgs.push(t('server.foldersFailed'));
+        }
+      } else {
+        const emptyFolderSync = syncHotspotFolderUrlConfig_('', configSheet, null);
+        if (!emptyFolderSync.success) msgs.push(t('server.folderSyncFailed'));
+      }
+      const configRows = readConfigRows_(configSheet);
+
+      const studentReferenceRepair = repairStudentSheetUrlConfigFromProperty_(configSheet, configRows);
+      if (studentReferenceRepair.repaired) {
+        msgs.push(t('server.studentRepaired'));
+      } else if (studentReferenceRepair.warning) {
+        msgs.push(t('server.studentSkipped'));
+      }
+
+      // ---- info シート ----
+      let infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
+      if (!infoSheet) {
+        infoSheet = ss.insertSheet(INFO_SHEET_NAME);
+        applyInfoSheetSchema_(infoSheet);
+        msgs.push(t('server.infoCreated'));
+      } else {
+        const infoMigration = migrateSheetIfNeeded_(infoSheet);
+        msgs.push(t(infoMigration.warning ? 'server.infoSkipped' : 'server.infoChecked'));
+      }
+
+      // ---- scenes シートとNORTH移行 ----
+      const scenesExisted = !!ss.getSheetByName(SCENES_SHEET_NAME);
+      const scenesSheet = getOrCreateScenesSheet_();
+      msgs.push(t(scenesExisted ? 'server.scenesChecked' : 'server.scenesCreated'));
+      const scenesDataRepair = repairScenesDataRows_(scenesSheet, t);
+      if (scenesDataRepair.moved > 0) {
+        msgs.push(t('server.scenesMoved', { count: scenesDataRepair.moved }));
+      } else if (scenesDataRepair.clearedRows > 0) {
+        msgs.push(t('server.scenesCleared'));
+      }
+      msgs.push(...scenesDataRepair.warnings);
+      const northMigration = migrateLegacyNorthOffsets_(configSheet, scenesSheet, configRows);
+      if (northMigration.migrated > 0) {
+        msgs.push(t('server.northMoved', { count: northMigration.migrated }));
+      }
+      for (const id of new Set(northMigration.warnings)) msgs.push(t(id));
+
+      if (updating) {
+        SpreadsheetApp.flush();
+      } else {
+        initializeMemberSheets_(ss, 'new');
+      }
+    } finally {
+      lock.releaseLock();
     }
 
-    // ---- scenes シートとNORTH移行 ----
-    const scenesExisted = !!ss.getSheetByName(SCENES_SHEET_NAME);
-    const scenesSheet = getOrCreateScenesSheet_();
-    msgs.push(scenesExisted
-      ? '✅ 「scenes」シートの不足ヘッダーを補修しました。'
-      : '✅ 「scenes」シートを作成しました。');
-    const scenesDataRepair = repairScenesDataRows_(scenesSheet);
-    if (scenesDataRepair.moved > 0) {
-      msgs.push('✅ scenesの実データ行を順序どおり上へ' + scenesDataRepair.moved + '件詰め直しました。');
-    } else if (scenesDataRepair.clearedRows > 0) {
-      msgs.push('✅ scenesの空行に残っていた未チェックFALSE値を安全に消去しました。');
-    }
-    scenesDataRepair.warnings.forEach(function(warning) { msgs.push('⚠️ ' + warning); });
-    const northMigration = migrateLegacyNorthOffsets_(configSheet, scenesSheet, configRows);
-    if (northMigration.migrated > 0) {
-      msgs.push('✅ configのNORTH_行をscenesへ' + northMigration.migrated + '件移行しました。');
-    }
-    northMigration.warnings.forEach(function(warning) { msgs.push('⚠️ ' + warning); });
-    if (northMigration.duplicateFileIds.length > 0) {
-      msgs.push('⚠️ scenesに重複ファイルIDがあります（自動削除していません）: ' + northMigration.duplicateFileIds.join(', '));
-    }
-
-    if (updating) {
-      SpreadsheetApp.flush();
-    } else {
-      initializeMemberSheets_(ss, 'new');
-    }
-  } finally {
-    lock.releaseLock();
+    // UI表示中にLockServiceのロックを保持しない。
+    ui.alert(t('server.setupComplete'), msgs.join('\n') + '\n\n' + t('server.setupNext'), ui.ButtonSet.OK);
+  } catch (error) {
+    throw installerFailure_(error, t, 'server.setupFailed');
   }
-
-  // UI表示中にLockServiceのロックを保持しない。
-  ui.alert(
-    '初期設定',
-    msgs.join('\n') + '\n\n' +
-    '次のステップ:\n' +
-    '① configのIMAGE_DRIVE_URLに画像のGoogleドライブURLを入力してください。\n' +
-    '② ホットスポットはinfo、画像単位設定はscenesに保存されます。',
-    ui.ButtonSet.OK
-  );
 }
