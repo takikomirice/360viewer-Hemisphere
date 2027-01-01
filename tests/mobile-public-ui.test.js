@@ -6,7 +6,7 @@ const test = require('node:test');
 const rootDir = path.resolve(__dirname, '..');
 const appPath = path.join(rootDir, 'App.html');
 const stylesPath = path.join(rootDir, 'Styles.html');
-const readmePath = path.join(rootDir, 'README.ja.md');
+const readmePath = path.join(rootDir, 'docs/guide.ja.md');
 
 function readApp() {
   return fs.readFileSync(appPath, 'utf8');
@@ -91,7 +91,7 @@ test('mobile public gyro hint is shown once and scoped to public viewing', () =>
   assert.match(app, /mobilePublicGyroHintShown/);
 });
 
-test('README documents mobile public viewing assumptions', () => {
+test('User guide documents mobile public viewing assumptions', () => {
   const readme = fs.readFileSync(readmePath, 'utf8');
 
   assert.match(readme, /スマホ閲覧/);
@@ -100,7 +100,7 @@ test('README documents mobile public viewing assumptions', () => {
   assert.match(readme, /QR形式/);
   assert.match(readme, /編集URLのQR化は想定していません/);
   assert.match(readme, /mode=public/);
-  const english = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
+  const english = fs.readFileSync(path.join(rootDir, 'docs/guide.md'), 'utf8');
   assert.match(english, /mobile viewing/i);
   assert.match(english, /public viewing.*mode=public/i);
   assert.match(english, /recommend a PC for editing/i);

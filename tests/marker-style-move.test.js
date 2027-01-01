@@ -10,8 +10,8 @@ const app = fs.readFileSync(path.join(rootDir, 'App.html'), 'utf8');
 const code = fs.readFileSync(path.join(rootDir, 'Code.js'), 'utf8');
 const index = fs.readFileSync(path.join(rootDir, 'Index.html'), 'utf8');
 const styles = fs.readFileSync(path.join(rootDir, 'Styles.html'), 'utf8');
-const readmeJa = fs.readFileSync(path.join(rootDir, 'README.ja.md'), 'utf8');
-const readmeEn = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
+const readmeJa = fs.readFileSync(path.join(rootDir, 'docs/guide.ja.md'), 'utf8');
+const readmeEn = fs.readFileSync(path.join(rootDir, 'docs/guide.md'), 'utf8');
 
 const EXPECTED_SHAPES = ['circle', 'square', 'diamond'];
 const EXPECTED_COLORS = ['blue', 'cyan', 'teal', 'green', 'lime', 'yellow', 'orange', 'red', 'pink', 'purple', 'gray', 'white'];

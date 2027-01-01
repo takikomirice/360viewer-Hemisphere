@@ -503,7 +503,11 @@ test('both guides link to each other and distinguish the base installation from 
     assert.match(setup, /Ja\.js.*Ja\.gs/);
     assert.match(setup, /Hemisphere → Set up or update/);
     assert.match(setup, /IMAGE_DRIVE_URL[\s\S]+WEB_APP_URL/);
-    assert.match(text, /--pack=none/);
-    assert.match(text, /--pack=ja/);
+    const guide = name === 'README.md' ? 'docs/guide.md' : 'docs/guide.ja.md';
+    assert.ok(text.includes('](' + guide + ')'), name + ' must link to its user guide');
+    const details = fs.readFileSync(path.join(rootDir, guide), 'utf8');
+    assert.match(details, /--pack=none/);
+    assert.match(details, /--pack=ja/);
+    assert.doesNotMatch(details, /EDIT_KEY|EDIT_URL|editKey=|__EDIT_TOKEN__|refreshEditToken/);
   }
 });

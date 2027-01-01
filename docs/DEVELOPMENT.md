@@ -32,7 +32,7 @@
 - `hotspotOwners` と `members` を照合し、`self` は本人の作品、`all` は作者を特定できる編集者の作品を許可する。`group` は本人の作品に加え、作成時の班と作者・操作者の現所属が同じ有効な班の作品を許可する。管理者作成・移行前・一括取込・作者不明・ID重複は管理者のみ。作者は移動・更新で変えない。`info` の14列に名簿や所有者情報を足さない。
 
 - `updateMember` と `updateGroup` の停止・再開は設定変更とは別に送る。`disabled` と所属・範囲や班名を同時に送ると、サーバーは書き込む前に `ROSTER_CHANGED` で拒否する。
-- 転校・退会時は原則として個人を停止する。保持期限などにより[名簿から削除](../README.ja.md#転校時の停止と名簿からの削除)した場合、`members` に対応する行がない作品は管理者だけが変更できる。`hotspotOwners` の作者IDを付け替えない。同じメールの再登録でも `commitMemberImport` は新しい `memberId` を発行する。
+- 転校・退会時は原則として個人を停止する。保持期限などにより[名簿から削除](guide.ja.md#転校時の停止と名簿からの削除)した場合、`members` に対応する行がない作品は管理者だけが変更できる。`hotspotOwners` の作者IDを付け替えない。同じメールの再登録でも `commitMemberImport` は新しい `memberId` を発行する。
 
 ## 拒否時の処理
 
@@ -113,3 +113,7 @@ Remove-Item Env:UI_HARNESS_PORT
 既定以外のポートの試験結果と HTML レポートは `output/playwright/<ポート番号>/` に出力する。診断画像の撮影は既存の固定ディレクトリを使うので、作業ツリーを分ける。通常はスキップする撮影用の試験は `UI_CAPTURE_PHASE=before` で `--grep "before diagnostics"`、`UI_CAPTURE_PHASE=after` で `--grep "after screenshots"` を指定し、`tests/browser/responsive-layout.spec.js` を個別に実行する。
 
 実画像の試験では Pannellum 2.5.6 の JS と CSS を照合する。手元にファイルがなければ試験中に CDN から取得する。オフラインで試す場合は、接続できる間に `scripts/progressive-images/prepare-browser-test.ps1` を実行しておく。
+
+## 過去の設計と検証記録
+
+[v4.0.0 時点の資料](https://github.com/takikomirice/360viewer-Hemisphere/tree/v4.0.0/docs)に、旧版の実装計画、試作画面、監査記録、性能の測定値と比較手順を保存しています。[配信診断の使い方](https://github.com/takikomirice/360viewer-Hemisphere/blob/v4.0.0/docs/google-progressive-delivery.md)と[段階配信の実験手順](https://github.com/takikomirice/360viewer-Hemisphere/blob/v4.0.0/docs/progressive-images-experiment.md)も参照できます。

@@ -6,7 +6,7 @@ const test = require('node:test');
 const rootDir = path.resolve(__dirname, '..');
 const codePath = path.join(rootDir, 'Code.js');
 const appPath = path.join(rootDir, 'App.html');
-const readmePath = path.join(rootDir, 'README.ja.md');
+const readmePath = path.join(rootDir, 'docs/guide.ja.md');
 
 function readCode() {
   return fs.readFileSync(codePath, 'utf8');
@@ -145,7 +145,7 @@ test('scene switching no longer waits on a fixed transition timeout before rende
   assert.doesNotMatch(loadSceneBody, /完全に暗転/);
 });
 
-test('README documents Phase 6 performance caching behavior', () => {
+test('User guide documents Phase 6 performance caching behavior', () => {
   const readme = fs.readFileSync(readmePath, 'utf8');
 
   assert.match(readme, /フォルダ一覧.*短時間キャッシュ/s);
@@ -155,7 +155,7 @@ test('README documents Phase 6 performance caching behavior', () => {
   assert.match(readme, /delivery=direct.*最速/s);
   assert.match(readme, /ページの再読み込みだけでは有効なサーバーキャッシュ/);
   assert.match(readme, /すぐに反映したい場合は「シーン一覧を更新」を押し、子フォルダならその後で開き直して/);
-  const english = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
+  const english = fs.readFileSync(path.join(rootDir, 'docs/guide.md'), 'utf8');
   assert.match(english, /folder listings.*cached.*five minutes/i);
   assert.match(english, /edits.*invalidate.*cache/i);
   assert.match(english, /cache.*hotspots/i);
