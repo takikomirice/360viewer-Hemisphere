@@ -69,8 +69,8 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 
 ### A　英語原本と任意パックの生成
 
-- [ ] `tests/i18n-catalog.test.js` を新設。`node --test tests/i18n-catalog.test.js` で重複ID、未知ID、空訳、閉じ忘れ、変数名・出現回数の不一致、片方だけの複数形、公式日本語の欠落を拒否する試験を先に作る。
-- [ ] `src/i18n/{common,view,edit,server}.{en,ja}.json` を機能別の `[id, text]` の配列にする。例は次のとおり。`server` はシート側だけで使う。Webに返すエラーの表示名は利用可能な画面側に置く。
+- [x] `tests/i18n-catalog.test.js` を新設。`node --test tests/i18n-catalog.test.js` で重複ID、未知ID、空訳、閉じ忘れ、変数名・出現回数の不一致、片方だけの複数形、公式日本語の欠落を拒否する試験を先に作る。
+- [x] `src/i18n/{common,view,edit,server}.{en,ja}.json` を機能別の `[id, text]` の配列にする。例は次のとおり。`server` はシート側だけで使う。Webに返すエラーの表示名は利用可能な画面側に置く。
 
 ```json
 [
@@ -86,8 +86,8 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 ]
 ```
 
-- [ ] `scripts/sync-i18n.js` と `package.json` に `npm run i18n:sync` と `npm run i18n:check`（`--check`）を追加。`scripts/build-app.js` から英語辞書を `Code.js` へ組み込み、直下の `Ja.js` に非公開関数 `hemisphereLanguagePack_()` を生成する。戻り値は `{language:'ja', label:'日本語', messages:[[id,text], ...]}`。`.gitattributes` で生成対象をLFに固定する。
-- [ ] A の作業ツリーで連続生成して差分ゼロ、手編集した生成物は検査失敗、`node --check Ja.js` は成功と確認する。音声ベンダーと画像配信コードの生成領域には触れない。
+- [x] `scripts/sync-i18n.js` と `package.json` に `npm run i18n:sync` と `npm run i18n:check`（`--check`）を追加。`scripts/build-app.js` から英語辞書を `Code.js` へ組み込み、直下の `Ja.js` に非公開関数 `hemisphereLanguagePack_()` を生成する。戻り値は `{language:'ja', label:'日本語', messages:[[id,text], ...]}`。`.gitattributes` で生成対象をLFに固定する。
+- [x] A の作業ツリーで連続生成して差分ゼロ、手編集した生成物は検査失敗、`node --check Ja.js` は成功と確認する。音声ベンダーと画像配信コードの生成領域には触れない。
 
 ### B　表示から独立した認証とシート処理
 
@@ -187,3 +187,4 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 - 工程0　[棚卸しと担当範囲](../../localization/coverage.md)に基準 SHA、権限、辞書と保存の境界、担当関数と切替入口を記載。[検証記録](../../reviews/english-first-i18n.md)に架空ツアーの測定条件と5回の実測値を記録。基準版には音声ファイルを読み込んで編集・添付する機能がある。マイクから直接録音する機能は見つからず、実機録音は未確認とする。
 - 工程0　npm ci 後に Node 638件、音声ベンダーと生成物、通常ブラウザ671件、別枠の撮影10件が成功。変更前の初期HTMLは685,338バイト、5回の起動中央値189.3ミリ秒、写真1件、RPC 2件。依存関係検査の警告は中・高各1件。
 - C　Orca hem-lang-c（GPT-6.3 Astra high、実行時一致）、de76453 → 9e369e2。変更前に配布の異常を見逃す4件と許可リスト1件、仮 Ja.js が対象外となることを確認。修正後は合成コピーで clasp status の7本・8本を照合、Node 643件成功。主担当が差分と統合後の配布・音声16件を確認。実物での復旧を含む検証は L で再実施する。
+- A　Orca hem-lang-a（GPT-6.3 Astra high、実行時一致）、de76453 → 5211310。辞書の新規25件と組立2件で変更前失敗。担当の全Node 663件成功。主担当が原本から再生成し、組立・辞書28件、連続生成一致、構文、A・C統合後のNode 668件と生成した Ja.js で7本・8本の照合に成功。音声・画像配信コードは差分なし。PowerShellの npm.ps1 が区切りを除去する環境では npm.cmd で --pack を渡す。L1 で案内する。
