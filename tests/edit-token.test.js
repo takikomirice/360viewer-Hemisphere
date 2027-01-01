@@ -63,6 +63,7 @@ function createConfigSheet(configValues = {}) {
   return {
     __rows: rows,
     getName() { return 'config'; },
+    getMaxRows() { return 1000; },
     getLastColumn() { return Math.max(...rows.map(row => row.length)); },
     getLastRow() {
       return rows.length;
