@@ -62,6 +62,7 @@ function createConfigSheet(configValues = {}) {
   return {
     __rows: rows,
     getName() { return 'config'; },
+    getLastColumn() { return Math.max(...rows.map(row => row.length)); },
     getLastRow() {
       return rows.length;
     },
@@ -423,6 +424,35 @@ test('same tab remains editable after six hours, next day and day 30 without cac
   session.activeEmail = '';
   assert.throws(() => gas.getAudioVendorBundle(payload), /IDENTITY_UNAVAILABLE/);
   assert.equal(html.__htmlFileReads.length, 3);
+});
+
+test('language preferences and a next-day visit preserve the actor, roster selection and confirmation', () => {
+  const { gas, session, roster } = createMemberApp({ ...seed, groups: [['blue', '青班', false]] });
+  const clock = createClock();
+  gas.Date = clock.Date;
+  let language = 'en';
+  gas.PropertiesService.getUserProperties = () => ({ getProperty: () => language });
+  session.getActiveUserLocale = () => language;
+  const owner = gas.getEditAccess_();
+  const selected = { __actor: owner.actorKey, emails: [student, 'second@example.test'], groupId: 'blue', scope: 'group' };
+  const preview = gas.previewMemberImport(selected);
+  language = 'ja';
+  clock.advance(24 * 3600000);
+  assert.deepEqual(gas.getEditAccess_(), owner);
+  assert.deepEqual(gas.previewMemberImport(selected), preview);
+  assert.deepEqual(roster.writes, []);
+  assert.equal(gas.commitMemberImport({ ...selected, confirmation: preview.confirmation }).added, 1);
+  assert.deepEqual(roster.writes[0].values[0].slice(1), ['second@example.test', 'blue', 'group', false]);
+  session.activeEmail = 'second@example.test';
+  const editor = gas.getEditAccess_();
+  assert.equal(editor.canEdit, true);
+  assert.equal(editor.canManage, false);
+  language = 'en';
+  clock.advance(24 * 3600000);
+  assert.deepEqual(gas.getEditAccess_(), editor);
+  assert.equal(gas.requireAction_('saveHotspot', { __actor: editor.actorKey }).groupId, 'blue');
+  assert.throws(() => gas.listMembers({ __actor: editor.actorKey }), /OWNER_ONLY/);
+  assert.equal(roster.writes.length, 1);
 });
 
 test('both guides and the page use the keyless edit entrance', () => {

@@ -5,17 +5,14 @@
 
 /** 設定シート名 */
 const CONFIG_SHEET_NAME = 'config';
-const CONFIG_HEADERS = ['設定項目', '値', '説明'];
+const CONFIG_HEADERS = ['Setting', 'Value', 'Description'];
+const CONFIG_HEADERS_JA = ['設定項目', '値', '説明'];
 const IMAGE_DRIVE_URL_CONFIG_KEY = 'IMAGE_DRIVE_URL';
-const IMAGE_DRIVE_URL_CONFIG_DESCRIPTION = '360度画像のGoogleドライブURL（単一ファイルまたはフォルダ）。共有設定を「リンクを知っている全員が閲覧可」にしてください。';
 const HOTSPOT_FOLDER_URL_CONFIG_KEY = 'HOTSPOT_FOLDER_URL';
-const HOTSPOT_FOLDER_URL_CONFIG_DESCRIPTION = 'ホットスポット添付ファイルの共通Google DriveフォルダURL。システムが自動設定します。';
 const HOTSPOT_PHOTO_FOLDER_URL_CONFIG_KEY = 'HOTSPOT_PHOTO_FOLDER_URL';
 const HOTSPOT_AUDIO_FOLDER_URL_CONFIG_KEY = 'HOTSPOT_AUDIO_FOLDER_URL';
 const STUDENT_SHEET_URL_CONFIG_KEY = 'STUDENT_SHEET_URL';
-const STUDENT_SHEET_URL_CONFIG_DESCRIPTION = 'ScriptPropertiesのSTUDENT_SHEET_IDに紐づく一括入力用スプシの表示URL（直接編集しても紐づき先は変わりません）。';
 const WEB_APP_URL_CONFIG_KEY = 'WEB_APP_URL';
-const WEB_APP_URL_CONFIG_DESCRIPTION = 'デプロイ済みWebアプリの /exec URLを直接入力します。共有URL・QR生成に使います。';
 const CONFIG_PRIMARY_KEYS = [
   IMAGE_DRIVE_URL_CONFIG_KEY,
   HOTSPOT_FOLDER_URL_CONFIG_KEY,
@@ -23,15 +20,22 @@ const CONFIG_PRIMARY_KEYS = [
   WEB_APP_URL_CONFIG_KEY
 ];
 const CONFIG_DESCRIPTIONS = {
-  IMAGE_DRIVE_URL: IMAGE_DRIVE_URL_CONFIG_DESCRIPTION,
-  HOTSPOT_FOLDER_URL: HOTSPOT_FOLDER_URL_CONFIG_DESCRIPTION,
-  STUDENT_SHEET_URL: STUDENT_SHEET_URL_CONFIG_DESCRIPTION,
-  WEB_APP_URL: WEB_APP_URL_CONFIG_DESCRIPTION
+  IMAGE_DRIVE_URL: 'Enter the Google Drive URL of a 360-degree image or folder. Give anyone with the link viewer access.',
+  HOTSPOT_FOLDER_URL: 'Hemisphere sets this Google Drive folder URL automatically for hotspot attachments.',
+  STUDENT_SHEET_URL: 'Bulk input spreadsheet URL. Editing this cell does not change the link stored in the STUDENT_SHEET_ID script property.',
+  WEB_APP_URL: 'Enter the deployed web app URL ending in /exec for sharing links and QR codes.'
+};
+const CONFIG_DESCRIPTIONS_JA = {
+  IMAGE_DRIVE_URL: '360度画像のGoogleドライブURL（単一ファイルまたはフォルダ）。共有設定を「リンクを知っている全員が閲覧可」にしてください。',
+  HOTSPOT_FOLDER_URL: 'ホットスポット添付ファイルの共通Google DriveフォルダURL。システムが自動設定します。',
+  STUDENT_SHEET_URL: 'ScriptPropertiesのSTUDENT_SHEET_IDに紐づく一括入力用スプシの表示URL（直接編集しても紐づき先は変わりません）。',
+  WEB_APP_URL: 'デプロイ済みWebアプリの /exec URLを直接入力します。共有URL・QR生成に使います。'
 };
 
 /** ホットスポット保存シート名 */
 const INFO_SHEET_NAME = 'info';
-const INFO_HEADERS = ['保存日時', '画像ID', 'ラベル', '説明', 'リンクURL', 'Pitch', 'Yaw', '形状', '色', 'アイコン', '写真ID', 'ジャンプ先ID', 'ID', '音声ID'];
+const INFO_HEADERS = ['Saved at', 'Image ID', 'Label', 'Description', 'Link URL', 'Pitch', 'Yaw', 'Shape', 'Color', 'Icon', 'Photo ID', 'Jump target ID', 'ID', 'Audio ID'];
+const INFO_HEADERS_JA = ['保存日時', '画像ID', 'ラベル', '説明', 'リンクURL', 'Pitch', 'Yaw', '形状', '色', 'アイコン', '写真ID', 'ジャンプ先ID', 'ID', '音声ID'];
 const HOTSPOT_FOLDER_ID_KEY = 'HOTSPOT_FOLDER_ID';
 const HOTSPOT_FOLDER_MIGRATION_STATE_KEY = 'HOTSPOT_FOLDER_MIGRATION_STATE';
 const HOTSPOT_FOLDER_MIGRATION_VERSION = 1;
@@ -79,7 +83,8 @@ const STUDENT_SHEET_ID_KEY = 'STUDENT_SHEET_ID';
 
 /** 一括入力用スプレッドシートのシート名 */
 const STUDENT_SHEET_NAME = 'シート1';
-const STUDENT_SHEET_HEADERS = ['No', '対象シーン', 'ラベル', '説明', 'リンクURL', '写真', 'ジャンプ先', '状態'];
+const STUDENT_SHEET_HEADERS = ['No', 'Target scene', 'Label', 'Description', 'Link URL', 'Photo', 'Jump target', 'Status'];
+const STUDENT_SHEET_HEADERS_JA = ['No', '対象シーン', 'ラベル', '説明', 'リンクURL', '写真', 'ジャンプ先', '状態'];
 
 /** シーン単位設定シート */
 const SCENES_SHEET_NAME = 'scenes';
@@ -140,6 +145,49 @@ function acquireLock_() {
 // @include members.js
 // @include classroom.js
 
+// 空文字を返す式は空欄ではない。未知の見出しとして補修対象から外す。
+function readSheetHeaders_(sheet, width) {
+  const range = sheet.getRange(1, 1, 1, width);
+  const cells = range.getValues()[0].map(cell => String(cell).trim());
+  if (!cells.includes('')) return cells;
+  const formulas = range.getFormulas()[0];
+  return cells.map((cell, index) => cell || formulas[index]);
+}
+
+// 見出しは共有データ。空欄を除いた全列が一つの言語・配列に一致した場合だけ補修する。
+function matchSheetHeaders_(current, english, japanese, allowBlanks, positions) {
+  const matches = [english, japanese].filter(function(headers) {
+    return current.every(function(cell, index) {
+      return (allowBlanks && !cell) || cell === headers[positions ? positions[index] : index];
+    });
+  });
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function fillSheetHeaders_(sheet, current, headers) {
+  if (!current.length) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    return;
+  }
+  headers.forEach(function(header, index) {
+    if (!current[index]) sheet.getRange(1, index + 1).setValue(header);
+  });
+}
+
+function readSheetFormat_(sheet, english, japanese, name) {
+  const width = sheet.getLastColumn();
+  const current = width ? readSheetHeaders_(sheet, Math.min(width, english.length)) : [];
+  const headers = width ? matchSheetHeaders_(current, english, japanese, true) : english;
+  if (!headers || width > english.length) throw new Error(name + 'シートのヘッダーが想定と異なります。');
+  return { current, headers };
+}
+
+function configSheetFormat_(sheet) {
+  const format = readSheetFormat_(sheet, CONFIG_HEADERS, CONFIG_HEADERS_JA, 'config');
+  format.descriptions = format.headers === CONFIG_HEADERS_JA ? CONFIG_DESCRIPTIONS_JA : CONFIG_DESCRIPTIONS;
+  return format;
+}
+
 /**
  * config シートに初期ヘッダーと基本行を作る。
  *
@@ -161,17 +209,12 @@ function readConfigRows_(sheet) {
 
   const range = sheet.getRange(2, 1, lastRow - 1, 3);
   const values = range.getValues();
-  let formulas = [];
-  try {
-    formulas = range.getFormulas();
-  } catch (e) {
-    formulas = values.map(function() { return ['', '', '']; });
-  }
+  const formulas = range.getFormulas();
 
   return values.map(function(row, index) {
     const rowFormulas = formulas[index] || [];
     const cells = row.map(function(value, columnIndex) {
-      return rowFormulas[columnIndex] || value;
+      return rowFormulas[columnIndex] || (typeof value === 'string' ? protectSceneDisplayNameForSheet_(value) : value);
     });
     return {
       rowNumber: index + 2,
@@ -188,19 +231,21 @@ function readConfigRows_(sheet) {
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @param {Array<Array<*>>} rows
+ * @param {Object=} format 同じ補修処理で確認済みの見出し情報
  */
-function writeConfigRows_(sheet, rows) {
+function writeConfigRows_(sheet, rows, format) {
+  const layout = format || configSheetFormat_(sheet);
   const previousLastRow = sheet.getLastRow();
+  fillSheetHeaders_(sheet, layout.current, layout.headers);
   sheet.getRange(1, 1, 1, CONFIG_HEADERS.length)
-    .setValues([CONFIG_HEADERS])
     .setFontWeight('bold')
     .setBackground('#E8F0FE');
 
-  if (previousLastRow > 1) {
-    sheet.getRange(2, 1, previousLastRow - 1, CONFIG_HEADERS.length).clearContent();
-  }
   if (rows.length > 0) {
     sheet.getRange(2, 1, rows.length, CONFIG_HEADERS.length).setValues(rows);
+  }
+  if (previousLastRow > rows.length + 1) {
+    sheet.getRange(rows.length + 2, 1, previousLastRow - rows.length - 1, CONFIG_HEADERS.length).clearContent();
   }
 
   sheet.setColumnWidth(1, 200);
@@ -216,6 +261,7 @@ function writeConfigRows_(sheet, rows) {
  * @returns {{ addedKeys:Array<string>, removedDuplicateKeys:Array<string> }}
  */
 function repairConfigSheet_(sheet) {
+  const format = configSheetFormat_(sheet);
   const existingRows = readConfigRows_(sheet);
   const addedKeys = [];
   const removedDuplicateKeys = [];
@@ -234,25 +280,25 @@ function repairConfigSheet_(sheet) {
 
     if (!selected) {
       addedKeys.push(key);
-      primaryRows.push([key, '', CONFIG_DESCRIPTIONS[key] || '']);
+      primaryRows.push([key, '', format.descriptions[key]]);
       return;
     }
 
     if (matches.length > 1) removedDuplicateKeys.push(key);
     primaryRows.push([
-      key,
+      selected.cells[0],
       selected.cells[1] == null ? '' : selected.cells[1],
-      String(selected.cells[2] || '').trim() ? selected.cells[2] : (CONFIG_DESCRIPTIONS[key] || '')
+      selected.cells[2] === '' ? format.descriptions[key] : selected.cells[2]
     ]);
   });
 
   const otherRows = existingRows
     .filter(function(row) {
-      return row.key && CONFIG_PRIMARY_KEYS.indexOf(row.key) === -1;
+      return CONFIG_PRIMARY_KEYS.indexOf(row.key) === -1 && row.cells.some(cell => cell !== '');
     })
     .map(function(row) { return row.cells.slice(0, CONFIG_HEADERS.length); });
 
-  writeConfigRows_(sheet, primaryRows.concat(otherRows));
+  writeConfigRows_(sheet, primaryRows.concat(otherRows), format);
   return { addedKeys: addedKeys, removedDuplicateKeys: removedDuplicateKeys };
 }
 
@@ -310,7 +356,7 @@ function findConfigSnapshotRow_(rows, key) {
  *
  * @param {string} key
  * @param {string} value
- * @param {string} description
+ * @param {string=} description 新規行だけに使用する説明
  */
 function setConfigValue_(key, value, description) {
   const sheet = getOrCreateConfigSheet_();
@@ -323,16 +369,19 @@ function setConfigValue_(key, value, description) {
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @param {string} key
  * @param {*} value
- * @param {string} description
+ * @param {string=} description 新規行だけに使用する説明
+ * @returns {string|undefined} 行を追加したときの説明。既存行は値だけを更新する。
  */
 function setConfigValueInSheet_(sheet, key, value, description) {
+  const format = configSheetFormat_(sheet);
+  fillSheetHeaders_(sheet, format.current, format.headers);
   const row = findConfigRow_(sheet, key);
   if (!row) {
-    sheet.appendRow([key, value, description || '']);
-    return;
+    const addedDescription = description || format.descriptions[key] || '';
+    sheet.appendRow([key, value, addedDescription]);
+    return addedDescription;
   }
   sheet.getRange(row, 2).setValue(value);
-  if (description) sheet.getRange(row, 3).setValue(description);
 }
 
 /** 正式なホットスポット添付フォルダIDから、人間向けDrive URLを生成する。 */
@@ -387,12 +436,7 @@ function syncHotspotFolderUrlConfig_(folderId, sheet, structure) {
   try {
     const configSheet = sheet || getOrCreateConfigSheet_();
     repairConfigSheet_(configSheet);
-    setConfigValueInSheet_(
-      configSheet,
-      HOTSPOT_FOLDER_URL_CONFIG_KEY,
-      url,
-      HOTSPOT_FOLDER_URL_CONFIG_DESCRIPTION
-    );
+    setConfigValueInSheet_(configSheet, HOTSPOT_FOLDER_URL_CONFIG_KEY, url);
     const cleanup = structure
       ? removeVerifiedLegacyHotspotFolderUrlRows_(configSheet, structure)
       : { removed: 0, warnings: [] };
@@ -4386,11 +4430,8 @@ function hasReadableInfoSheetSchema_(sheet) {
   if (!sheet) return false;
   const columns = sheet.getLastColumn();
   if (columns < ID_COL_INDEX + 1 || columns > INFO_HEADERS.length) return false;
-  const header = sheet.getRange(1, 1, 1, columns).getValues()[0];
-  for (let i = 0; i < columns; i++) {
-    if (String(header[i] || '').trim() !== INFO_HEADERS[i]) return false;
-  }
-  return true;
+  const header = readSheetHeaders_(sheet, columns);
+  return !!matchSheetHeaders_(header, INFO_HEADERS, INFO_HEADERS_JA, false);
 }
 
 /** 公開中のinfo関連付けと正式保存先が一致する音声だけをData URIで返す。 */
@@ -4720,6 +4761,19 @@ function deleteImageFile(payload) {
 //  内部ユーティリティ（クライアントから直接呼び出し不可）
 // ============================================================
 
+/** 連続する対象行だけをまとめ、間にある既存の値や式には書き込まない。 */
+function writeSelectedRows_(sheet, column, rows, valueForRow) {
+  for (let i = 0; i < rows.length;) {
+    const start = rows[i];
+    const values = [];
+    while (i < rows.length && rows[i] === start + values.length) {
+      values.push([valueForRow()]);
+      i++;
+    }
+    sheet.getRange(start, column, values.length, 1).setValues(values);
+  }
+}
+
 /**
  * 旧スキーマから現行スキーマへのマイグレーション。
  * ヘッダー行の列数に応じて必要な列を自動追加する。
@@ -4740,96 +4794,49 @@ function migrateSheetIfNeeded_(sheet, options) {
     return { migrated: false, warning: 'infoシートの列数が想定より多いため、自動補修しませんでした。' };
   }
 
-  const originalHeader = sheet.getRange(1, 1, 1, originalColumns).getValues()[0].map(function(value) {
-    return String(value || '').trim();
-  });
-  let migrated = false;
-
-  // v2→v3: [保存日時,画像ID,ラベル,説明,Pitch,Yaw,形状,色,アイコン] に
-  // 「リンクURL」列（5列目）を追加し、既存データを右へシフトする
-  if (originalColumns === 9) {
-    const headerRow = originalHeader;
-    const looksLikeOldSchema =
-      headerRow[0] === '保存日時' &&
-      headerRow[1] === '画像ID' &&
-      headerRow[2] === 'ラベル' &&
-      headerRow[3] === '説明' &&
-      headerRow[4] === 'Pitch' &&
-      headerRow[8] === 'アイコン';
-    if (looksLikeOldSchema) {
-      sheet.insertColumnAfter(4); // 5列目に「リンクURL」用の空列を挿入
-      migrated = true;
-    }
+  const current = readSheetHeaders_(sheet, originalColumns);
+  // 5列版には画像IDとリンクURLが、9列版にはリンクURLがない。挿入前に全列を照合する。
+  const positions = { 5: [0, 2, 3, 5, 6], 9: [0, 1, 2, 3, 5, 6, 7, 8, 9] }[originalColumns];
+  const headers = (positions || originalColumns >= 10) &&
+    matchSheetHeaders_(current, INFO_HEADERS, INFO_HEADERS_JA, !positions, positions);
+  if (!headers) {
+    return { migrated: false, warning: 'infoシートに未知または想定外のヘッダーがあるため、自動補修しませんでした。' };
   }
-
-  // 最初期5列: [保存日時,ラベル,説明,Pitch,Yaw]
-  // 画像ID列とリンクURL列の両方を挿入し、Pitch/Yawの位置を維持する。
-  const looksLikeFiveColumnSchema = originalColumns === 5 &&
-    originalHeader[0] === '保存日時' &&
-    originalHeader[1] === 'ラベル' &&
-    originalHeader[2] === '説明' &&
-    originalHeader[3] === 'Pitch' &&
-    originalHeader[4] === 'Yaw';
-  if (looksLikeFiveColumnSchema) {
-    sheet.insertColumnAfter(1); // 2列目: 画像ID
-    sheet.insertColumnAfter(4); // 5列目: リンクURL
-    migrated = true;
-
-    const lastRow = sheet.getLastRow();
-    const appConfig = getAppConfig_();
-    const legacyFileId = extractDriveFileId_(appConfig['IMAGE_DRIVE_URL'] || '') || '';
-
-    if (lastRow > 1 && legacyFileId) {
-      const imageIdRange = sheet.getRange(2, 2, lastRow - 1, 1);
-      const values = imageIdRange.getValues().map(function() {
-        return [legacyFileId];
-      });
-      imageIdRange.setValues(values);
-    }
-  }
-
-  // 既知旧スキーマでない場合は、現在の列位置と矛盾する非空ヘッダーを変更しない。
-  if (!migrated) {
-    for (let i = 0; i < originalHeader.length; i++) {
-      if (originalHeader[i] && originalHeader[i] !== INFO_HEADERS[i]) {
-        return {
-          migrated: false,
-          warning: 'infoシートに未知または想定外のヘッダーがあるため、自動補修しませんでした（' + (i + 1) + '列目）。'
-        };
-      }
-    }
-  }
-
-  if (sheet.getLastColumn() < targetColumns) {
-    sheet.insertColumnsAfter(sheet.getLastColumn(), targetColumns - sheet.getLastColumn());
-    migrated = true;
-  }
-
-  // ID列（13列目）が空の既存行に UUID を自動付与
   const lastRow = sheet.getLastRow();
-  let idsAdded = 0;
+  if (originalColumns === 5) {
+    const fileId = extractDriveFileId_(getAppConfig_().IMAGE_DRIVE_URL || '');
+    sheet.insertColumnAfter(1);
+    current.splice(1, 0, '');
+    if (lastRow > 1 && fileId) {
+      sheet.getRange(2, 2, lastRow - 1, 1).setValues(Array.from({ length: lastRow - 1 }, () => [fileId]));
+    }
+  }
+  if (positions) {
+    sheet.insertColumnAfter(4);
+    current.splice(4, 0, '');
+  }
+  if (current.length < targetColumns) {
+    sheet.insertColumnsAfter(current.length, targetColumns - current.length);
+  }
+
+  const missingIds = [];
   if (lastRow > 1) {
     const idRange = sheet.getRange(2, ID_COL_INDEX + 1, lastRow - 1, 1);
     const idValues = idRange.getValues();
-    let needsUpdate = false;
-    for (let i = 0; i < idValues.length; i++) {
-      if (!idValues[i][0]) {
-        idValues[i][0] = Utilities.getUuid();
-        needsUpdate = true;
-        idsAdded++;
-      }
-    }
-    if (needsUpdate) {
-      idRange.setValues(idValues);
+    if (idValues.some(row => row[0] === '')) {
+      const formulas = idRange.getFormulas();
+      idValues.forEach(function(row, index) {
+        if (row[0] === '' && !formulas[index][0]) missingIds.push(index + 2);
+      });
+      writeSelectedRows_(sheet, ID_COL_INDEX + 1, missingIds, () => Utilities.getUuid());
     }
   }
 
-  const schemaAlreadyCurrent = originalColumns === targetColumns &&
-    originalHeader.every(function(value, index) { return value === INFO_HEADERS[index]; });
-  if (!(options && options.preserveCurrentLayout && schemaAlreadyCurrent)) {
-    applyInfoSheetSchema_(sheet);
+  const migrated = originalColumns < targetColumns;
+  if (migrated || current.includes('') || !(options && options.preserveCurrentLayout)) {
+    applyInfoSheetSchema_(sheet, current, headers);
   }
-  return { migrated: migrated, idsAdded: idsAdded };
+  return { migrated: migrated, idsAdded: missingIds.length };
 }
 
 /**
@@ -4844,9 +4851,9 @@ function ensureInfoSheetSchema_(sheet) {
   return result;
 }
 
-function applyInfoSheetSchema_(sheet) {
+function applyInfoSheetSchema_(sheet, current = [], headers = INFO_HEADERS) {
+  fillSheetHeaders_(sheet, current, headers);
   sheet.getRange(1, 1, 1, INFO_HEADERS.length)
-    .setValues([INFO_HEADERS])
     .setFontWeight('bold')
     .setBackground('#E8F0FE');
   sheet.setColumnWidth(1, 180);
@@ -5245,31 +5252,16 @@ function getSpreadsheetMenuContainer_() {
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @param {boolean} repair
- * @returns {{ repaired:boolean }}
+ * @returns {{ repaired:boolean, headerLanguage:string }}
  */
 function ensureStudentSheetHeaders_(sheet, repair) {
-  const current = sheet.getRange(1, 1, 1, STUDENT_SHEET_HEADERS.length).getValues()[0];
-  let needsRepair = false;
-  for (let i = 0; i < STUDENT_SHEET_HEADERS.length; i++) {
-    const value = String(current[i] || '').trim();
-    if (!value) {
-      needsRepair = true;
-      continue;
-    }
-    if (value !== STUDENT_SHEET_HEADERS[i]) {
-      throw new Error('一括入力用シートのヘッダーが想定と異なります（' + (i + 1) + '列目）。');
-    }
-  }
-
+  const { current, headers } = readSheetFormat_(sheet, STUDENT_SHEET_HEADERS, STUDENT_SHEET_HEADERS_JA, '一括入力用');
+  const needsRepair = current.length < headers.length || current.includes('');
   if (needsRepair) {
     if (!repair) throw new Error('一括入力用シートに必要なヘッダーがありません。');
-    const repaired = current.slice();
-    for (let i = 0; i < STUDENT_SHEET_HEADERS.length; i++) {
-      if (!String(repaired[i] || '').trim()) repaired[i] = STUDENT_SHEET_HEADERS[i];
-    }
-    sheet.getRange(1, 1, 1, STUDENT_SHEET_HEADERS.length).setValues([repaired]);
+    fillSheetHeaders_(sheet, current, headers);
   }
-  return { repaired: needsRepair };
+  return { repaired: needsRepair, headerLanguage: headers === STUDENT_SHEET_HEADERS ? 'en' : 'ja' };
 }
 
 /**
@@ -5278,7 +5270,7 @@ function ensureStudentSheetHeaders_(sheet, repair) {
  * 正式IDから取得したURLをconfigの表示欄へ必ず再出力する。
  *
  * @param {{repairHeaders?:boolean}=} options
- * @returns {{id:string,spreadsheet:GoogleAppsScript.Spreadsheet.Spreadsheet,sheet:GoogleAppsScript.Spreadsheet.Sheet,repairedHeaders:boolean}}
+ * @returns {{id:string,spreadsheet:GoogleAppsScript.Spreadsheet.Spreadsheet,sheet:GoogleAppsScript.Spreadsheet.Sheet,repairedHeaders:boolean,headerLanguage:string}}
  */
 function getStudentSheetContext_(options) {
   const id = getStudentSheetId_();
@@ -5288,12 +5280,13 @@ function getStudentSheetContext_(options) {
   if (!sheet) throw new Error('一括入力用シート「' + STUDENT_SHEET_NAME + '」が見つかりません。');
   const headerResult = ensureStudentSheetHeaders_(sheet, !!(options && options.repairHeaders));
   const url = String(spreadsheet.getUrl() || '').trim();
-  setConfigValue_(STUDENT_SHEET_URL_CONFIG_KEY, url, STUDENT_SHEET_URL_CONFIG_DESCRIPTION);
+  setConfigValue_(STUDENT_SHEET_URL_CONFIG_KEY, url);
   return {
     id: id,
     url: url,
     spreadsheet: spreadsheet,
     sheet: sheet,
+    headerLanguage: headerResult.headerLanguage,
     repairedHeaders: headerResult.repaired
   };
 }
@@ -5309,7 +5302,7 @@ function saveStudentSheetReference_(id, url) {
   if (!normalizedId) throw new Error('一括入力用スプレッドシートIDを取得できません。');
   const normalizedUrl = String(url || '').trim() || ('https://docs.google.com/spreadsheets/d/' + normalizedId + '/edit');
   PropertiesService.getScriptProperties().setProperty(STUDENT_SHEET_ID_KEY, normalizedId);
-  setConfigValue_(STUDENT_SHEET_URL_CONFIG_KEY, normalizedUrl, STUDENT_SHEET_URL_CONFIG_DESCRIPTION);
+  setConfigValue_(STUDENT_SHEET_URL_CONFIG_KEY, normalizedUrl);
 }
 
 /**
@@ -5330,24 +5323,18 @@ function repairStudentSheetUrlConfigFromProperty_(configSheet, configRows) {
     const studentSheet = spreadsheet.getSheetByName(STUDENT_SHEET_NAME);
     if (!studentSheet) throw new Error('一括入力用シート「' + STUDENT_SHEET_NAME + '」が見つかりません。');
     const headerResult = ensureStudentSheetHeaders_(studentSheet, true);
-    setConfigValueInSheet_(
-      configSheet,
-      STUDENT_SHEET_URL_CONFIG_KEY,
-      spreadsheet.getUrl(),
-      STUDENT_SHEET_URL_CONFIG_DESCRIPTION
-    );
+    const url = spreadsheet.getUrl();
+    const description = setConfigValueInSheet_(configSheet, STUDENT_SHEET_URL_CONFIG_KEY, url);
     if (configRow) {
-      configRow.value = spreadsheet.getUrl();
-      configRow.cells[1] = spreadsheet.getUrl();
-      configRow.description = STUDENT_SHEET_URL_CONFIG_DESCRIPTION;
-      configRow.cells[2] = STUDENT_SHEET_URL_CONFIG_DESCRIPTION;
+      configRow.value = url;
+      configRow.cells[1] = url;
     } else {
       rows.push({
         rowNumber: configSheet.getLastRow(),
         key: STUDENT_SHEET_URL_CONFIG_KEY,
-        value: spreadsheet.getUrl(),
-        description: STUDENT_SHEET_URL_CONFIG_DESCRIPTION,
-        cells: [STUDENT_SHEET_URL_CONFIG_KEY, spreadsheet.getUrl(), STUDENT_SHEET_URL_CONFIG_DESCRIPTION]
+        value: url,
+        description: description,
+        cells: [STUDENT_SHEET_URL_CONFIG_KEY, url, description]
       });
     }
     return { repaired: true, repairedHeaders: headerResult.repaired };
@@ -5432,7 +5419,7 @@ function createStudentSheet_() {
   if (getStudentSheetId_()) {
     throw new Error('一括入力用スプシはすでに正式IDで紐づけられています。');
   }
-  const ss = SpreadsheetApp.create('一括入力用スプシ');
+  const ss = SpreadsheetApp.create('Hemisphere Bulk Input');
   // コンテナスプシと同じ親フォルダに移動
   const containerFile = DriveApp.getFileById(getAppSpreadsheet_().getId());
   const parentFolder = containerFile.getParents().next();
@@ -5579,8 +5566,8 @@ function updateStudentSheetDropdowns_(payload) {
 
 
 /**
- * 一括入力用スプレッドシートの未処理行（H列が「済」でない行）を読み込み、
- * info シートに一括追記する。追記後、対象行の H列を「済」に更新する。
+ * 一括入力用スプレッドシートの未処理行を info に一括追記する。
+ * H列は「済」「done」のどちらも完了とみなし、追記分だけ見出しに合わせて更新する。
  *
  * @param {{ __actor: string }} payload
  * @returns {{ success: boolean, count: number, error?: string }}
@@ -5681,27 +5668,17 @@ function importDataFromStudentSheet_(action, payload) {
     // 3. A〜H列を一括取得
     const data = studentSheet.getRange(2, 1, lastRow - 1, 8).getValues();
 
-    // 4. info シートを準備
-    const ss        = getAppSpreadsheet_();
-    let   infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
-    if (!infoSheet) {
-      infoSheet = ss.insertSheet(INFO_SHEET_NAME);
-      applyInfoSheetSchema_(infoSheet);
-    } else {
-      ensureInfoSheetSchema_(infoSheet);
-    }
-
     const now        = new Date();
     const infoRows   = [];
-    const targetIdxs = []; // 処理対象行の 0-based インデックス
+    const targetRows = [];
     const skippedRows = [];
 
-    // 5. フィルタリング＆info行配列の構築
+    // 4. フィルタリング＆info行配列の構築
     data.forEach(function(row, i) {
       const sceneName = String(row[1] || '').trim(); // B列: 対象シーン
       const status    = String(row[7] || '').trim(); // H列: 状態
 
-      if (!sceneName || status === '済') return;
+      if (!sceneName || status === '済' || status === 'done') return;
 
       const sceneId   = resolveUniqueImageId(sceneName);
       const label     = String(row[2] || '').trim();              // C列: ラベル
@@ -5736,7 +5713,7 @@ function importDataFromStudentSheet_(action, payload) {
         Utilities.getUuid(),
         ''
       ]);
-      targetIdxs.push(i);
+      targetRows.push(i + 2);
     });
 
     if (infoRows.length === 0) {
@@ -5750,15 +5727,21 @@ function importDataFromStudentSheet_(action, payload) {
       };
     }
 
-    // 6. info シート末尾に一括追記
+    // 5. 追加行がある場合だけ info の補修と追記を行う。
+    const ss = getAppSpreadsheet_();
+    let infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
+    if (!infoSheet) {
+      infoSheet = ss.insertSheet(INFO_SHEET_NAME);
+      applyInfoSheetSchema_(infoSheet);
+    } else {
+      ensureInfoSheetSchema_(infoSheet);
+    }
     const insertRow = infoSheet.getLastRow() + 1;
     infoSheet.getRange(insertRow, 1, infoRows.length, INFO_HEADERS.length).setValues(infoRows);
 
-    // 7. 外部シートのH列（状態）を「済」に一括更新
-    //    既存の状態値を保持しつつ対象行のみ上書きする
-    const statusCol = data.map(function(row) { return [String(row[7] || '')]; });
-    targetIdxs.forEach(function(i) { statusCol[i] = ['済']; });
-    studentSheet.getRange(2, 8, data.length, 1).setValues(statusCol);
+    // 6. 既存の完了セルや未処理の式は書き戻さない。
+    const done = studentContext.headerLanguage === 'en' ? 'done' : '済';
+    writeSelectedRows_(studentSheet, 8, targetRows, () => done);
 
     return {
       success: true,
