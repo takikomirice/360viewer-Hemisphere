@@ -266,7 +266,7 @@ for (const state of ['表示中', '応答待ち', '応答待ちで編集に復�
         response: { success: true, properties: { name: '原本.jpg', url: 'https://drive.google.com/file/d/original' } }
       };
     });
-    // 編集URLを開いた直後の閲覧時にもプロパティは利用できる。
+    // Properties remain available in view mode immediately after opening the edit URL.
     await page.locator('#scene-list-toggle').click();
     await page.locator('.scene-menu-button').first().click();
     await properties.click();

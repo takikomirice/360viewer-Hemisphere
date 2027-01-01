@@ -1,7 +1,7 @@
 /**
- * infoシートの画像キーを、現在のIMAGE_DRIVE_URLと実Driveの両方で検証する。
- * フォルダモードは登録scene IDだけ、単一画像モードは設定ファイルIDまたは
- * 後方互換の空文字キーだけを許可する。
+ * Check the image key in info against both the current IMAGE_DRIVE_URL and Drive.
+ * Folder mode allows only registered scene IDs. Single-image mode allows the configured file ID
+ * or an empty key for backward compatibility.
  *
  * @param {*} storageFileId
  * @returns {{storageFileId:string,actualFileId:string,rootFolderId:string,scene:Object|null,sceneType:string,file:Object}}
@@ -45,7 +45,7 @@ function getHotspotStorageContext_(storageFileId) {
   };
 }
 
-/** 公開loadHotspotsのnorthOffset対象とinfo格納キーの組み合わせを検証する。 */
+/** Validate the northOffset target and info storage key together for public loadHotspots calls. */
 function getHotspotReadContext_(fileId, hotspotFileId) {
   const northFileId = String(fileId || '').trim();
   const storage = getHotspotStorageContext_(hotspotFileId);
@@ -55,7 +55,7 @@ function getHotspotReadContext_(fileId, hotspotFileId) {
   return storage;
 }
 
-/** scene種別に応じてホットスポット座標を有限数・許可範囲へ限定する。 */
+/** Require finite hotspot coordinates within the range allowed for the scene type. */
 function normalizeHotspotCoordinates_(pitch, yaw, sceneType) {
   if (typeof pitch !== 'number' || typeof yaw !== 'number' ||
       !isFinite(pitch) || !isFinite(yaw)) {
@@ -70,7 +70,7 @@ function normalizeHotspotCoordinates_(pitch, yaw, sceneType) {
   return { pitch: pitch, yaw: yaw };
 }
 
-/** クライアントで座標を取得した時点の種別が、Lock内の正式種別と一致することを確認する。 */
+/** Under the lock, verify that the authoritative type matches the type used when the client captured the coordinates. */
 function assertHotspotSceneTypeUnchanged_(data, currentSceneType) {
   if (!data || !Object.prototype.hasOwnProperty.call(data, 'sceneType')) return;
   const requestedType = normalizeSceneType_(data.sceneType);
@@ -80,7 +80,7 @@ function assertHotspotSceneTypeUnchanged_(data, currentSceneType) {
   }
 }
 
-/** 写真・ジャンプ参照が同じ設定ルート内の登録画像を指すことを検証する。 */
+/** Verify that photos and jump destinations reference registered images under the same configured root. */
 function validateHotspotRelatedIds_(data, storageContext, allowedExistingPhotoId, allowedExistingAudioId) {
   const photoId = String(data && data.photoId || '').trim();
   const audioIdWasSpecified = !!(data && Object.prototype.hasOwnProperty.call(data, 'audioId'));
@@ -134,7 +134,7 @@ function validateHotspotRelatedIds_(data, storageContext, allowedExistingPhotoId
   return { photoId: photoId, audioId: audioId, jumpSceneId: jumpSceneId };
 }
 
-/** 保存・更新応答と実マーカー描画で共有する正規化ホットスポットを構築する。 */
+/** Build the normalized hotspot shared by save and update responses and marker rendering. */
 function buildNormalizedHotspot_(fileId, hotspotId, fields) {
   const data = fields || {};
   return {
@@ -154,7 +154,7 @@ function buildNormalizedHotspot_(fileId, hotspotId, fields) {
   };
 }
 
-/** infoに同じ写真IDの参照が残っているかを返す。 */
+/** Check whether info still references this photo ID. */
 function isHotspotPhotoReferenced_(photoId, sheet) {
   const targetId = String(photoId || '').trim();
   if (!targetId || !sheet || sheet.getLastRow() <= 1) return false;
@@ -164,7 +164,7 @@ function isHotspotPhotoReferenced_(photoId, sheet) {
   });
 }
 
-/** 未参照かつ正式添付フォルダ直下の写真だけをゴミ箱へ移す。 */
+/** Trash only unreferenced photos directly inside the designated attachment folder. */
 function cleanupOrphanedHotspotPhoto_(photoId, sheet) {
   const targetId = String(photoId || '').trim();
   if (!targetId) return { cleaned: false, reason: 'blank' };
@@ -180,7 +180,7 @@ function cleanupOrphanedHotspotPhoto_(photoId, sheet) {
   return { cleaned: true, fileId: targetId };
 }
 
-/** infoに同じ音声IDの参照が残っているかを返す。 */
+/** Check whether info still references this audio ID. */
 function isHotspotAudioReferenced_(audioId, sheet) {
   const targetId = String(audioId || '').trim();
   if (!targetId || !sheet || sheet.getLastRow() <= 1) return false;
@@ -190,7 +190,7 @@ function isHotspotAudioReferenced_(audioId, sheet) {
   });
 }
 
-/** 未参照かつ正式音声フォルダ直下の音声だけをゴミ箱へ移す。 */
+/** Trash only unreferenced audio files directly inside the designated audio folder. */
 function cleanupOrphanedHotspotAudio_(audioId, sheet) {
   const targetId = String(audioId || '').trim();
   if (!targetId) return { cleaned: false, reason: 'blank' };
@@ -203,7 +203,7 @@ function cleanupOrphanedHotspotAudio_(audioId, sheet) {
   return { cleaned: true, fileId: targetId };
 }
 
-/** 成功済み処理へ、破壊を伴わない後処理警告を重複なく追記する。 */
+/** Append unique warnings from non-destructive follow-up work to an otherwise successful result. */
 function addPartialSuccessWarning_(result, warning) {
   const normalizedWarning = String(warning || '').trim();
   if (!normalizedWarning) return result;
@@ -216,7 +216,7 @@ function addPartialSuccessWarning_(result, warning) {
   return result;
 }
 
-/** 添付フォルダconfigの保持警告を、保存成功応答へ重複なく引き継ぐ。 */
+/** Carry over warnings about preserved attachment folder settings once per successful save response. */
 function addHotspotFolderConfigWarnings_(result, configSync) {
   if (!configSync) return result;
   if (!configSync.success) addPartialSuccessWarning_(result, configSync.warning);
@@ -226,7 +226,7 @@ function addHotspotFolderConfigWarnings_(result, configSync) {
   return result;
 }
 
-/** info確定後の整理失敗をpartial successとして応答へ追記する。 */
+/** Report cleanup failures after committing info as partial success. */
 function addHotspotCleanupWarning_(result, error, action, attachmentType) {
   const attachmentLabel = attachmentType === 'audio' ? '添付音声' : '添付写真';
   const warning = action === 'delete'
@@ -237,7 +237,7 @@ function addHotspotCleanupWarning_(result, error, action, attachmentType) {
   return result;
 }
 
-/** info保存前に作成した添付を種別付きログで補償削除する。 */
+/** Use the log of attachment types to roll back files created before saving info. */
 function rollbackCreatedHotspotAttachment_(file, attachmentLabel) {
   if (!file) return true;
   const label = String(attachmentLabel || '添付ファイル');
@@ -258,7 +258,7 @@ function rollbackCreatedHotspotAudio_(file) {
   return rollbackCreatedHotspotAttachment_(file, '添付音声');
 }
 
-/** info保存前に作成した写真・音声をすべて補償削除し、全件成功したか返す。 */
+/** Roll back all photos and audio created before saving info and report whether every deletion succeeded. */
 function rollbackCreatedHotspotAttachments_(photoFile, audioFile) {
   let allRolledBack = true;
   if (photoFile && !rollbackCreatedHotspotPhoto_(photoFile)) allRolledBack = false;
@@ -266,7 +266,7 @@ function rollbackCreatedHotspotAttachments_(photoFile, audioFile) {
   return allRolledBack;
 }
 
-/** 書込の応答だけが失われた可能性がある。確定結果を読めない場合も添付を残す。 */
+/** The write may have succeeded despite a lost response. Keep attachments if the result cannot be read back. */
 function rollbackHotspotWrite_(sheet, photo, audio, pendingOwner) {
   try {
     SpreadsheetApp.flush();
@@ -288,19 +288,19 @@ function rollbackHotspotWrite_(sheet, photo, audio, pendingOwner) {
   }
 }
 
-/** 本人の権限、照合失敗、対象だけの拒否を画面側で区別できるようにする。 */
+/** Let the UI distinguish access denial, verification failure and denial for a specific target. */
 function rethrowHotspotAccessError_(error) {
   if (['ACCOUNT_CHANGED', 'IDENTITY_UNAVAILABLE', 'EDIT_FORBIDDEN', 'OWNER_ONLY',
        'ROSTER_CHANGED', 'ACCESS_CHECK_FAILED', 'HOTSPOT_UNAVAILABLE'].includes(error.message)) throw error;
 }
 
 /**
- * スプレッドシートに保存されている指定画像のホットスポットを返す。
- * シートが存在しない場合は空配列を返す。
- * 公開ビューからも呼ばれる。ホットスポットやDriveは変更しない。
- * northOffset はscenes/旧configを読み、未取得JPEGのXMP結果だけをscenesへキャッシュする。
+ * Return the hotspots stored in the spreadsheet for the requested image.
+ * Return an empty array if the sheet is missing.
+ * Public views also call this function. Leave hotspots and Drive unchanged.
+ * Read northOffset from scenes or legacy config. Cache only newly retrieved JPEG XMP results in scenes.
  *
- * @param {string|{fileId?:string,hotspotFileId?:string,__actor?:string}} request 単一画像では空の格納キーを使える。
+ * @param {string|{fileId?:string,hotspotFileId?:string,__actor?:string}} request Single-image mode accepts an empty storage key.
  * @returns {{ hotspots: Array, northOffset: number|null, editableIds?:string[] }}
  */
 function loadHotspots(request) {
@@ -326,8 +326,8 @@ function loadHotspots(request) {
 
   if (fileId) {
     try {
-      // フォルダ内の画像は上でDriveの実親・scenes登録・対象IDの一致まで検証済み。
-      // 単一画像はscenesに別途保存された方位設定も確認するため従来経路を使う。
+      // For folder images, the checks above already verified the Drive parent, scenes registration and target ID.
+      // Use the original path for single images to also check heading settings stored separately in scenes.
       const validatedNorthAccess = accessContext.rootFolderId ? {
         fileId: accessContext.actualFileId,
         allowed: normalizeSceneType_(accessContext.scene && accessContext.scene.type) === SCENE_TYPE_360,
@@ -406,8 +406,8 @@ function loadHotspots(request) {
 }
 
 /**
- * ホットスポットをスプレッドシートの最終行に追記保存する。
- * UUID を自動生成し、排他制御を行う。
+ * Append the hotspot to the spreadsheet.
+ * Generate a UUID automatically and serialize writes with a lock.
  *
  * @param {{ fileId:string, label:string, description:string, linkUrl?:string, pitch:number, yaw:number, markerShape?:string, markerColor?:string, markerIcon?:string, photoId?:string, jumpSceneId?:string }} data
  * @returns {{ success:boolean, id?:string, error?:string }}
@@ -493,7 +493,7 @@ function saveHotspot(data) {
       audioId: audioId
     });
 
-    // infoが見える時点で作者の記録も確定済みにする。
+    // Commit the author record before the info row becomes visible.
     pendingOwner = { sheet: owners.sheet, rowNumber: owners.rows.length + 2, id };
     owners.sheet.appendRow([id, actor.memberId, actor.groupId]);
     SpreadsheetApp.flush();
@@ -545,7 +545,7 @@ function saveHotspot(data) {
 
 
 /**
- * ホットスポットをスプレッドシートから削除する（UUID ベース）。
+ * Delete a hotspot from the spreadsheet by UUID.
  *
  * @param {{ id:string, fileId?:string }} payload
  * @returns {{ success: boolean, error?: string }}
@@ -575,7 +575,7 @@ function deleteHotspot(payload) {
       sheet.deleteRow(target.rowNumber);
       SpreadsheetApp.flush();
     } catch (error) {
-      // 応答が途切れても削除を再送せず、一意な対象が消えている場合だけ整理を続ける。
+      // Never retry deletion after a lost response. Continue cleanup only if the unique target is gone.
       SpreadsheetApp.flush();
       if (target.duplicate || readHotspotIds_(sheet).includes(hotspotId.trim())) throw error;
     }
@@ -610,10 +610,10 @@ function deleteHotspot(payload) {
 }
 
 /**
- * 指定UUIDのホットスポットをスプレッドシートで更新する。
+ * Update the hotspot with the specified UUID in the spreadsheet.
  *
  * @param {{ fileId:string, label:string, description:string, linkUrl?:string, pitch:number, yaw:number, markerShape?:string, markerColor?:string, markerIcon?:string, photoId?:string, jumpSceneId?:string }} data
- * @param {string} hotspotId  更新対象のホットスポット UUID
+ * @param {string} hotspotId  UUID of the hotspot to update
  * @returns {{ success: boolean, error?: string }}
  */
 function updateHotspot(data, hotspotId) {

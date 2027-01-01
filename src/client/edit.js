@@ -1,5 +1,5 @@
 // @section state
-var isEditMode      = false;  // 現在編集モードかどうか
+var isEditMode      = false;  // Whether edit mode is active
 var appMode         = String((document.body && document.body.getAttribute('data-app-mode')) || '');
 var actorKey        = String(window.__EDIT_ACCESS__ && window.__EDIT_ACCESS__.actorKey || '');
 var canEdit         = !!(appMode === 'edit' && actorKey && window.__EDIT_ACCESS__.canEdit);
@@ -9,7 +9,7 @@ var editableHotspotIds = new Set();
 function endEditAccess(rejectedWrite, code) {
   if (!canEdit) return;
   var drafting = isHotspotFormSessionActive() || hotspotMoveState.active || sceneSettingsOriginal;
-  // 送信中のフォームを閉じて別の下書きを開くと、保存ボタンの要求IDは解除される。
+  // Closing a form during submission and opening another draft releases the Save button's request ID.
   var draftPending = pendingEditWrites && (hotspotSaveUiRequestId || hotspotMoveState.saving || isSavingSceneSettings);
   canEdit = canManage = false;
   actorKey = '';
@@ -61,7 +61,7 @@ function runEditRequest(method, payload, extraArgs) {
   function checkAccess(error) {
     if (writing) pendingEditWrites--;
     if (!canEdit || actor !== actorKey) throw denied('EDIT_FORBIDDEN');
-    // GAS の例外には接頭辞が付く。表示文中の単語やファイル名は拒否コードとして扱わない。
+    // Apps Script prefixes exceptions. Ignore words in messages and filenames when matching rejection codes.
     var raw = error && (error.errorCode || error.code || error.message || error);
     var code = String(raw || '').trim().replace(/^(?:(?:ScriptError|Exception|Error):\s*)+/, '');
     if (code === 'CLASSROOM_UNAVAILABLE' || code === 'ROSTER_CHANGED') throw denied(code);
@@ -85,7 +85,7 @@ function runEditRequest(method, payload, extraArgs) {
   });
 }
 
-// 写真の読込中なども含む画面の待機状態とは分け、並べ替え・削除・名簿を含む送信済みの書き込みだけを数える。
+// Count only submitted writes, including reorders, deletions and roster changes. The UI can also be busy loading photos.
 var pendingEditWrites = 0;
 
 function bindEditText(node, id, prop) {
@@ -164,7 +164,7 @@ function updateAccessNotice() {
 }
 // @section mode
 // =============================================
-//  モード切り替え
+//  Switch modes
 // =============================================
 function isModeSwitchBusy() {
   return isSceneListBusy() || hotspotMoveState.active || !!sceneSettingsTargetId ||
@@ -223,7 +223,7 @@ function toggleMode(options) {
   isEditMode = !isEditMode;
   syncMemberControls();
   document.body.classList.toggle('edit-mode-active', isEditMode);
-  // 編集URLを開いた直後の閲覧時だけは写真のプロパティを確認できる。
+  // Allow photo properties in view mode only immediately after opening the edit URL.
   document.body.classList.toggle('preview-mode', canEdit && !isEditMode);
   if (!isEditMode) {
     finishSceneReorderDrag();
@@ -248,7 +248,7 @@ function toggleMode(options) {
   var uploadBtn = document.getElementById('upload-btn');
 
   if (isEditMode) {
-    // --- 編集モードへ ---
+    // --- Enter edit mode ---
     closeQuizModal({ restoreFocus: false });
     closePhotoLightbox({ restoreFocus: false });
     if (canManage && bulkInputGroup) bulkInputGroup.style.display = 'flex';
@@ -260,7 +260,7 @@ function toggleMode(options) {
     closeActiveInfoPopup({ restoreFocus: false });
     hideJumpTooltip();
   } else {
-    // --- 閲覧モードへ ---
+    // --- Enter view mode ---
     if (bulkInputGroup) bulkInputGroup.style.display = 'none';
     if (uploadBtn) uploadBtn.style.display = 'none';
     editBanner.classList.remove('visible');

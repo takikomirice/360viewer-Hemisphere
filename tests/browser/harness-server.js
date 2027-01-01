@@ -454,8 +454,8 @@ function browserHarnessBootstrap(options) {
       var pitch = 0;
       var hotspots = new Map();
 
-      // Pannellum 2.5.6のmergeConfigと同様に、scene設定へdefault、
-      // scene固有設定、トップレベル設定の順で適用する。
+      // Match Pannellum 2.5.6 mergeConfig by applying defaults first,
+      // then scene-specific settings, then top-level settings.
       function resolveSceneConfig(sceneId) {
         var resolved = {};
         if (initialConfig.default && typeof initialConfig.default === 'object') {

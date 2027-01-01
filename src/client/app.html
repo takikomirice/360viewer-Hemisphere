@@ -991,90 +991,90 @@
 
 <script>
 // =============================================
-//  状態変数
+//  State
 // =============================================
-var viewer          = null;   // Pannellumビューアインスタンス
+var viewer          = null;   // Pannellum viewer instance
 // @include edit.js:state
-var deliveryMode    = 'auto'; // 画像配信方式: 'direct' | 'auto' | 'base64'
-var initialSceneId  = '';     // URLパラメータ scene の初期表示シーンID
-var initialYaw      = null;   // URLパラメータ yaw の初期視点
-var initialPitch    = null;   // URLパラメータ pitch の初期視点
-var isGyroActive    = false;  // ジャイロ（DeviceOrientation）ON/OFF状態
+var deliveryMode    = 'auto'; // Image delivery mode: 'direct' | 'auto' | 'base64'
+var initialSceneId  = '';     // Initial scene ID from the scene URL parameter
+var initialYaw      = null;   // Initial yaw from the yaw URL parameter
+var initialPitch    = null;   // Initial pitch from the pitch URL parameter
+var isGyroActive    = false;  // Whether gyroscope control (DeviceOrientation) is on
 var gyroRequestGeneration = 0;
 var gyroPermissionPending = false;
-var appBaseUrl      = '';     // WebアプリのベースURL（共有URL生成用）
-var pendingPitch    = null;   // クリック地点のPitch（保存待ち）
-// 編集モード: ドラッグとクリックの判別用（ドラッグ後のclickでホットスポットを開かない）
+var appBaseUrl      = '';     // Base URL of the web app for generating share links
+var pendingPitch    = null;   // Pitch of the clicked point, pending save
+// Distinguish drags from clicks in edit mode so the click after a drag cannot open a hotspot.
 var EDIT_MODE_DRAG_THRESHOLD_PX = 5;
-var editModeDragStart   = null;   // mousedown時の { x, y } または null
-var editModeWasDragging = false;  // 直前にドラッグだった場合 true
-var pendingYaw      = null;   // クリック地点のYaw（保存待ち）
-var toastTimer      = null;   // トーストの自動非表示タイマー
-var allImages       = null;   // フォルダモード時の全画像リスト {id, name, imageUrl}
-var displayedSceneImages = null; // 別フォルダを閲覧中も表示中の写真が属する一覧を保持
-var homeImageId     = null;   // scenesでホーム設定されたルート画像のファイルID
-var folderStack     = [];     // サブフォルダナビゲーション用スタック [{id, name, items}]
-var pendingSceneListRequest = null; // 子フォルダ取得・ルート更新の応答を識別する
-var folderCacheEnabled = true; // folderCache=0 で閲覧時も毎回同期
+var editModeDragStart   = null;   // Mouse position { x, y } on mousedown, or null
+var editModeWasDragging = false;  // True if the last gesture was a drag
+var pendingYaw      = null;   // Yaw of the clicked point, pending save
+var toastTimer      = null;   // Timer for hiding the toast
+var allImages       = null;   // All images in folder mode, each with {id, name, imageUrl}
+var displayedSceneImages = null; // Keep the list containing the displayed photo while browsing other folders
+var homeImageId     = null;   // File ID of the root image marked as home in scenes
+var folderStack     = [];     // Subfolder navigation stack [{id, name, items}]
+var pendingSceneListRequest = null; // Identify responses to subfolder requests and root refreshes
+var folderCacheEnabled = true; // Set folderCache=0 to sync on every request even in view mode
 var foldersRefreshedAfterManualRefresh = null;
-var rootFolderId    = null;   // ルートフォルダのDrive ID
-var currentFileId   = null;   // 現在表示中の画像ファイルID
-var previousSceneId = null;   // ジャンプ前のシーンID（振り返り視点計算用）
-var isSwitching     = false;  // シーン切替中フラグ（二重クリック防止）
-var imageQualityMode = 'fast'; // 画質モード: 'fast'(=w4096) | 'high'(=s0)
-// 互換表示の再転送を抑制。永続ストレージには保存せず、容量と保持時間を制限する。
+var rootFolderId    = null;   // Drive ID of the root folder
+var currentFileId   = null;   // File ID of the displayed image
+var previousSceneId = null;   // Scene ID before the jump, used to calculate the view looking back
+var isSwitching     = false;  // Block double clicks during scene transitions
+var imageQualityMode = 'fast'; // Image quality: 'fast' (w4096) | 'high' (s0)
+// Avoid repeat transfers in compatibility mode. Limit cache size and lifetime and keep it in memory only.
 var BASE64_IMAGE_CACHE_MAX_ENTRIES = 3;
 var BASE64_IMAGE_CACHE_MAX_CHARS = 32 * 1024 * 1024;
 var BASE64_IMAGE_CACHE_TTL_MS = 5 * 60 * 1000;
 var base64ImageCache = new Map();
 var base64ImageRequests = new Map();
-var loadPollInterval = null;  // Pannellum loadイベントのポーリングインターバル
-var isRefreshingSceneList = false; // シーン一覧の再取得中かどうか
-var hotspotFolderOpenPending = false; // 共通Hotspotフォルダ取得APIの応答待ちかどうか
+var loadPollInterval = null;  // Polling interval for the Pannellum load event
+var isRefreshingSceneList = false; // Whether the scene list is refreshing
+var hotspotFolderOpenPending = false; // Whether a request for the shared hotspot folder is pending
 var sceneNavigationReturnFocus = null;
 var sceneThumbnailGeneration = 0;
 var sceneThumbnailObserver = null;
 var sceneThumbnailCache = new Map();
-var sceneThumbnailDirectEnabled = true; // thumbnailDelivery=gas で従来方式と比較可能
+var sceneThumbnailDirectEnabled = true; // Set thumbnailDelivery=gas to compare with the original delivery method
 var sceneThumbnailActive = 0;
 var sceneThumbnailResume = null;
 var scenePrefetchTimer = null;
 var scenePrefetchActive = false;
 var scenePrefetchGeneration = 0;
-var sceneContextTargetId = null; // 右クリック対象のシーンID
+var sceneContextTargetId = null; // Scene ID targeted by the context menu
 var sceneContextReturnFocus = null;
-var sceneSettingsTargetId = null; // 設定モーダル対象のシーンID
-var sceneSettingsOriginal = null; // 設定保存前の正規化済みシーン
-var sceneSettingsReturnFocusId = null; // モーダル終了後にフォーカスを戻すシーンID
-var isSavingSceneSettings = false; // 設定保存の二重送信防止
-var pendingSceneWrites = 0; // 写真の追加・削除、ホーム設定、一括入力の応答待ち
-var completedUploadCount = 0; // 現在の一括アップロードで保存が確認できた枚数
+var sceneSettingsTargetId = null; // Scene ID for the settings dialog
+var sceneSettingsOriginal = null; // Normalized scene before saving settings
+var sceneSettingsReturnFocusId = null; // Scene ID to restore focus to when the dialog closes
+var isSavingSceneSettings = false; // Prevent duplicate settings submissions
+var pendingSceneWrites = 0; // Pending photo addition, deletion, home change or bulk input request
+var completedUploadCount = 0; // Number of confirmed saves in the current batch upload
 var pendingSceneDeleteId = '';
 var pendingImportSceneId = '';
-var sceneSettingsRequestGeneration = 0; // 古い設定取得応答を破棄する世代番号
+var sceneSettingsRequestGeneration = 0; // Generation counter for discarding stale settings responses
 var scenePropertiesRequestGeneration = 0;
-var sceneLoadGeneration = 0; // 同一IDの再読込も含め古い表示応答を破棄する世代番号
+var sceneLoadGeneration = 0; // Generation counter for discarding stale view responses, including reloads of the same ID
 var appStartupPerformance = { startedAt: scenePerformanceNow_(), configStart: null, configEnd: null, finished: false };
-var sceneDisplayReady = false; // 現在のシーン画像が操作可能な状態まで読み込まれたか
-var sceneControlsAvailable = false; // 初回表示後は切替・失敗中も操作ボタンの配置を保つ
-var sceneGyroAvailable = false; // ビューア再生成中も直前に確認した対応状況を保つ
+var sceneDisplayReady = false; // Whether the current scene is ready for interaction
+var sceneControlsAvailable = false; // Keep controls in place during transitions and failures after the first render
+var sceneGyroAvailable = false; // Keep the last known support status while rebuilding the viewer
 var sceneReorderState = {
   draggedId: '',
   saving: false,
   requestGeneration: 0,
   suppressInteractionUntil: 0
 };
-var hotspotMutationGeneration = 0; // 通常保存・更新・削除の要求ID採番
-var pendingHotspotMutationRequests = {}; // 応答待ちの通常CRUD（要求ID → 要求情報）
-var hotspotSaveUiRequestId = 0; // 保存ボタンを占有している要求ID
-var isPanning       = false;  // 視点移動中かどうか
-var editingHotspot       = null;  // 編集中のホットスポットargs（nullなら新規）
+var hotspotMutationGeneration = 0; // Request ID counter for regular saves, updates and deletions
+var pendingHotspotMutationRequests = {}; // Pending CRUD operations (request ID to request details)
+var hotspotSaveUiRequestId = 0; // ID of the request holding the Save button
+var isPanning       = false;  // Whether the view is moving
+var editingHotspot       = null;  // Hotspot arguments being edited, or null for a new hotspot
 var currentPopupMode     = null;  // 'type' | 'info' | 'jump'
-var hotspotContextTarget = null;  // 右クリック対象のホットスポットargs
-var hotspotContextTargetElement = null; // 右クリック対象の実マーカーDOM
-var suppressNextPanoramaClick = false; // メニュー操作直後のクリック貫通を抑止
-var isMovingHotspot = false;      // 既存処理との互換用。hotspotMoveState.active と同期する
-var movingHotspotTarget = null;   // 既存処理との互換用。hotspotMoveState.target と同期する
+var hotspotContextTarget = null;  // Hotspot arguments targeted by the context menu
+var hotspotContextTargetElement = null; // Marker DOM node targeted by the context menu
+var suppressNextPanoramaClick = false; // Prevent clicks from passing through immediately after a menu action
+var isMovingHotspot = false;      // Keep in sync with hotspotMoveState.active for compatibility
+var movingHotspotTarget = null;   // Keep in sync with hotspotMoveState.target for compatibility
 var hotspotMoveState = {
   active: false,
   target: null,
@@ -1089,7 +1089,7 @@ var hotspotMoveState = {
   mode2D: false,
   listenersAttached: false
 };
-// フォーム内の仮マーカー。メニューから即時保存する hotspotMoveState とは独立。
+// The form's temporary marker is independent of hotspotMoveState, which saves menu moves immediately.
 var hotspotPositionHistory = [];
 var hotspotPositionIndex = -1;
 var hotspotDraftState = {
@@ -1169,11 +1169,11 @@ var hotspotAudioRequestGeneration = 0;
 var HOTSPOT_AUDIO_CACHE_LIMIT = 2;
 var HOTSPOT_AUDIO_PREFETCH_DELAY_MS = 150;
 var HOTSPOT_FORM_GUARD_MESSAGE = 'edit.guard';
-var photoCache           = {};    // 写真データURIのキャッシュ {fileId|hotspotId|photoId: dataUri}
+var photoCache           = {};    // Photo data URI cache {fileId|hotspotId|photoId: dataUri}
 var photoCacheOrder = [];
 var photoInFlight = {};
-var hotspotPrefetchEnabled = true; // hotspotPrefetch=0 で比較用に無効化
-var mediaWarmupEnabled = true; // mediaWarmup=0 でシーン間再利用・並行先読みを比較
+var hotspotPrefetchEnabled = true; // Set hotspotPrefetch=0 to disable prefetching for comparison
+var mediaWarmupEnabled = true; // Set mediaWarmup=0 to compare behavior without cross-scene reuse and parallel prefetching
 var hotspotMediaCacheExpires = {};
 var HOTSPOT_MEDIA_CACHE_TTL_MS = 5 * 60 * 1000;
 var hotspotMediaPrefetchTimer = null;
@@ -1200,13 +1200,13 @@ var hotspotCacheExpiresByFileId = {};
 var hotspotRequestsByFileId = {};
 var HOTSPOT_CACHE_TTL_MS = 5 * 60 * 1000;
 var HOTSPOT_CACHE_MAX_ENTRIES = 50;
-var sceneMetadataPrefetchEnabled = true; // metadataPrefetch=0 で比較用に無効化
+var sceneMetadataPrefetchEnabled = true; // Set metadataPrefetch=0 to disable prefetching for comparison
 var sceneMetadataPrefetchGeneration = 0;
 var sceneMetadataPrefetchTimer = null;
 var sceneMetadataPrefetchActive = 0;
 var sceneMetadataPrefetchResume = null;
 var sceneMetadataPrefetchPriority = [];
-var activeJumpTooltip    = null;  // 表示中のジャンプツールチップ要素
+var activeJumpTooltip    = null;  // Visible jump tooltip element
 var DEFAULT_MARKER_SHAPE = 'circle';
 var DEFAULT_MARKER_COLOR = 'blue';
 var DEFAULT_MARKER_ICON = 'info';
@@ -1270,8 +1270,8 @@ var MARKER_ICON_SVGS = {
 var lastMarkerShape = DEFAULT_MARKER_SHAPE;
 var lastMarkerColor = DEFAULT_MARKER_COLOR;
 var lastMarkerIcon = DEFAULT_MARKER_ICON;
-var is2DMode = false;          // 現在2D平面マップモードかどうか
-var current2DHotspots = [];    // 2Dモード時の現在のホットスポット一覧
+var is2DMode = false;          // Whether the viewer is showing a 2D map
+var current2DHotspots = [];    // Current hotspots in 2D mode
 var IMAGE_LOAD_TIMEOUT_MS = 30000;
 var DIRECT_FALLBACK_TIMEOUT_MS = 8000;
 var DIRECT_IMAGE_PRELOAD_TIMEOUT_MS = 4000;
@@ -1316,7 +1316,7 @@ function applyTheme(theme, persist) {
     try {
       if (window.localStorage) window.localStorage.setItem(THEME_STORAGE_KEY, normalized);
     } catch (e) {
-      // 埋め込み先でストレージが無効でも、現在のページにはテーマを適用する。
+      // Apply the theme to this page even if the embedding site blocks storage.
     }
   }
   syncThemeToggleButton(normalized);
@@ -1899,7 +1899,7 @@ function updateShareQrPanel(url, format) {
 }
 
 // =============================================
-//  初期化: ページ読み込み後にGASからデータ取得
+//  Fetch data from Apps Script after the page loads
 // =============================================
 window.addEventListener('load', function () {
   document.addEventListener('visibilitychange', function () {
@@ -1920,11 +1920,11 @@ window.addEventListener('load', function () {
   }
   initializeHotspotPopupViewportTracking();
   initializePhotoLightbox();
-  updateQualityToggleBtn(); // 初期ラベルを設定（デフォルト: 速度優先）
+  updateQualityToggleBtn(); // Set the initial label for the default fast mode
   var panoramaEl = document.getElementById('panorama');
   panoramaEl.addEventListener('wheel', hideJumpTooltip, { passive: true });
   document.addEventListener('pointerdown', function (evt) {
-    // 写真からマーカーや操作部へ移るときだけ、修飾キーによるズームの慣性を止める。
+    // Stop modifier-key zoom inertia only when moving from the photo to a marker or control.
     if ((evt.ctrlKey || evt.shiftKey) && !is2DMode && viewer && viewer.stopMovement &&
         (!panoramaEl.contains(evt.target) || evt.target.closest('.hs-marker'))) viewer.stopMovement();
   }, true);
@@ -1973,15 +1973,15 @@ window.addEventListener('load', function () {
   window.addEventListener('resize', closeSceneContextMenu);
   window.addEventListener('resize', updateViewingModeClasses);
 
-  // ---- クイズモーダル: フリップ / クローズ ----
+  // ---- Flip or close the quiz dialog ----
   (function () {
     var overlay  = document.getElementById('quiz-modal-overlay');
     var card     = document.getElementById('quiz-card');
     var closeBtn = document.getElementById('quiz-modal-close');
 
-    // カードクリックでフリップ（裏面のリンクは除外）
+    // Click the card to flip it, except for links on the back
     card.addEventListener('click', function (evt) {
-      if (evt.target.closest('#quiz-card-link')) return; // リンクはそのまま遷移
+      if (evt.target.closest('#quiz-card-link')) return; // Follow links normally
       toggleQuizAnswer();
     });
     document.getElementById('quiz-flip-button').addEventListener('click', toggleQuizAnswer);
@@ -2006,10 +2006,10 @@ window.addEventListener('load', function () {
       }
     });
 
-    // ×ボタンで閉じる
+    // Close with the × button
     closeBtn.addEventListener('click', closeQuizModal);
 
-    // オーバーレイ背景クリックで閉じる（カード本体以外）
+    // Close when clicking the backdrop outside the card
     overlay.addEventListener('click', function (evt) {
       if (!evt.target.closest('.quiz-card-container') && !evt.target.closest('#quiz-modal-close')) {
         closeQuizModal();
@@ -2088,7 +2088,7 @@ function teardownHotspotFormForPageExit() {
 }
 
 /**
- * 設定取得後: フォルダモードと単一画像モードを振り分ける
+ * Choose folder or single-image mode after loading settings
  */
 function loadSingleImageScene(config) {
   prepareHotspotMediaForSceneChange();
@@ -2367,7 +2367,7 @@ function syncSceneNavigation() {
 }
 
 /**
- * scenes の明示種別を優先し、空の旧データだけファイル名タグへフォールバックする。
+ * Prefer the explicit type in scenes. Use filename tags only for legacy rows with an empty type.
  */
 function getExplicitSceneType(image) {
   var explicitType = String(
@@ -2379,7 +2379,7 @@ function getExplicitSceneType(image) {
   return legacyName.indexOf('[2D]') !== -1 ? '2D' : '360';
 }
 
-/** Drive/scenes名から、表示時だけ最後の対応画像拡張子を取り除く。 */
+/** Strip the final supported image extension from Drive or scenes names for display only. */
 function getSceneDisplayName(sceneOrName) {
   var storedName = sceneOrName;
   if (sceneOrName && typeof sceneOrName === 'object') {
@@ -2388,7 +2388,7 @@ function getSceneDisplayName(sceneOrName) {
   return String(storedName == null ? '' : storedName).replace(/\.(?:jpe?g|png|gif|webp)$/i, '');
 }
 
-/** scenes から返されたホーム値だけを真偽値へ正規化する。 */
+/** Convert only home values returned by scenes to booleans. */
 function isSceneHome(image) {
   if (!image) return false;
   if (image.isHome === true || image.isHome === 1) return true;
@@ -2396,14 +2396,14 @@ function isSceneHome(image) {
   return value === 'true' || value === '1' || value === 'yes';
 }
 
-/** 対象シーンが設定済みルートフォルダ直下か判定する。 */
+/** Check whether the scene is a direct child of the configured root folder. */
 function isRootSceneItem(image) {
   if (!image || image.type === 'folder') return false;
   if (image.isRootScene === true) return true;
   return !!rootFolderId && String(image.parentFolderId || '') === String(rootFolderId);
 }
 
-/** scenesのホームを優先し、未設定時だけ現在の安定順で最初の画像を返す。 */
+/** Use the home image from scenes or, if unset, the first image in the current stable order. */
 function findHomeSceneImage(images) {
   if (!Array.isArray(images)) return null;
   var firstImage = null;
@@ -2416,7 +2416,7 @@ function findHomeSceneImage(images) {
   return firstImage;
 }
 
-/** ルート一覧の更新・削除・アップロード後にホームIDとボタン表示を揃える。 */
+/** Sync the home ID and button state after a root list refresh, deletion or upload. */
 function updateRootHomeImageId() {
   if (folderStack.length > 0) return getSceneImageById(homeImageId);
   var homeImage = findHomeSceneImage(allImages);
@@ -2425,7 +2425,7 @@ function updateRootHomeImageId() {
   return homeImage;
 }
 
-/** フォルダを先頭に保ち、画像は scenes 表示順と安定フォールバックで比較する。 */
+/** List folders first. Sort images by the display order in scenes with a stable fallback. */
 function compareSceneListItems(left, right) {
   var leftIsFolder = !!(left && left.type === 'folder');
   var rightIsFolder = !!(right && right.type === 'folder');
@@ -2670,12 +2670,12 @@ function onConfigLoaded(config) {
   rootFolderId = config.rootFolderId || null;
 
   if (Array.isArray(config.images)) {
-    // フォルダモード: サイドバーを構築し、ホーム画像を初期ロード
+    // Build the sidebar and load the home image in folder mode
     allImages = sortSceneListItems(config.images);
     currentFileId = null;
     buildSceneSidebar(allImages);
 
-    // scenesのホームを優先し、未設定時だけ先頭画像へフォールバック
+    // Use the home image from scenes, falling back to the first image only if unset
     var homeImg = updateRootHomeImageId();
 
     var hasImageItems = !!homeImg;
@@ -2694,7 +2694,7 @@ function onConfigLoaded(config) {
       loadScene(startImg, initialViewYaw, initialViewPitch);
     }
   } else if (config.imageUrl) {
-    // 単一画像モード（後方互換）
+    // Single-image mode for backward compatibility
     loadSingleImageScene(config);
   } else {
     showLoadError(() => I18n.t('view.noImage'));
@@ -2839,7 +2839,7 @@ function buildSceneSidebar(images) {
   clearTimeout(scenePrefetchTimer);
   list.innerHTML = '';
 
-  // 「戻る」ボタンの表示切替
+  // Toggle the Back button
   if (backBtn) {
     if (folderStack.length > 0) {
       backBtn.classList.add('visible');
@@ -2851,7 +2851,7 @@ function buildSceneSidebar(images) {
   var photoIndex = 0;
   images.forEach(function (img) {
     if (img.type === 'folder') {
-      // ---- サブフォルダアイテム ----
+      // ---- Subfolder entries ----
       var folderEl = document.createElement('div');
       folderEl.className = 'scene-folder-item';
       folderEl.tabIndex = 0;
@@ -2874,7 +2874,7 @@ function buildSceneSidebar(images) {
       });
       list.appendChild(folderEl);
     } else {
-      // ---- 画像アイテム ----
+      // ---- Image entries ----
       if (canManage) list.appendChild(createSceneDropZone(photoIndex++));
       var item = document.createElement('div');
       item.className = 'scene-item';
@@ -2969,7 +2969,7 @@ function finishSceneListRequest(request) {
 }
 
 /**
- * サブフォルダを開く：現在の一覧をスタックに保存し、指定フォルダの中身を表示する
+ * Push the current list onto the stack and display the selected subfolder.
  * @param {{ id:string, name:string, type:'folder' }} folderItem
  */
 function openSubfolder(folderItem) {
@@ -3003,7 +3003,7 @@ function openSubfolder(folderItem) {
 }
 
 /**
- * 一つ上のフォルダに戻る
+ * Go up one folder
  */
 function goBackFolder() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('go-back-folder')) return false;
@@ -3071,7 +3071,7 @@ function refreshSceneList() {
 
       allImages = sortSceneListItems(config.images);
       displayedSceneImages = null;
-      folderStack = []; // ルートに戻るためスタックをクリア
+      folderStack = []; // Clear the stack to return to the root
       sceneThumbnailCache.clear();
       buildSceneSidebar(allImages);
       updateRootHomeImageId();
@@ -3119,7 +3119,7 @@ function getSceneImageById(fileId) {
   return null;
 }
 
-// 再表示とジャンプに限り、現在の一覧、表示元、取得済みの親階層の順に探す。
+// For revisits and jumps only, search the current list, the displayed image's source list and cached ancestors in that order.
 function getKnownSceneImageById(id) {
   var scene = getRootSceneImageById(allImages, id);
   if (!scene && displayedSceneImages !== allImages) {
@@ -3301,7 +3301,7 @@ function beginHotspotFormSession(editing) {
 
 function endHotspotFormSession(silent) {
   var restoreFocus = hotspotFormSessionState.active && !silent && isEditMode;
-  // 仮マーカーは元の位置に戻ると消えるが、位置履歴はフォームを閉じるまで残す。
+  // Hide the temporary marker at the original position. Keep position history until the form closes.
   hotspotPositionHistory.length = 0;
   hotspotPositionIndex = -1;
   syncHotspotFormInteractionLock(false);
@@ -3314,7 +3314,7 @@ function endHotspotFormSession(silent) {
   syncSceneActionButtons();
   if (pendingImportSceneId && !silent) queueMicrotask(reloadImportedScene);
   if (restoreFocus) {
-    // 更新でマーカーのDOMが作り直されても同じスポットへ戻す。
+    // Restore focus to the same hotspot even if an update rebuilds its DOM node.
     var marker = editingHotspot && document.querySelector('.hs-marker[data-hotspot-id="' + CSS.escape(editingHotspot.id) + '"]');
     if (marker) marker.focus({ preventScroll: true });
     if (!marker || document.activeElement !== marker) {
@@ -3552,7 +3552,7 @@ function onGlobalKeyDown(evt) {
 }
 
 // =============================================
-//  ホットスポット右クリックメニュー（編集モード）
+//  Hotspot context menu in edit mode
 // =============================================
 function openHotspotContextMenu(evt, args, sourceElement) {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('hotspot-context-menu')) return false;
@@ -3709,7 +3709,7 @@ function onHotspotDeleteClick() {
       if (result && result.success) {
         editableHotspotIds.delete(confirmedId);
         if (is2DMode) {
-          // 2Dモード: current2DHotspots から削除して再描画
+          // In 2D mode, remove the hotspot from current2DHotspots and redraw
           current2DHotspots = current2DHotspots.filter(function (hs) { return hs !== target; });
           render2DHotspots(current2DHotspots);
         } else {
@@ -3808,13 +3808,13 @@ function applySceneDeleteLocally(fileId) {
   closeSceneContextMenu();
   buildSceneSidebar(allImages);
 
-  // 削除対象が現在表示中でない場合は表示中シーンを維持する
+  // Keep the current scene if a different scene was deleted
   if (currentFileId && currentFileId !== fileId) {
     syncActiveSceneItem(currentFileId);
     return;
   }
 
-  // 現在表示中シーンを削除した場合
+  // The displayed scene was deleted
   if (viewer) {
     try { viewer.destroy(); } catch (e) { /* ignore */ }
     viewer = null;
@@ -3824,7 +3824,7 @@ function applySceneDeleteLocally(fileId) {
   current2DHotspots = [];
   is2DMode = false;
 
-  // 画像アイテム（フォルダを除く）の中から次に表示するシーンを選ぶ
+  // Choose the next scene from images only, skipping folders
   var imageItems = allImages.filter(function (i) { return i.type !== 'folder'; });
   if (imageItems.length === 0) {
     currentFileId = null;
@@ -3837,7 +3837,7 @@ function applySceneDeleteLocally(fileId) {
   loadScene(imageItems[nextIndex]);
 }
 
-/** サーバーの正規化済みsceneを、画像URLなどのクライアント専用値を保ったまま結合する。 */
+/** Merge the normalized server scene while preserving client-only values such as image URLs. */
 function mergeNormalizedSceneIntoImage(image, scene) {
   var merged = Object.assign({}, image || {});
   Object.keys(scene || {}).forEach(function (key) {
@@ -3853,7 +3853,7 @@ function mergeNormalizedSceneIntoImage(image, scene) {
   return merged;
 }
 
-/** 正規化済みsceneを現在の一覧へ反映し、表示順とアクティブ状態を再描画する。 */
+/** Apply the normalized scene to the current list and redraw the order and active state. */
 function applyNormalizedSceneLocally(scene) {
   if (!Array.isArray(allImages) || !scene) return null;
   var targetId = String(scene.id || scene.fileId || '');
@@ -3894,7 +3894,7 @@ function focusSceneListItem(fileId) {
   }
 }
 
-/** シーン設定をモーダルへ反映する。 */
+/** Populate the dialog with scene settings. */
 function renderSceneSettings(scene) {
   sceneSettingsOriginal = scene;
   document.getElementById('scene-settings-name').value = getSceneDisplayName(scene);
@@ -3910,7 +3910,7 @@ function renderSceneSettings(scene) {
   document.getElementById('scene-settings-name').focus();
 }
 
-/** 種別とnorthOffsetモードに応じて入力可否と説明を同期する。 */
+/** Update field availability and help text for the scene type and northOffset mode. */
 function syncSceneSettingsControls() {
   var type = getSceneSettingsRadioValue('scene-settings-type', '360');
   var northMode = getSceneSettingsRadioValue('scene-settings-north-mode', 'auto');
@@ -3931,7 +3931,7 @@ function syncSceneSettingsControls() {
   }
 }
 
-/** 管理者として設定を取得し、モーダルを開く。 */
+/** Fetch settings as the administrator and open the dialog. */
 function openSceneSettingsModal(img) {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('scene-settings')) return false;
   if (!canManage || !isEditMode || !img || !img.id) return;
@@ -3975,7 +3975,7 @@ function openSceneSettingsModal(img) {
     });
 }
 
-/** 保存中でなければ設定モーダルを閉じ、対象シーンへフォーカスを戻す。 */
+/** Unless a save is in progress, close the settings dialog and return focus to the scene. */
 function closeSceneSettingsModal(forceClose) {
   if (isSavingSceneSettings && !forceClose) return;
   var focusId = sceneSettingsReturnFocusId;
@@ -3996,7 +3996,7 @@ function onSceneSettingsBackdropClick(evt) {
   }
 }
 
-/** 現在表示中のsceneだけ、安全な視点を保持して新設定で再読込する。 */
+/** Reload only the visible scene with the new settings, preserving a valid view. */
 function reloadCurrentSceneAfterSettings(previousScene, nextScene) {
   if (!nextScene || String(nextScene.id || nextScene.fileId || '') !== String(currentFileId || '')) return;
   var fileId = String(nextScene.id || nextScene.fileId || '');
@@ -4022,7 +4022,7 @@ function reloadCurrentSceneAfterSettings(previousScene, nextScene) {
   loadScene(nextScene, savedYaw, savedPitch);
 }
 
-/** 設定モーダルの入力値を管理者として保存する。 */
+/** Save the settings from the dialog as the administrator. */
 function saveSceneSettings() {
   if (!canManage || !isEditMode || !sceneSettingsTargetId || !sceneSettingsOriginal) return;
   if (isSavingSceneSettings) return;
@@ -4102,7 +4102,7 @@ function applyHomeSelectionToImages(images, nextHomeId, normalizedScene) {
   });
 }
 
-/** 編集モードのルート画像を、表示シーンを変えずにホームへ設定する。 */
+/** In edit mode, set a root image as home without changing the displayed scene. */
 function requestSetHomeScene(img) {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('set-home')) return false;
   if (!canManage || !isEditMode || !isRootSceneItem(img) || isSceneHome(img)) return;
@@ -4216,7 +4216,7 @@ function formatDateTime(value) {
 }
 
 /**
- * ホームボタン押下時: homeImageId のシーンへ遷移する
+ * Navigate to homeImageId when the user presses Home
  */
 function goHome() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('go-home')) return false;
@@ -4232,13 +4232,13 @@ function goHome() {
     allImages = rootImages;
     buildSceneSidebar(allImages);
   }
-  previousSceneId = null; // ホームへの移動は振り返り演出なし
+  previousSceneId = null; // Skip the look-back effect when going home
   loadScene(homeImg);
 }
 
 /**
- * 現在の画質モードに応じたGoogleusercontent URLサフィックスを返す。
- * @returns {string} '=w4096' または '=s0'
+ * Return the Googleusercontent URL suffix for the current image quality.
+ * @returns {string} '=w4096' or '=s0'
  */
 function getQualitySuffix() {
   return imageQualityMode === 'high' ? '=s0' : '=w4096';
@@ -4495,7 +4495,7 @@ function loadBase64ImageForScene(fileId, onSuccess, onFailure) {
   pending = [{ success: onSuccess, failure: onFailure }];
   base64ImageRequests.set(key, pending);
   function finish(imageUrl, error) {
-    // 一覧更新後に到着した旧通信は新しいキャッシュや通信を上書きしない。
+    // Late responses from before a list refresh must leave newer cache entries and requests intact.
     if (base64ImageRequests.get(key) === pending) {
       base64ImageRequests.delete(key);
       if (imageUrl && imageUrl.length <= BASE64_IMAGE_CACHE_MAX_CHARS) {
@@ -4735,8 +4735,8 @@ function prioritizeJumpMetadata(hotspots) {
 }
 
 /**
- * 指定した画像シーンを読み込む。
- * viewer を破棄して再生成し、その画像専用のホットスポットを取得する。
+ * Load the requested image scene.
+ * Recreate the viewer and fetch the hotspots for this image.
  *
  * @param {{ id:string, name:string, imageUrl:string }} imgData
  * @param {number=} preferredYaw
@@ -4773,34 +4773,34 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
     return isSwitching && isCurrentSceneLoadRequest(loadGeneration, imgData.id);
   }
 
-  // 暗転オーバーレイをパノラマ領域に合わせて表示（フェードアウト開始）
+  // Fit the dark overlay to the panorama and start fading out
   var _transOverlay = document.getElementById('scene-transition-overlay');
   if (_transOverlay) {
     _transOverlay.classList.add('active');
   }
 
-  // ホバーツールチップ・情報ポップアップを閉じる
+  // Close the hover tooltip and information popup
   hideJumpTooltip();
 
-  // ローディング表示（写真エリアのみカバー）
+  // Cover only the photo with the loading screen
   showSceneLoading();
 
-  // アクティブ状態を更新
+  // Update the active state
   syncActiveSceneItem(imgData.id);
   closeSceneContextMenu();
 
-  // 既存ビューアを破棄
+  // Destroy the existing viewer
   if (viewer) {
     clearInterval(loadPollInterval);
     try { viewer.destroy(); } catch (e) { /* ignore */ }
     viewer = null;
   }
 
-  // scenes の明示種別を優先し、旧データだけファイル名へフォールバック
+  // Prefer the explicit type from scenes. Use the filename only for legacy data.
   is2DMode = sceneIs2D;
   syncSceneActionButtons();
 
-  // GASコールが返ってこない場合のタイムアウト（30秒）
+  // Time out after 30 seconds if Apps Script fails to respond
   var sceneLoadTimer = setTimeout(function () {
     if (isCurrentLoad() && isSwitching) {
       endSceneLoad('timeout');
@@ -4899,7 +4899,7 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
   }
 
   /**
-   * 取得した imageUrl・hotspots・northOffset でビューアを起動するヘルパー
+   * Start the viewer with the returned imageUrl, hotspots and northOffset
    * @param {string} imageUrl
    * @param {Array}  spots
    * @param {number|null} northOffset
@@ -5053,7 +5053,7 @@ function loadScene(imgData, preferredYaw, preferredPitch, preferredHfov) {
 }
 
 /**
- * ローディング表示をパノラマエリアに合わせて表示する
+ * Fit the loading screen to the panorama area
  */
 function showSceneLoading() {
   setSceneDisplayReady(false);
@@ -5100,7 +5100,7 @@ function getHotspotFolderButtons() {
   return Array.from(document.querySelectorAll('.hotspot-folder-button'));
 }
 
-/** フォルダモードは写真一覧、単一画像モードはトップバーへDrive導線を同期する。 */
+/** Place the Drive link in the photo list in folder mode and in the top bar in single-image mode. */
 function syncDriveFolderButtons() {
   var folderModeVisible = !!(canManage && isEditMode && !!rootFolderId);
   var singleImageVisible = !!(canManage && isEditMode && !rootFolderId);
@@ -5134,7 +5134,7 @@ function syncSceneActionButton_(id, visible, enabled) {
   button.tabIndex = visible && enabled ? 0 : -1;
 }
 
-/** シーン読込状態と編集状態から、画像上の操作ボタンを一括同期する。 */
+/** Sync all controls over the image with the scene loading state and edit mode. */
 function syncSceneActionButtons() {
   syncSceneNavigation();
   syncSceneReorderHandles();
@@ -5154,13 +5154,13 @@ function setSceneDisplayReady(ready) {
 }
 
 /**
- * Pannellumビューアを初期化し、ホットスポットを展開する
+ * Initialize the Pannellum viewer and render the hotspots
  *
- * @param {string} imageUrl  パノラマ画像URL
- * @param {Array}  spots     ホットスポット配列
+ * @param {string} imageUrl  Panorama image URL
+ * @param {Array}  spots     Array of hotspots
  */
 function createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, initialPitch, initialHfov) {
-  // Pannellum用にホットスポット設定を変換
+  // Convert hotspot settings for Pannellum
   var pannellumSpots = (spots || []).map(function (hs, i) {
     var pid = 'hs_' + i;
     hs._pannellumId = pid;
@@ -5200,7 +5200,7 @@ function createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, i
     hotSpots:        pannellumSpots
   };
 
-  // 振り返り視点: 前シーンのホットスポット方向の真反対を初期yawとして設定
+  // For the look-back view, set the initial yaw opposite the hotspot direction in the previous scene
   if (typeof initialYaw === 'number' && isFinite(initialYaw)) {
     viewerConfig.yaw = initialYaw;
   }
@@ -5211,7 +5211,7 @@ function createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, i
     viewerConfig.hfov = initialHfov;
   }
 
-  // 有効な方位情報があればコンパスを有効化する
+  // Enable the compass when valid heading data is available
   if (typeof northOffset === 'number' && isFinite(northOffset)) {
     viewerConfig.compass = true;
     viewerConfig.northOffset = northOffset;
@@ -5221,8 +5221,8 @@ function createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, i
 }
 
 function initViewer(imageUrl, spots, northOffset, initialYaw, initialPitch, initialHfov, onLoadError, onLoaded, shouldHandle) {
-  // Pannellum 2.5.6はloadScene時にトップレベル設定をscene設定へ上書きする。
-  // 初回からtour形式にして、fallback先のpanoramaが初回URLで上書きされないようにする。
+  // Pannellum 2.5.6 overwrites scene settings with top-level settings on loadScene.
+  // Use the tour format from the start so the initial URL cannot overwrite the fallback panorama.
   var initialSceneKey = '__delivery_initial';
   var initialSceneConfig = createPannellumViewerConfig(imageUrl, spots, northOffset, initialYaw, initialPitch, initialHfov);
   var viewerConfig = {
@@ -5255,7 +5255,7 @@ function initViewer(imageUrl, spots, northOffset, initialYaw, initialPitch, init
     watcherTimeout = null;
   }
 
-  /** Pannellum 2.5.6が読込中に無視したloadSceneを、現在のload/error後に再試行する。 */
+  /** After the current load or error event, retry any loadScene call Pannellum 2.5.6 ignored while loading. */
   function tryPendingSceneSwitch() {
     if (!pendingSceneSwitch) return false;
     var pending = pendingSceneSwitch;
@@ -5279,7 +5279,7 @@ function initViewer(imageUrl, spots, northOffset, initialYaw, initialPitch, init
     return true;
   }
 
-  // パノラマ読み込み完了 → ローディング非表示・全画面ボタン表示
+  // Once the panorama loads, hide the loading screen and show the full-screen button
   function onPanoramaLoaded() {
     if (loadHandled) return;
     if (tryPendingSceneSwitch()) return;
@@ -5293,7 +5293,7 @@ function initViewer(imageUrl, spots, northOffset, initialYaw, initialPitch, init
     clearViewerLoadWatchers();
     document.getElementById('loading').classList.add('hidden');
     setSceneDisplayReady(true);
-    // 暗転オーバーレイを解除（フェードイン）
+    // Remove the dark overlay to fade in
     var ov = document.getElementById('scene-transition-overlay');
     if (ov) ov.classList.remove('active');
     if (typeof activeOnLoaded === 'function') activeOnLoaded();
@@ -5331,7 +5331,7 @@ function initViewer(imageUrl, spots, northOffset, initialYaw, initialPitch, init
     canHandle = typeof nextShouldHandle === 'function' ? nextShouldHandle : function () { return true; };
     expectedSceneId = String(sceneId || '');
     loadErrorTimer = setTimeout(onPanoramaFailed, IMAGE_LOAD_TIMEOUT_MS);
-    // loadイベントが発火しない場合は isLoaded() も確認する。
+    // Also check isLoaded() in case the load event never fires.
     localPollInterval = setInterval(function () {
       if (!canHandle()) {
         clearViewerLoadWatchers();
@@ -5382,11 +5382,11 @@ function initViewer(imageUrl, spots, northOffset, initialYaw, initialPitch, init
 }
 
 // =============================================
-//  画質切り替えトグル
+//  Image quality toggle
 // =============================================
 
 /**
- * 画質トグルボタンの表示を現在の imageQualityMode に合わせて更新する。
+ * Update the quality button to reflect imageQualityMode.
  */
 function updateQualityToggleBtn() {
   var btn = document.getElementById('quality-toggle-btn');
@@ -5398,35 +5398,35 @@ function updateQualityToggleBtn() {
 }
 
 /**
- * 画質モードをトグルし、現在の視点を保持したまま現在シーンを再ロードする。
+ * Toggle image quality and reload the current scene while preserving the view.
  */
 function toggleQuality() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('toggle-quality')) return false;
   if (!currentFileId || isSwitching) return;
   stopGyroIfActive('quality');
 
-  // 現在の視点を退避
+  // Save the current view
   var savedPitch = (viewer && typeof viewer.getPitch === 'function') ? viewer.getPitch() : null;
   var savedYaw   = (viewer && typeof viewer.getYaw   === 'function') ? viewer.getYaw()   : null;
 
-  // モード反転
+  // Switch modes
   imageQualityMode = imageQualityMode === 'high' ? 'fast' : 'high';
   updateQualityToggleBtn();
 
-  // 現在表示中のシーン画像データを取得して再ロード
+  // Fetch and reload the displayed image
   var imgData = getKnownSceneImageById(currentFileId);
   if (!imgData) return;
 
-  previousSceneId = null; // 画質切り替え時は振り返り視点ではなく退避した視点を使う
+  previousSceneId = null; // Restore the saved view and skip the look-back effect when changing quality
   loadScene(imgData, savedYaw, savedPitch);
 }
 
 // =============================================
-//  ジャイロ（DeviceOrientation）トグル
+//  Gyroscope (DeviceOrientation) toggle
 // =============================================
 
 /**
- * ジャイロボタンの表示状態を isGyroActive に合わせて更新する。
+ * Update the gyroscope button to reflect isGyroActive.
  */
 function updateGyroBtn() {
   var btn = document.getElementById('gyro-toggle-btn');
@@ -5455,9 +5455,9 @@ function isGyroSupported() {
 }
 
 /**
- * ジャイロ操作をON/OFFする。
- * iOS 13+ では DeviceOrientationEvent.requestPermission() を呼び出して
- * ユーザーの許可を得てから startOrientation() を実行する。
+ * Toggle gyroscope controls.
+ * On iOS 13 and later, call DeviceOrientationEvent.requestPermission()
+ * and wait for permission before calling startOrientation().
  */
 function toggleGyro() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('toggle-gyro')) return false;
@@ -5512,7 +5512,7 @@ function toggleGyro() {
     }
   }
 
-  // iOS 13+ Safari: requestPermission が必要
+  // Safari on iOS 13 and later requires requestPermission
   if (typeof DeviceOrientationEvent !== 'undefined' &&
       typeof DeviceOrientationEvent.requestPermission === 'function') {
     var permissionRequest;
@@ -5534,13 +5534,13 @@ function toggleGyro() {
         failStart(() => I18n.t('view.gyroRequestError'));
       });
   } else {
-    // Android / デスクトップ等: 許可不要でそのまま開始
+    // Start directly on Android and desktop browsers that need no permission prompt
     startGyro();
   }
 }
 
 // =============================================
-//  全画面表示切り替え (確実なハイブリッド版)
+//  Full-screen toggle with a fallback
 // =============================================
 
 var isCssFullscreen = false;
@@ -5557,7 +5557,7 @@ function isFullscreenActive_() {
   return !!(isCssFullscreen || getNativeFullscreenElement_());
 }
 
-/** native fullscreen要求を1件だけ追跡し、Promiseを返さない旧APIも状態変化まで待つ。 */
+/** Track one native full-screen request at a time. Wait for a state change even on older APIs that return no Promise. */
 function beginFullscreenRequest_(requestFS, doc) {
   var requestGeneration = ++fullscreenRequestGeneration;
   var events = ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'];
@@ -5601,7 +5601,7 @@ function beginFullscreenRequest_(requestFS, doc) {
   });
 
   try {
-    // Promiseを返す実装でも未解決のままになる場合があるため、常に上限を設ける。
+    // Always set a timeout because a returned Promise may never settle.
     timeoutId = setTimeout(function () {
       var entered = !!getNativeFullscreenElement_();
       finish(entered, !entered);
@@ -5624,7 +5624,7 @@ function beginFullscreenRequest_(requestFS, doc) {
 function toggleFullscreen() {
   if (isEditMode || editModeFullscreenExitPending || !sceneDisplayReady || fullscreenEntryPromise) return false;
   stopGyroIfActive('fullscreen');
-  // すでにCSS全画面状態（古いフォールバック）なら解除
+  // Exit the legacy CSS fallback if it is already active
   if (isCssFullscreen) {
     exitCssFullscreen_();
     return;
@@ -5636,14 +5636,14 @@ function toggleFullscreen() {
 
   if (!isFS) {
     if (requestFS) {
-      // 1. まずはネイティブ全画面を試み、連打や編集遷移と競合しないよう単一要求として追跡する
+      // 1. Try native full screen first. Track one request to avoid races with repeated clicks or edit mode changes.
       beginFullscreenRequest_(requestFS, doc);
     } else {
-      // API自体が存在しない古いブラウザ等でも別タブへ
+      // Open a separate tab even on older browsers without the API
       openInNewTab_();
     }
   } else {
-    // 全画面解除
+    // Exit full screen
     var exitFS = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
     if (exitFS) {
       exitFS.call(document);
@@ -5652,7 +5652,7 @@ function toggleFullscreen() {
   return true;
 }
 
-// 別タブで開き直す処理
+// Reopen in another tab
 function openInNewTab_() {
   if (isEditMode || editModeFullscreenExitPending || !sceneDisplayReady) return false;
   var targetUrl = String(appBaseUrl || window.location.href).split(/[?#]/)[0];
@@ -5675,7 +5675,7 @@ function exitCssFullscreen_() {
   updateFullscreenIcon_(false);
 }
 
-/** ネイティブ／CSS全画面を終了し、終了確認後に true を返す。 */
+/** Exit native or CSS full screen and return true once confirmed. */
 function exitFullscreenBeforeEdit_() {
   if (isCssFullscreen) exitCssFullscreen_();
 
@@ -5755,7 +5755,7 @@ function updateFullscreenIcon_(isFullscreen) {
   bindViewButton(btn, () => isFullscreen ? I18n.t('view.exitFullscreen') : I18n.t('view.fullscreen'));
 }
 
-// 全画面状態変化でアイコンを切り替える
+// Update the icon when full-screen state changes
 ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'].forEach(function(evtName) {
   document.addEventListener(evtName, function () {
     var isFullscreen = !!getNativeFullscreenElement_();
@@ -6004,7 +6004,7 @@ function getHotspotDraftCoordinatesFromPointer(evt, draggingMarker) {
     handleUnexpectedHotspotSceneChange();
     return null;
   }
-  // キャプチャ中の event.target は指の下の要素とは限らない。
+  // During pointer capture, event.target may differ from the element under the finger.
   var target = document.elementFromPoint(evt.clientX, evt.clientY);
   if (!target) return null;
   if (!(draggingMarker && target.closest('.hs-marker')) && shouldIgnorePanoramaPointer({ target: target })) return null;
@@ -6076,7 +6076,7 @@ function onHotspotDraftPointerDown(evt) {
   if (marker) {
     evt.preventDefault();
     evt.stopPropagation();
-    // 360°では再描画のたびにマーカーのDOMが置き換わる。
+    // In 360° mode, every redraw replaces the marker DOM nodes.
     document.body.setPointerCapture(evt.pointerId);
   } else if (!getHotspotDraftCoordinatesFromPointer(evt)) return;
   hotspotDraftState.pointerDown = {
@@ -6102,7 +6102,7 @@ function onHotspotDraftPointerUp(evt) {
   resetHotspotDraftPointer();
   suppressHotspotMoveFollowupClick();
   var dragged = start.dragged || isHotspotDraftPointerDrag(start, evt);
-  // マーカーはドラッグ、背景はクリックだけを位置指定として扱う。
+  // Set a position only by dragging the marker or clicking the background.
   if (start.marker !== dragged) return;
   var coordinates = getHotspotDraftCoordinatesFromPointer(evt, start.marker);
   if (!coordinates) {
@@ -6149,7 +6149,7 @@ function startHotspotDraftReposition() {
     startHotspotDraft({ pitch: pendingPitch, yaw: pendingYaw });
   }
   if (!hotspotDraftState.draftElement) return false;
-  // 戻した後のドラッグで切り捨てた「やり直す」も、調整取消時に復元する。
+  // Canceling an adjustment also restores redo history discarded by dragging after an undo.
   hotspotDraftState.positionBeforeChange = {
     coordinates: hotspotDraftState.coordinates,
     history: hotspotPositionHistory.slice(),
@@ -6682,7 +6682,7 @@ function persistMarkerStylePreference(shape, color, icon) {
     window.localStorage.setItem('hsMarkerColor', normalizedColor);
     window.localStorage.setItem('hsMarkerIcon', normalizedIcon);
   } catch (e) {
-    // localStorage が使えない環境でもメモリ上の既定値は維持する
+    // Keep the default in memory even when localStorage is unavailable
   }
   updateMarkerStyleSummary(normalizedShape, normalizedColor, normalizedIcon);
 }
@@ -6726,7 +6726,7 @@ function positionHotspotPopup() {
     if (!hotspotFieldScrolledAway) {
       field.scrollIntoView({ block: 'nearest' });
     } else {
-      // 表示域が広がり欄全体が再び見えたら、次の縮小時は追従する。
+      // Resume tracking on the next shrink once the viewport expands to show the entire field again.
       var bounds = content.getBoundingClientRect();
       var rect = field.getBoundingClientRect();
       hotspotFieldScrolledAway = rect.top < bounds.top || rect.bottom > bounds.bottom;
@@ -6751,7 +6751,7 @@ function initializeHotspotPopupViewportTracking() {
     hotspotFieldScrolledAway = false;
     positionHotspotPopup();
   });
-  // 画面サイズ変更直後のブラウザによるスクロール補正は記録しない。
+  // Ignore browser scroll corrections immediately after a resize.
   content.addEventListener('scroll', function () {
     var field = document.activeElement;
     if (!content.contains(field) || hotspotPopupWindowSize !== window.innerWidth + 'x' + window.innerHeight) return;
@@ -6777,7 +6777,7 @@ function toggleMarkerStylePanel() {
 }
 
 /**
- * ポップアップの表示モードを切り替える
+ * Switch popup modes
  * @param {string} mode  'type' | 'info' | 'jump'
  */
 function setPopupMode(mode) {
@@ -6815,9 +6815,9 @@ function setPopupMode(mode) {
     formFooter.style.display   = 'flex';
     infoFields.style.display   = mode === 'info' ? '' : 'none';
     jumpFields.style.display   = mode === 'jump' ? '' : 'none';
-    // 写真アップロードは単一画像／フォルダの双方で情報モードに表示する。
+    // Show photo uploads for information hotspots in both single-image and folder modes.
     if (photoGroup) photoGroup.style.display = mode === 'info' ? '' : 'none';
-    // 新規追加では種類選択へ戻る操作も残し、キャンセルは常設する。
+    // Keep Cancel available throughout and allow new hotspots to return to the type picker.
     var canGoBack = !editingHotspot;
     if (typeBackBtn) typeBackBtn.style.display = canGoBack ? '' : 'none';
     if (!editingHotspot) {
@@ -6836,15 +6836,15 @@ function setPopupMode(mode) {
 }
 
 /**
- * quiz/info の説明欄を切り替える。
- * isQuiz=true → 質問・答えの2欄を表示、通常説明欄を非表示
+ * Switch between quiz and information fields.
+ * When isQuiz=true, show question and answer fields and hide the standard description
  */
 function setQuizDescMode(isQuiz) {
   document.getElementById('hs-desc-group').style.display      = isQuiz ? 'none' : '';
   document.getElementById('hs-quiz-desc-group').style.display = isQuiz ? '' : 'none';
 }
 
-/** タイプ選択ボタンクリック */
+/** Handle type selection */
 function selectHotspotType(type) {
   if (editingHotspot || (type === 'jump' && !(allImages && allImages.length))) return;
   if (type === 'quiz') {
@@ -6864,7 +6864,7 @@ function selectHotspotType(type) {
   }
 }
 
-/** フォーム画面の「種類へ戻る」ボタン */
+/** Back to type picker button on the form */
 function onHotspotTypeBackClick() {
   if (!editingHotspot) {
     setPopupMode('type');
@@ -6873,8 +6873,8 @@ function onHotspotTypeBackClick() {
 }
 
 // =============================================
-//  ホットスポットマーカー要素の生成
-//  Pannellumの createTooltipFunc として呼ばれる
+//  Create a hotspot marker element
+//  Called as Pannellum's createTooltipFunc
 // =============================================
 function buildMarkerElement(container, args) {
   renderMarkerAppearance(
@@ -6892,7 +6892,7 @@ function bindHotspotInteractions(container, args) {
   if (args.jumpSceneId) container.classList.add('hs-marker-jump');
   function showName(evt) {
     if (isEditMode || isPanning) return;
-    // Escape でクイズが消えると、静止したポインターにも mouseenter が届く。
+    // Dismissing a quiz with Escape can trigger mouseenter even with a stationary pointer.
     if (evt.relatedTarget instanceof Element && evt.relatedTarget.closest('#quiz-modal-overlay')) return;
     if (args.jumpSceneId) showJumpTooltip(container, args.jumpSceneId, args.label);
     else if (args.label) showLabelTooltip(container, args.label);
@@ -6923,12 +6923,12 @@ function bindHotspotInteractions(container, args) {
     evt.preventDefault();
     container.click();
   });
-  // 長押しで contextmenu を送らないタッチ端末にも対応する。
+  // Support touch devices that omit contextmenu on a long press.
   function cancelHold() {
     clearTimeout(hold);
     touchStart = null;
   }
-  // 長押しを離した直後の合成クリックだけを止め、次のタップやキー操作は通す。
+  // Suppress only the synthetic click on release after a long press. Allow subsequent taps and keystrokes.
   container.addEventListener('click', function (evt) {
     if (ignoreHoldClick && evt.detail) evt.stopImmediatePropagation();
     ignoreHoldClick = false;
@@ -6950,7 +6950,7 @@ function bindHotspotInteractions(container, args) {
 }
 
 // =============================================
-//  マーカー選択: 編集、移動、クイズ、解説
+//  Marker actions for editing, moving, quizzes and information
 // =============================================
 function onMarkerClick(evt, args) {
   hideJumpTooltip();
@@ -6972,7 +6972,7 @@ function onMarkerClick(evt, args) {
     var target = getKnownSceneImageById(args.jumpSceneId);
     if (target) {
       stopGyroIfActive('jump');
-      previousSceneId = currentFileId; // 振り返り視点用: 移動前のシーンIDを記憶
+      previousSceneId = currentFileId; // Remember the previous scene ID for the look-back view
       loadScene(target);
     } else {
       showToast(() => I18n.t('view.jumpError'), 'error');
@@ -6980,7 +6980,7 @@ function onMarkerClick(evt, args) {
     return;
   }
 
-  // クイズモード: icon が 'quiz' の場合はフリップカードモーダルを表示
+  // Show the flip card dialog when the icon is 'quiz'
   if (args && args.markerIcon === 'quiz') {
     var quizOverlay = document.getElementById('quiz-modal-overlay');
     var parts       = (args.description || '').split('|');
@@ -7033,7 +7033,7 @@ function onMarkerClick(evt, args) {
     ? '<a href="' + escapeHtml(linkUrl) + '" target="_blank" rel="noopener noreferrer" data-i18n="view.openLink"></a>'
     : '';
 
-  // 写真プレースホルダー（写真IDがあれば後から差し替え）
+  // Photo placeholder to replace later if a photo ID is available
   var photoHtml = '';
   if (args && args.photoId) {
     photoHtml = '<div class="info-popup-photo-placeholder" id="popup-photo-area" data-i18n="view.loadingPhoto"></div>';
@@ -7068,7 +7068,7 @@ function onMarkerClick(evt, args) {
   positionHotspotPopup();
   popup.querySelector('.info-popup-close').focus({ preventScroll: true });
 
-  // 写真の遅延ロード
+  // Load the photo on demand
   if (args && args.photoId) {
     renderPhotoInPopup(popup, args);
   }
@@ -7483,7 +7483,7 @@ function loadHotspotAudioForPopup(popup, args) {
 }
 
 /**
- * 情報ポップアップに写真を表示する（GASから取得、キャッシュあり）
+ * Show a cached photo in the information popup or fetch it from Apps Script
  */
 function renderPhotoInPopup(popup, args) {
   var fileId = String(args && args.fileId || currentFileId || '');
@@ -7553,7 +7553,7 @@ function getPhotoLightboxBaseSize() {
   };
 }
 
-/** 拡大画像の端が表示領域より内側へ抜けない範囲にパンを制限する。 */
+/** Limit panning so the edges of a zoomed photo cannot move inside the viewport. */
 function clampPhotoLightboxPan() {
   var size = getPhotoLightboxBaseSize();
   if (!size || photoLightboxState.scale <= PHOTO_LIGHTBOX_MIN_SCALE) {
@@ -7806,7 +7806,7 @@ function initializePhotoLightbox() {
 }
 
 /**
- * ラベルホバーツールチップを表示する（通常ホットスポット用）
+ * Show the label tooltip when hovering over a regular hotspot
  */
 function showLabelTooltip(markerEl, label) {
   hideJumpTooltip();
@@ -7858,7 +7858,7 @@ function showJumpTooltip(markerEl, jumpSceneId, savedLabel) {
 }
 
 /**
- * ジャンプ先ホバーツールチップを非表示にする
+ * Hide the jump destination tooltip
  */
 function hideJumpTooltip() {
   if (activeJumpTooltip) {
@@ -7898,7 +7898,7 @@ function onPanoramaPointerUp() {
 }
 
 // =============================================
-//  編集モード: ドラッグとクリックの判別（mousedown/move/up）
+//  Distinguish drags from clicks in edit mode using mouse down, move and up events
 // =============================================
 function onPanoramaMouseDown(evt) {
   if (!canEdit || !isEditMode) return;
@@ -7921,14 +7921,14 @@ function onPanoramaMouseUp() {
 }
 
 // =============================================
-//  編集モード: パノラマクリックで座標取得
+//  Capture panorama coordinates on click in edit mode
 // =============================================
 function toggleHotspotAddition(evt) {
   if (!canEdit || !isEditMode || !sceneDisplayReady || isMovingHotspot ||
       !guardHotspotFormOperation('add-hotspot') || !canStartHotspotMutation()) return;
   setSceneListOpen(false);
   if (evt.detail === 0) {
-    // キーボードでは現在の画面中央に置き、必要ならフォームから位置を調整する。
+    // For keyboard input, start at the center of the view and allow adjustments from the form.
     pendingPitch = is2DMode ? 50 : viewer.getPitch();
     pendingYaw = is2DMode ? 50 : viewer.getYaw();
     openPopup(null, null);
@@ -7951,25 +7951,25 @@ function onPanoramaClick(evt) {
   }
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('add-hotspot', { silent: true })) return;
 
-  // ドラッグ後のクリックは無視（ホットスポット追加を開かない）
+  // Ignore clicks after a drag to avoid opening the new hotspot form
   if (editModeWasDragging) {
     editModeWasDragging = false;
     return;
   }
   editModeWasDragging = false;
 
-  // UIコントロールへのクリックは除外
+  // Ignore clicks on UI controls
   if (shouldIgnorePanoramaPointer(evt)) return;
 
-  // ── 移動モード ──────────────────────────────────────
+  // ── Move mode ─────────────────────────────────────
   if (isMovingHotspot) {
     commitHotspotMove(evt);
     return;
   }
 
-  // ── 通常モード: 新規ホットスポット追加 ───────────────
+  // ── Add a new hotspot in normal mode ───────────────
   try {
-    // Pannellum APIでマウス座標 → パノラマ座標（Pitch/Yaw）に変換
+    // Convert mouse coordinates to panorama pitch and yaw with the Pannellum API
     var coords = viewer.mouseEventToCoords(evt);
     pendingPitch = coords[0];
     pendingYaw   = coords[1];
@@ -7980,15 +7980,15 @@ function onPanoramaClick(evt) {
 }
 
 // =============================================
-//  入力ポップアップの開閉
+//  Open and close the input popup
 // =============================================
 
 /**
- * ホットスポット入力ポップアップを開く
+ * Open the hotspot input popup
  *
- * @param {number} clientX   クリック位置X（画面座標）
- * @param {number} clientY   クリック位置Y（画面座標）
- * @param {Object} [editArgs] 編集時: 既存ホットスポットのargs。未指定なら新規追加
+ * @param {number} clientX   X coordinate of the click in the viewport
+ * @param {number} clientY   Y coordinate of the click in the viewport
+ * @param {Object} [editArgs] Existing hotspot arguments when editing. Omit for a new hotspot.
  */
 function openPopup(clientX, clientY, editArgs) {
   if (!canEdit || !isEditMode) return false;
@@ -8011,7 +8011,7 @@ function openPopup(clientX, clientY, editArgs) {
   document.getElementById('marker-icon').disabled = !!(editArgs && normalizeMarkerIcon(editArgs.markerIcon) === 'quiz');
 
   if (editArgs) {
-    // 編集モード: 既存データを入力欄にセット
+    // Populate the fields with existing data when editing
     editingHotspot = editArgs;
     pendingPitch   = editArgs.pitch;
     pendingYaw     = editArgs.yaw;
@@ -8034,7 +8034,7 @@ function openPopup(clientX, clientY, editArgs) {
     bindEditText(document.getElementById('popup-header-title'),
       isQuizEdit ? 'edit.editQuiz' : editArgs.jumpSceneId ? 'edit.editJump' : 'edit.editInfo');
   } else {
-    // 新規追加モード
+    // Add a new hotspot
     editingHotspot = null;
     document.getElementById('input-label').value         = '';
     document.getElementById('input-desc').value          = '';
@@ -8047,7 +8047,7 @@ function openPopup(clientX, clientY, editArgs) {
   }
   setPopupSaveButton(document.getElementById('btn-save'), editArgs ? 'edit.update' : 'edit.save');
 
-  // 写真アップロードは全モード、既存シーン／ジャンプ候補はフォルダモードで構築する。
+  // Offer photo uploads in all modes. Populate existing scene and jump options in folder mode.
   buildPhotoSelect(editArgs ? (editArgs.photoId || '') : '');
   if (rootFolderId) {
     buildJumpSceneSelect(editArgs ? (editArgs.jumpSceneId || '') : '');
@@ -8066,15 +8066,15 @@ function openPopup(clientX, clientY, editArgs) {
     startHotspotDraft({ pitch: pendingPitch, yaw: pendingYaw });
   }
 
-  // ポップアップモードを決定
+  // Choose the popup mode
   if (editArgs) {
-    // 編集: ジャンプSceneIdがあればジャンプモード、それ以外は情報モード
+    // When editing, use jump mode if a destination scene ID exists and information mode otherwise
     setPopupMode(editArgs.jumpSceneId ? 'jump' : 'info');
   } else if (inFolderMode) {
-    // 新規×フォルダモード: タイプ選択画面
+    // Show the type picker for new hotspots in folder mode
     setPopupMode('type');
   } else {
-    // 単一画像では解説を初期表示し、種類からクイズにも切り替えられる。
+    // Start with information in single-image mode and allow switching to a quiz in the type picker.
     selectHotspotType('info');
   }
 
@@ -8100,14 +8100,14 @@ function closePopup(options) {
   pendingYaw        = null;
   editingHotspot    = null;
   currentPopupMode  = null;
-  // タイトル・保存ボタンをデフォルトに戻す
+  // Reset the title and Save button
   bindEditText(document.getElementById('popup-header-title'), 'edit.addTitle');
   resetHotspotSaveUi(null, 'edit.save');
   return !opts.silent;
 }
 
 // =============================================
-//  ホットスポット保存（GAS呼び出し）
+//  Save the hotspot via Apps Script
 // =============================================
 function onSaveClick() {
   if (hotspotDraftState.repositioning) return;
@@ -8145,7 +8145,7 @@ function onSaveClick() {
   var markerShape = normalizeMarkerShape(document.getElementById('marker-shape').value);
   var markerColor = normalizeMarkerColor(document.getElementById('marker-color').value);
   var markerIcon = normalizeMarkerIcon(document.getElementById('marker-icon').value);
-  // モードに応じて競合するフィールドをクリア（情報モードはjump、ジャンプモードはphoto/desc/linkを無効化）
+  // Clear conflicting fields by mode. Disable jumps for information hotspots and photo, description and link fields for jumps.
   var photoSelectValue = currentPopupMode === 'info'
     ? (document.getElementById('input-photo-id').value || '')
     : '';
@@ -8180,7 +8180,7 @@ function onSaveClick() {
     return;
   }
 
-  // バリデーション: ジャンプは行き先、通常マーカーはラベルを必須にする。
+  // Require a destination for jumps and a label for regular markers.
   if (currentPopupMode === 'jump' && !jumpSceneId) {
     jumpSceneInput.classList.add('error');
     jumpSceneInput.focus();
@@ -8228,7 +8228,7 @@ function onSaveClick() {
   };
   if (photoUpload) saveData.photoUpload = photoUpload;
   if (audioPayload.audioUpload) saveData.audioUpload = audioPayload.audioUpload;
-  // server呼び出し直前にも、フォーム開始時のscene契約を再検証する。
+  // Recheck the scene requirements from when the form opened just before calling the server.
   if (!validateHotspotFormScene()) return;
   var mutationRequest = createHotspotMutationRequest(
     saveData.fileId,
@@ -8240,7 +8240,7 @@ function onSaveClick() {
   setPopupSaveButton(document.getElementById('btn-save'), targetArgs ? 'edit.updating' : 'common.saving', true);
 
   if (targetArgs) {
-    // ── 更新処理 ──────────────────────────────────────
+    // ── Update an existing hotspot ─────────────────────
     runEditRequest('updateHotspot', saveData, [targetArgs.id]).then(function (result) {
         finishHotspotMutationRequest(mutationRequest);
         if (result && result.success) clearHotspotCache(mutationRequest.fileId);
@@ -8276,7 +8276,7 @@ function onSaveClick() {
       });
 
   } else {
-    // ── 新規保存処理 ───────────────────────────────────
+    // ── Save a new hotspot ─────────────────────────────
     runEditRequest('saveHotspot', saveData).then(function (result) {
         finishHotspotMutationRequest(mutationRequest);
         if (result && result.success) clearHotspotCache(mutationRequest.fileId);
@@ -8317,10 +8317,10 @@ function onSaveClick() {
 }
 
 /**
- * 保存成功後、Pannellumにホットスポットをリアルタイムで追加する
+ * Add the hotspot to Pannellum immediately after a successful save
  *
- * @param {Object} hs     保存データ
- * @param {string} hsId   ホットスポットのUUID
+ * @param {Object} hs     Saved hotspot data
+ * @param {string} hsId   Hotspot UUID
  */
 function addSpotToViewer(hs, hsId) {
   var newId = 'hs_' + Date.now();
@@ -8342,7 +8342,7 @@ function addSpotToViewer(hs, hsId) {
   };
 
   if (is2DMode) {
-    // 2Dモード: current2DHotspots に追加して再描画
+    // In 2D mode, add the hotspot to current2DHotspots and redraw
     current2DHotspots.push(args);
     render2DHotspots(current2DHotspots);
     return;
@@ -8361,18 +8361,18 @@ function addSpotToViewer(hs, hsId) {
       clickHandlerArgs:  args
     });
   } catch (e) {
-    // addHotSpot が失敗しても保存自体は成功しているので無視
+    // Ignore addHotSpot failures because the save already succeeded
   }
 }
 
 /**
- * 編集後、Pannellum上のホットスポットをリアルタイムで更新する
+ * Update the hotspot in Pannellum immediately after editing
  *
- * @param {Object} oldArgs  既存ホットスポットのargs（_pannellumId・id含む）
- * @param {Object} newData  更新後の内容
+ * @param {Object} oldArgs  Existing hotspot arguments including _pannellumId and id
+ * @param {Object} newData  Updated content
  */
 function updateSpotInViewer(oldArgs, newData) {
-  // oldArgs を直接書き換えて参照を維持する
+  // Modify oldArgs in place to preserve references
   oldArgs.fileId      = newData.fileId || oldArgs.fileId || '';
   oldArgs.label       = newData.label;
   oldArgs.description = newData.description;
@@ -8387,7 +8387,7 @@ function updateSpotInViewer(oldArgs, newData) {
   oldArgs.jumpSceneId = newData.jumpSceneId || '';
 
   if (is2DMode) {
-    // 2Dモード: oldArgs はすでに current2DHotspots 内の参照なので再描画するだけ
+    // In 2D mode, just redraw because current2DHotspots already references oldArgs
     render2DHotspots(current2DHotspots);
     return;
   }
@@ -8410,7 +8410,7 @@ function updateSpotInViewer(oldArgs, newData) {
 }
 
 // =============================================
-//  トースト通知
+//  Toast notifications
 // =============================================
 function showToast(message, type) {
   var toast = document.getElementById('toast');
@@ -8438,7 +8438,7 @@ function showToast(message, type) {
 }
 
 // =============================================
-//  ローディングエラー表示
+//  Display loading errors
 // =============================================
 function showLoadError(message, compatibleRetry) {
   setSceneDisplayReady(false);
@@ -8533,7 +8533,7 @@ function closeQuizModal(options) {
 }
 
 // =============================================
-//  写真セレクト / ジャンプ先セレクト構築
+//  Build the photo and jump destination selectors
 // =============================================
 
 function detectHotspotPhotoMime(bytes) {
@@ -8917,8 +8917,8 @@ function clearHotspotPhotoUpload() {
 }
 
 /**
- * 写真セレクトに allImages の一覧をセットする
- * @param {string} currentPhotoId  現在選択中のファイルID（編集時）
+ * Populate the photo selector from allImages
+ * @param {string} currentPhotoId  File ID selected while editing
  */
 function buildPhotoSelect(currentPhotoId) {
   disposeHotspotPhotoUploadState();
@@ -8946,7 +8946,7 @@ function buildPhotoSelect(currentPhotoId) {
 
   if (allImages) {
   allImages.forEach(function (img) {
-    if (img.type === 'folder') return; // フォルダは除外
+    if (img.type === 'folder') return; // Skip folders
     var opt = document.createElement('option');
     opt.value = img.id;
     opt.textContent = getSceneDisplayName(img);
@@ -9452,8 +9452,8 @@ function disposeHotspotAudioAttachmentState(options) {
 }
 
 /**
- * ジャンプ先セレクトに allImages の一覧をセットする（現在のシーンは除外）
- * @param {string} currentJumpSceneId  現在選択中のシーンID（編集時）
+ * Populate jump destinations from allImages, excluding the current scene
+ * @param {string} currentJumpSceneId  Scene ID selected while editing
  */
 function buildJumpSceneSelect(currentJumpSceneId) {
   var sel = document.getElementById('input-jump-scene');
@@ -9464,15 +9464,15 @@ function buildJumpSceneSelect(currentJumpSceneId) {
   sel.appendChild(noneOpt);
 
   (allImages || []).forEach(function (img) {
-    if (img.type === 'folder') return; // フォルダは除外
-    if (img.id === currentFileId) return; // 自分自身は除外
+    if (img.type === 'folder') return; // Skip folders
+    if (img.id === currentFileId) return; // Skip the current scene
     var opt = document.createElement('option');
     opt.value = img.id;
     opt.textContent = getSceneDisplayName(img);
     if (img.id === currentJumpSceneId) opt.selected = true;
     sel.appendChild(opt);
   });
-  // 別のフォルダを開いても、表示中のマーカーの移動先は変更しない。
+  // Keep the displayed marker's destination when opening a different folder.
   if (currentJumpSceneId && !sel.value) {
     const current = new Option('', currentJumpSceneId, false, true);
     bindEditText(current, 'edit.currentJump');
@@ -9481,7 +9481,7 @@ function buildJumpSceneSelect(currentJumpSceneId) {
 }
 
 // =============================================
-//  XSS対策: HTMLエスケープ
+//  Escape HTML to prevent XSS
 // =============================================
 function normalizeHttpUrl(value) {
   var url = String(value || '').trim();
@@ -9500,12 +9500,12 @@ function escapeHtml(str) {
 }
 
 // =============================================
-//  2D平面マップ表示・非表示
+//  Show and hide the 2D map
 // =============================================
 
 /**
- * 2D平面マップ表示モードに切り替える
- * @param {string} imageUrl  表示する画像のURL
+ * Switch to the 2D map
+ * @param {string} imageUrl  URL of the image to display
  */
 function show2DView(imageUrl, onLoadError, onLoaded, shouldHandle) {
   var canHandle = typeof shouldHandle === 'function' ? shouldHandle : function () { return true; };
@@ -9540,7 +9540,7 @@ function show2DView(imageUrl, onLoadError, onLoaded, shouldHandle) {
 }
 
 /**
- * 2D表示を非表示にしてPannellumコンテナを復元する
+ * Hide the 2D map and restore the Pannellum container
  */
 function hide2DView() {
   var container = document.getElementById('flat-map-container');
@@ -9551,7 +9551,7 @@ function hide2DView() {
 }
 
 /**
- * 2D画像クリック: 編集モード時にクリック位置のX%/Y%を取得してポップアップを開く
+ * In edit mode, open the popup with the click position as X and Y percentages of the 2D image
  */
 function onFlatMapClick(evt) {
   if (!canEdit || !isEditMode) return;
@@ -9567,21 +9567,21 @@ function onFlatMapClick(evt) {
   var img = evt.currentTarget;
   var coordinates = get2DHotspotCoordinates(evt.clientX, evt.clientY, img);
   if (!coordinates) return;
-  pendingYaw = coordinates.yaw;       // X% → Yaw 列に保存
-  pendingPitch = coordinates.pitch;   // Y% → Pitch 列に保存
+  pendingYaw = coordinates.yaw;       // Store X% in the Yaw column
+  pendingPitch = coordinates.pitch;   // Store Y% in the Pitch column
   openPopup(evt.clientX, evt.clientY);
 }
 
 /**
- * 2Dモード用ホットスポットを画像上にオーバーレイ描画する
- * @param {Array} hotspots  ホットスポット配列（pitch=Y%, yaw=X%）
+ * Draw the 2D hotspot overlay on the image
+ * @param {Array} hotspots  Array of hotspots (pitch=Y%, yaw=X%)
  */
 function render2DHotspots(hotspots) {
   current2DHotspots = hotspots;
   var inner = document.getElementById('flat-map-inner');
   if (!inner) return;
 
-  // 既存オーバーレイを削除
+  // Remove existing overlays
   var old = inner.querySelectorAll('.flat-hs-marker:not(.flat-hs-draft)');
   for (var i = 0; i < old.length; i++) {
     old[i].parentNode.removeChild(old[i]);
@@ -9606,12 +9606,12 @@ function render2DHotspots(hotspots) {
 }
 
 // =============================================
-//  アップロードモーダル
+//  Upload dialog
 // =============================================
 
 /**
- * 現在表示中のフォルダID を返す。
- * サブフォルダ内ならそのID、ルートならルートフォルダID。
+ * Return the ID of the folder currently displayed.
+ * Use the subfolder ID when inside a subfolder and the root folder ID otherwise.
  * @returns {string|null}
  */
 function getCurrentFolderId() {
@@ -9622,7 +9622,7 @@ function getCurrentFolderId() {
 }
 
 /**
- * 現在のフォルダを Google Drive で別タブ開く。
+ * Open the current folder in Google Drive in a new tab.
  */
 function openCurrentFolderInDrive() {
   if (!canManage || !isEditMode) return false;
@@ -9636,7 +9636,7 @@ function openCurrentFolderInDrive() {
   return true;
 }
 
-/** 正式なHemisphere Hotspotルートを、popup blockerを避けて別タブで開く。 */
+/** Open the canonical Hemisphere Hotspot root in a new tab while avoiding popup blockers. */
 function openHotspotFolderInDrive() {
   if (!canManage || !isEditMode) return false;
   if (hotspotFolderOpenPending) return false;
@@ -9701,7 +9701,7 @@ function openUploadModal() {
   bindEditText(document.getElementById('upload-status'), '');
   document.getElementById('upload-file-input').value = '';
   document.getElementById('upload-set-home').checked = false;
-  // ラジオボタンを初期値に戻す
+  // Reset the radio buttons
   var radios = document.querySelectorAll('input[name="upload-type"]');
   if (radios.length) radios[0].checked = true;
   syncUploadHomeOption();
@@ -9714,7 +9714,7 @@ function closeUploadModal() {
   document.getElementById('upload-set-home').checked = false;
 }
 
-/** ホーム指定は設定済みルートフォルダへのアップロード時だけ許可する。 */
+/** Allow setting a home image only when uploading to the configured root folder. */
 function syncUploadHomeOption() {
   var homeCheckbox = document.getElementById('upload-set-home');
   var help = document.getElementById('upload-home-help');
@@ -9823,7 +9823,7 @@ function onUploadConfirm() {
         syncActiveSceneItem(currentFileId);
       }
       if (guidance) {
-        // 照合失敗で中断。次の手動操作で完了済みの写真を重複送信しない。
+        // Stop on verification failure. Skip completed photos on the next manual attempt to avoid duplicate uploads.
         if (uploadedFiles.length) {
           var remaining = new DataTransfer();
           files.forEach(function (item) { if (item) remaining.items.add(item); });
@@ -9845,7 +9845,7 @@ function onUploadConfirm() {
     I18n.bind(statusEl, () => I18n.t('edit.manage.upload', { current: currentIndex, total: files.length }));
 
     readFileAsDataUrl(file, function (dataUrl) {
-      // Canvas変換をスキップして、方位情報入りのオリジナルデータをそのまま送る
+      // Skip canvas conversion and send the original data with heading metadata intact
       var uploadName = sanitizeFileName(file.name);
       runEditRequest('uploadImageToDrive', {
           base64:          dataUrl,
@@ -9887,7 +9887,7 @@ function onUploadConfirm() {
 }
 
 // =============================================
-//  共有モーダル
+//  Share dialog
 // =============================================
 
 function getCheckedRadioValue(name, fallback) {
@@ -9972,7 +9972,7 @@ function openShareModal() {
 }
 
 /**
- * 旧名称の互換ラッパー。
+ * Compatibility wrapper for the old name.
  */
 function openEmbedModal() {
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('open-share')) return false;
@@ -9986,7 +9986,7 @@ function closeShareModal() {
 }
 
 /**
- * 旧名称の互換ラッパー。
+ * Compatibility wrapper for the old name.
  */
 function closeEmbedModal() {
   closeShareModal();
@@ -10013,17 +10013,17 @@ function copyShareOutput() {
 }
 
 /**
- * 旧名称の互換ラッパー。
+ * Compatibility wrapper for the old name.
  */
 function copyEmbedCode() {
   copyShareOutput();
 }
 
 // =============================================
-//  一括入力用スプシ連携ボタンイベント
+//  Button events for the bulk input spreadsheet
 // =============================================
 
-// フォームを閉じ、同じ写真への保存結果を反映してから一括取込分を読み直す。
+// Close the form and apply the save result for the same photo before reloading bulk imports.
 function reloadImportedScene() {
   if (!pendingImportSceneId || hotspotMoveState.saving || isHotspotFormSessionActive() ||
       hasPendingHotspotMutationForScene(pendingImportSceneId)) return;
@@ -10058,7 +10058,7 @@ function onBulkInputDropdownClick(evt) {
   var finishWrite = beginSceneWrite();
   function finishBulkInput() {
     finishWrite();
-    // フォームでロック中なら、閉じたときに復元する状態だけを更新する。
+    // While the form holds the lock, update only the state to restore when it closes.
     var lock = hotspotFormSessionState.lockedControls.find(function (record) { return record.control === btn; });
     if (lock) lock.previousDisabled = false;
     else btn.disabled = false;
@@ -10101,7 +10101,7 @@ function onBulkInputDropdownClick(evt) {
 }
 
 /**
- * Clipboard API が使えない場合のフォールバックコピー。
+ * Copy fallback when the Clipboard API is unavailable.
  *
  * @param {HTMLTextAreaElement} textarea
  */

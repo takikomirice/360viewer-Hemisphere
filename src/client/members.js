@@ -1,4 +1,4 @@
-// 名簿と候補は開いているパネルの中だけで扱う。
+// Keep the roster and candidates confined to the open panel.
 function syncMemberControls() {
   const visible = canManage && isEditMode;
   document.getElementById('members-open').hidden = !visible;
@@ -63,7 +63,7 @@ function openMembersPanel() {
   }
 
   async function request(method, payload, show, writing = false) {
-    // 操作中は同じボタンを残さない。閉じた後や別画面への遷移後は応答を破棄する。
+    // Remove the active button while processing. Discard responses after the panel closes or the user navigates away.
     const pending = element('p', writing ? memberText('edit.manage.saving') : memberText('edit.manage.loading'));
     pending.setAttribute('role', 'status');
     screen(pending);

@@ -1,6 +1,6 @@
 const INSTALLER_BINDING_KEY = 'HEMISPHERE_INSTALLER';
 
-/** Session と名簿の比較用。別名、ドット、+タグは同一視しない。 */
+/** Compare Session and roster addresses literally, preserving aliases, dots and plus tags. */
 function normalizeMemberEmail_(value) {
   if (typeof value !== 'string') return '';
   const email = value.trim().toLowerCase();
@@ -13,7 +13,7 @@ function normalizeMemberEmail_(value) {
     ? email : '';
 }
 
-/** サービス呼出の例外だけを区別する。取得結果の欠落や不一致は呼出側で拒否する。 */
+/** Handle only service exceptions here. The caller rejects missing or mismatched results. */
 function readAccessValue_(read) {
   try {
     return read();
@@ -22,7 +22,7 @@ function readAccessValue_(read) {
   }
 }
 
-/** 所有者以外の共有（ウェブ公開を含む）、共有ドライブ、不完全な応答は許可しない。 */
+/** Reject sharing beyond the owner, including web publishing, shared drives and incomplete responses. */
 function assertPrivateParent_(ss, owner) {
   const result = readAccessValue_(() => Drive.Permissions.list(ss.getId(), {
     fields: 'nextPageToken,permissions(type,role,emailAddress,deleted)',
@@ -36,13 +36,13 @@ function assertPrivateParent_(ss, owner) {
   }
 }
 
-/** 親には不変の組だけを保存する。切替検出用の秘密値と進捗は Script Properties に限定。 */
+/** Store only the immutable binding in the parent. Keep the account change secret and progress in Script Properties. */
 function installerRecord_(binding) {
   const { spreadsheetId, scriptId, owner, source } = binding;
   return JSON.stringify({ spreadsheetId, scriptId, owner, source });
 }
 
-/** シート照会前にスクリプト側の記録を検証する。この段階では編集を許可しない。 */
+/** Verify the script record before querying the spreadsheet. Editing remains disabled at this stage. */
 function readScriptBinding_(setup) {
   const props = PropertiesService.getScriptProperties();
   const raw = props.getProperty(INSTALLER_BINDING_KEY);
@@ -61,14 +61,14 @@ function readScriptBinding_(setup) {
   return { props, scriptId, binding };
 }
 
-/** 公開閲覧でも使う読取専用の照合。メニューからの設置時だけ未登録・書込途中を扱う。 */
+/** Read-only check also used for public viewing. Only menu setup handles missing or partially written records. */
 function readTourBinding_(setup, script = readScriptBinding_(setup)) {
   const { props, scriptId, binding } = script;
   let ss;
   if (setup) {
     ss = getSpreadsheetMenuContainer_();
   } else {
-    // Web アプリでは親の取得自体が使えない場合がある。照合済みのスクリプト側 ID のみ使用。
+    // The web app may lack access to the active parent. Use only the verified ID stored by the script.
     try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { ss = null; }
     if (!ss) ss = readAccessValue_(() => SpreadsheetApp.openById(binding.spreadsheetId));
   }
@@ -94,7 +94,7 @@ function readTourBinding_(setup, script = readScriptBinding_(setup)) {
     return { ss, binding, recorded: records.length === 1 };
   }
 
-  // 名簿等だけ残ったコピー・破損環境は、旧版としても再登録させない。
+  // Prevent copies or damaged installations with only roster data left from registering again, even as legacy tours.
   if (['members', 'groups', 'hotspotOwners'].some(name => ss.getSheetByName(name))) {
     throw new Error('IDENTITY_UNAVAILABLE');
   }
@@ -112,14 +112,14 @@ function getTourSpreadsheet_() {
   }
 }
 
-/** シート内の既存処理を保ち、コンテナが使えない Web アプリでは記録済みの親を開く。 */
+/** Preserve in-sheet behavior and open the recorded parent when the web app lacks an active container. */
 function getAppSpreadsheet_() {
   let active;
   try { active = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { active = null; }
   return active || getTourSpreadsheet_();
 }
 
-/** 設置・再開時にはメニュー実行者と現在の所有者を毎回照合する。 */
+/** Check the menu user against the current owner every time setup starts or resumes. */
 function verifyInstaller_() {
   try {
     const { ss, binding, recorded } = readTourBinding_(true);
@@ -134,13 +134,13 @@ function verifyInstaller_() {
   }
 }
 
-/** H の読取専用事前確認。設置者や切替検出用の秘密値を結果に含めない。 */
+/** Read-only setup preflight. Omit the installer identity and account change secret from the result. */
 function inspectInstaller_() {
   const { ss, binding } = verifyInstaller_();
   return { ss, source: binding.source, mode: binding.mode };
 }
 
-/** 初回の新規設置だけ。親メニューからの明示実行でも、この段階では編集不可。 */
+/** First-time setup only. Editing stays disabled even when explicitly invoked from the parent menu. */
 function bindInstaller_() {
   const lock = acquireLock_();
   try {
@@ -151,8 +151,8 @@ function bindInstaller_() {
 }
 
 /**
- * H はロック内で prepareInstaller_('new'|'legacy') → 初期化・検証 → activateInstaller_(同じ値)。
- * 最初に設置者を固定し、親への書込が中断しても同じ設置者だけが再開できる。
+ * Under one lock, call prepareInstaller_('new'|'legacy'), initialize and verify, then call activateInstaller_ with the same argument.
+ * Bind the installer first so only that installer can resume an interrupted write to the parent.
  */
 function prepareInstaller_(source, firstOnly) {
   const { ss, binding, recorded } = verifyInstaller_();
@@ -176,7 +176,7 @@ function prepareInstaller_(source, firstOnly) {
   return ss;
 }
 
-/** H が所有者記録・旧経路停止等を確認した後だけ、同じロック内で最後に呼ぶ。 */
+/** Call this last under the same lock after verifying ownership records and shutdown of legacy access paths. */
 function activateInstaller_(source) {
   const { ss, binding } = verifyInstaller_();
   if (binding.mode !== 'migrating' || source !== binding.source) throw new Error('EDIT_FORBIDDEN');
@@ -185,7 +185,7 @@ function activateInstaller_(source) {
   PropertiesService.getScriptProperties().setProperty(INSTALLER_BINDING_KEY, JSON.stringify(binding));
 }
 
-/** ブラウザの申告は使わない。actorKey は同じタブでの本人切替検出専用。 */
+/** Ignore browser claims. Use actorKey only to detect account changes in the same tab. */
 function resolveActor_() {
   const unavailable = { role: 'viewer', code: 'IDENTITY_UNAVAILABLE' };
   const forbidden = { role: 'viewer', code: 'EDIT_FORBIDDEN' };
@@ -196,7 +196,7 @@ function resolveActor_() {
     const { binding } = script;
     if (normalizeMemberEmail_(Session.getEffectiveUser().getEmail()) !== binding.owner) return unavailable;
     if (binding.mode !== 'members') return forbidden;
-    // 親シート・共有・名簿の読取に失敗しても、同じ本人の下書きかどうかだけは照合できる。
+    // Even if parent, sharing or roster reads fail, we can still check whether the draft belongs to the same user.
     const actorKey = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(visitor, binding.actorSecret));
     if (!actorKey) return unavailable;
     unavailable.actorKey = actorKey;
@@ -208,7 +208,7 @@ function resolveActor_() {
     const matches = members.filter(row => normalizeMemberEmail_(row.email) === visitor);
     if (matches.length > 1) return unavailable;
     if (visitor === binding.owner) return { role: 'owner', memberId: 'owner', groupId: '', scope: 'all', actorKey };
-    // 停止された本人と未登録の別人を区別し、別人に前の下書きを見せない。
+    // Distinguish a suspended user from a different unregistered user to keep the previous draft private.
     forbidden.actorKey = actorKey;
     const member = matches[0];
     if (!member) return forbidden;
@@ -226,7 +226,7 @@ function resolveActor_() {
   }
 }
 
-/** 編集入口専用。識別値は利用者の切替検出にだけ使う。 */
+/** Edit entry point only. Use the identifier solely to detect account changes. */
 function getEditAccess_() {
   const actor = resolveActor_();
   const canManage = actor.role === 'owner';
@@ -245,7 +245,7 @@ const OWNER_ACTIONS_ = [
   'bulkImportStudentSheet', 'importDataFromStudentSheet'
 ];
 
-/** 更新時はロック内で呼び、既存スポットはこの本人と保存中の所有記録を追加で照合する。 */
+/** Call under the write lock. For existing hotspots, also check the current user against the stored ownership record. */
 function requireAction_(action, target) {
   const ownerOnly = OWNER_ACTIONS_.includes(action);
   if ((!ownerOnly && !EDIT_ACTIONS_.includes(action)) ||
@@ -262,12 +262,12 @@ function requireAction_(action, target) {
   return actor;
 }
 
-// エラーを一般的な Drive / シート失敗に置き換える前に、権限の拒否だけを RPC に返す。
+// Propagate access denials to the RPC caller before mapping other errors to generic Drive or Sheets failures.
 function rethrowAccessError_(error) {
   if (/^(IDENTITY_UNAVAILABLE|ACCOUNT_CHANGED|ACCESS_CHECK_FAILED|EDIT_FORBIDDEN|OWNER_ONLY)$/.test(error.message)) throw error;
 }
 
-/** メニュー実行には親の UI と、移行済みツアーの設置者本人の両方が必要。 */
+/** Menu actions require both the parent UI and the installer of the migrated tour. */
 function getOwnerMenuContainer_() {
   const ss = getSpreadsheetMenuContainer_();
   if (resolveActor_().role !== 'owner') throw new Error('OWNER_ONLY');

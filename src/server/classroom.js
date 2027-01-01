@@ -1,13 +1,13 @@
 /**
- * 全ページが揃ったときだけ候補を返す。APIの例外には個人情報が含まれ得る。
- * 空の一覧では繰り返しフィールド自体が省略される。
+ * Return candidates only after fetching every page. API exceptions may contain personal information.
+ * An empty list may omit the repeated field entirely.
  */
 function readClassroomPages_(key, options, list, project) {
   const result = [];
   const ids = new Set();
   const tokens = new Set();
   try {
-    // 任意の高度なサービスは、権限確認後の読取時だけ参照する。
+    // Access the optional advanced service only when reading data after authorization.
     const courses = Classroom.Courses;
     while (true) {
       const page = list(courses, options);
@@ -58,7 +58,7 @@ function listClassroomStudents(payload) {
     const candidate = { id: student.userId, name: profile.name?.fullName || '' };
     const address = typeof profile.emailAddress === 'string' ? profile.emailAddress.trim() : '';
     if (/^[-+']/.test(address)) {
-      // 先頭だけ置き換えて長さを保ったまま検査する。置換後の値は候補にも登録にも使わない。
+      // Replace only the first character to preserve length during validation. Never use the replacement for candidates or registration.
       if (!normalizeMemberEmail_('a' + address.slice(1))) throw new Error();
       return { ...candidate, email: address.toLowerCase(), unsupported: true };
     }
@@ -69,7 +69,7 @@ function listClassroomStudents(payload) {
   return { students };
 }
 
-/** 登録プレビューと確定の両方で担当・所属・メールを取り直す。 */
+/** Recheck teaching assignments, enrollment and email at both registration preview and confirmation. */
 function verifiedClassroomEmails_(payload) {
   const { students } = listClassroomStudents(payload);
   const selected = payload.students;

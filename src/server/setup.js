@@ -1,5 +1,5 @@
 // ============================================================
-//  スプレッドシートメニュー（onOpen トリガー）
+//  Spreadsheet menu (onOpen trigger)
 // ============================================================
 
 const MENU_LANGUAGE_KEY = 'hemisphere.language';
@@ -73,12 +73,12 @@ function installerFailure_(error, t, fallback) {
 }
 
 // ============================================================
-//  初期設定シート生成
+//  Create initial setup sheets
 // ============================================================
 
 /**
- * configの旧 NORTH_<DriveファイルID> 行をscenesへ移行する。
- * scenes側の同値確認後だけ元行を削除し、不正値・manual衝突は保持する。
+ * Migrate legacy NORTH_<DriveFileID> rows from config to scenes.
+ * Remove a source row only after confirming the same value in scenes. Keep invalid values and conflicts with manual settings.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} configSheet
  * @param {GoogleAppsScript.Spreadsheet.Sheet} scenesSheet
@@ -165,7 +165,7 @@ function migrateLegacyNorthOffsets_(configSheet, scenesSheet, configRowsSnapshot
   };
 }
 
-/** 新規設置の再開時に、持ち込まれた旧設定で補修やフォルダ移動を実行しない。 */
+/** When resuming a new installation, ignore imported legacy settings for repairs and folder moves. */
 function checkNewTour_(ss) {
   const { config, rows, keys, props } = legacySettings_(ss);
   const hasReferences = Object.keys(props.getProperties()).some(name => /^(WEB_APP_URL|STUDENT_SHEET_ID|HOTSPOT_.*)$/.test(name));
@@ -180,7 +180,7 @@ function checkNewTour_(ss) {
   if (pendingMemberIssues_(ss).length) throw new Error('ROSTER_CHANGED');
 }
 
-/** 新規設置または移行済みの親シートの補修。旧版からの切替は移行メニューだけで行う。 */
+/** Set up a new parent or repair a migrated one. Use the migration menu for legacy upgrades. */
 function setupSheets() {
   const t = menuTranslator_();
   try {
@@ -189,7 +189,7 @@ function setupSheets() {
     if (!updating && binding.source !== 'new') {
       throw new Error('MIGRATION_REQUIRED');
     }
-    // 初回の登録だけは bindInstaller_ 自身がロックを取得する。
+    // Only for initial registration does bindInstaller_ acquire its own lock.
     if (binding.mode === 'unbound') bindInstaller_();
 
     const ui = SpreadsheetApp.getUi();
@@ -201,9 +201,9 @@ function setupSheets() {
         throw new Error('IDENTITY_UNAVAILABLE');
       }
       let configSheet = ss.getSheetByName(CONFIG_SHEET_NAME);
-      if (configSheet) configSheetFormat_(configSheet); // 旧キーの削除も列順の確認後に限る。
+      if (configSheet) configSheetFormat_(configSheet); // Verify column order before removing legacy keys as well.
       if (updating) {
-        // 更新では欠落した権限情報を空で作り直したり、設置者を再登録したりしない。
+        // During updates, leave missing access records alone and keep the original installer registration.
         readMemberRoster_(ss);
         readHotspotOwners_(ss);
         removeLegacySettings_(ss);
@@ -212,7 +212,7 @@ function setupSheets() {
         prepareInstaller_('new');
       }
 
-      // ---- config シート ----
+      // ---- config sheet ----
       const configExisted = !!configSheet;
       let configRepair;
       if (!configSheet) {
@@ -252,7 +252,7 @@ function setupSheets() {
         msgs.push(t('server.studentSkipped'));
       }
 
-      // ---- info シート ----
+      // ---- info sheet ----
       let infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
       if (!infoSheet) {
         infoSheet = ss.insertSheet(INFO_SHEET_NAME);
@@ -263,7 +263,7 @@ function setupSheets() {
         msgs.push(t(infoMigration.warning ? 'server.infoSkipped' : 'server.infoChecked'));
       }
 
-      // ---- scenes シートとNORTH移行 ----
+      // ---- scenes sheet and NORTH migration ----
       const scenesExisted = !!ss.getSheetByName(SCENES_SHEET_NAME);
       const scenesSheet = getOrCreateScenesSheet_();
       msgs.push(t(scenesExisted ? 'server.scenesChecked' : 'server.scenesCreated'));
@@ -289,7 +289,7 @@ function setupSheets() {
       lock.releaseLock();
     }
 
-    // UI表示中にLockServiceのロックを保持しない。
+    // Release the LockService lock before displaying the UI.
     ui.alert(t('server.setupComplete'), msgs.join('\n') + '\n\n' + t('server.setupNext'), ui.ButtonSet.OK);
   } catch (error) {
     throw installerFailure_(error, t, 'server.setupFailed');

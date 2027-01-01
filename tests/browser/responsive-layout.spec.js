@@ -490,7 +490,7 @@ test('マーカーのShift+F10はビューアのズームキーを押したま�
   await activateEditing(page);
   const marker = (await addPanelSpots(page)).nth(1);
   await page.evaluate(() => {
-    // Pannellum は Shift と Ctrl でズームする。メニューへフォーカスが移ると keyup は届かない。
+    // Pannellum uses Shift and Ctrl for zooming. Moving focus to the menu prevents it from receiving keyup.
     window.viewerKeys = [];
     document.getElementById('panorama').addEventListener('keydown', e => viewerKeys.push(e.key));
   });
@@ -563,7 +563,7 @@ for (const [width, height] of [[844, 390], [667, 375], [390, 844], [600, 800]]) 
       await page.locator('#btn-save').click({ trial: true });
       await expect(label).toHaveValue('礼拝堂');
       if (available === 301) {
-        // キーボードを開いたまま、表示域のリサイズなしでも説明欄に移れる。
+        // The user can focus the description while the keyboard stays open, even without a viewport resize.
         await label.focus();
         await field.focus();
         await expect(field).toBeInViewport({ ratio: 1 });
@@ -594,7 +594,7 @@ for (const [width, height, available, input] of [[390, 844, 460, '#input-label']
     for (const [next, type] of [[available, 'scroll'], [available - 44, 'resize'], [height, 'resize']]) {
       const before = await content.evaluate(el => {
         el.scrollTop = el.scrollHeight;
-        // フォームの scroll イベントが届く前に表示域も動く場合がある。
+        // The viewport may move before the form receives its scroll event.
         visualViewport.dispatchEvent(new Event('scroll'));
         return el.scrollTop;
       });
@@ -635,7 +635,7 @@ test('調整取消と新規・既存フォームの閉鎖で起点にフォー�
   await expect(marker).toBeFocused();
   await marker.press('Enter');
   await expect(page.locator('#input-label')).toBeFocused();
-  // Pannellum は視野外に回ったマーカーを非表示にする。
+  // Pannellum hides markers that rotate out of view.
   await marker.evaluate(el => { el.style.visibility = 'hidden'; });
   await page.keyboard.press('Escape');
   await expect(add).toBeFocused();
@@ -707,7 +707,7 @@ test.describe('パネル操作', () => {
     test(`一覧を開いても移動の取消ボタンが隠れない ${width}×${height}`, async ({ page }) => {
       await openHarness(page, { width, height }, { mode: 'edit', sceneType: '360' });
       await activateEditing(page);
-      // 横長の画面でも一覧が取消ボタンの下まで広がる枚数にする。
+      // Use enough items for the list to extend below the Cancel button even on wide screens.
       await page.evaluate(() => {
         const extra = Array.from({ length: 12 }, (_, i) => ({ ...allImages[1], id: 'fixture-extra-' + i }));
         allImages.push(...extra);
@@ -804,7 +804,7 @@ test.describe('パネル操作', () => {
       if (input === '#input-link-url') await page.locator('#hs-link summary').tap();
       const field = page.locator(input);
       await field.tap();
-      // リンク欄の境界には1px未満の丸めが入る。
+      // The link field boundary is subject to subpixel rounding.
       await expect(field).toBeInViewport({ ratio: 0.99 });
       await page.setViewportSize({ width: nextWidth, height: nextHeight });
       await expect(page.locator('#ui-overlay')).toHaveCSS('--hotspot-visual-height', nextHeight + 'px');
@@ -948,7 +948,7 @@ test.describe('パネル操作', () => {
       await openHarness(page, { width: 701, height: 720 }, { mode: 'internal', sceneType });
       const src = 'data:audio/wav;base64,' + createWavBuffer({ duration: 5, sampleRate: 8000 }).toString('base64');
       await page.evaluate(dataUri => {
-        // Aの実際の写真応答を、Bに切り替わるまでパネルに渡さない。
+        // Hold the actual photo response for A until the panel switches to B.
         const requestPhoto = requestHotspotPhoto;
         requestHotspotPhoto = (args, callbacks) => {
           if (args.photoId !== 'a.jpg' || !callbacks?.success) return requestPhoto(args, callbacks);
@@ -1145,7 +1145,7 @@ for (const touch of [false, true]) {
         else await select(page.locator('#quiz-modal-close'));
         await expect(overlay).toBeHidden();
         await expect(marker).toBeFocused();
-        // Escape でマウス直下のマーカーに戻ると、フォーカス後にも mouseenter が届く。
+        // Returning to the marker under the pointer with Escape can fire mouseenter after focus.
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         await expect.soft(page.locator('.jump-hover-tooltip'), via).toHaveCount(0);
       }
@@ -1357,7 +1357,7 @@ for (const theme of ['light', 'dark']) {
     for (const fallback of [false, true]) {
       if (fallback) await disableBackdropFilter(page);
       await expect(page.locator('.scene-item.active, .scene-item:hover')).toHaveCount(2);
-      // グラデーションとカードの強調色まで重ねた背景を白黒それぞれで描画する。
+      // Render over both white and black backgrounds, including the gradient and card highlight.
       const samples = await page.evaluate(() => {
         const strip = document.body.appendChild(document.createElement('div'));
         strip.id = 'glass-samples';
@@ -2055,7 +2055,7 @@ async function checkHotspotFolderRequest(page, button) {
       return originalOpen.apply(window, args);
     };
     __HARNESS_BEHAVIOR__.getHotspotFolderUrlForEdit = { response: { success: true, url } };
-    // onclick と同じイベント内で応答前の状態と二重実行の防止を確認する。
+    // Check the pending state and duplicate action prevention within the same event as onclick.
     el.addEventListener('click', () => {
       window.busyButtons = Array.from(document.querySelectorAll('.hotspot-folder-button'),
         b => ({ disabled: b.disabled, busy: b.getAttribute('aria-busy') }));
@@ -3842,7 +3842,7 @@ test.describe('位置調整中', () => {
   }
 });
 
-// 最初の保存だけ、実際のハーネス応答を次の操作まで保留する。
+// Hold the actual harness response until the next action for the first save only.
 async function holdNextHotspotSave(page) {
   await page.evaluate(() => {
     const send = runEditRequest;
@@ -4044,7 +4044,7 @@ async function expectPopupIcon(button, name) {
   await expect(icon).toHaveAttribute('aria-hidden', 'true');
   await expect(icon).toHaveCSS('stroke-linecap', 'round');
   await expect(icon).toHaveCSS('stroke-width', '2px');
-  // 設定・プロパティは開くときに拡大するので、実際の操作域になるまで待つ。
+  // Settings and properties scale up when opening. Wait until they reach their interactive size.
   await expect.poll(async () => {
     const { width, height } = await button.boundingBox();
     return Math.min(width, height);
@@ -4160,7 +4160,7 @@ for (const [width, height] of [[844, 390], [568, 320]]) {
     await expect(list.getByText('原本.jpg')).toBeInViewport({ ratio: 1 });
     await list.hover();
     await page.mouse.wheel(0, 900);
-    // 最終行のリンクにはスクロール端で1px未満の丸めが入る。
+    // The last row's link is subject to subpixel rounding at the scroll limit.
     await expect(list.getByRole('link')).toBeInViewport({ ratio: 0.99 });
     await expect(list.getByText('原本.jpg')).not.toBeInViewport();
     await expect(top).toBeInViewport({ ratio: 1 });

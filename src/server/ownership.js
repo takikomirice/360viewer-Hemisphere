@@ -1,6 +1,6 @@
 const HOTSPOT_OWNER_HEADERS = ['hotspotId', 'memberId', 'groupIdAtCreation'];
 
-/** 設置・移行済みの非公開シートだけを使う。欠落時の再作成や作者の推定はしない。 */
+/** Use only the private sheet created during setup or migration. Never recreate a missing sheet or infer authorship. */
 function readHotspotOwners_(ss) {
   try {
     const sheet = ss.getSheetByName('hotspotOwners');
@@ -17,7 +17,7 @@ function readHotspotOwners_(ss) {
   }
 }
 
-/** 非表示行や別シーンも含めて数える。同じIDの別作品へ権限を引き継がせない。 */
+/** Count hidden rows and other scenes too. Prevent permissions from carrying over to different work with the same ID. */
 function hotspotIdCounts_(ids) {
   const counts = new Map();
   for (const id of ids) {
@@ -31,12 +31,12 @@ function canEditHotspot_(actor, owner) {
   if (actor.role === 'owner') return true;
   if (actor.role !== 'editor' || !owner || owner.memberId === 'owner') return false;
   if (actor.memberId === owner.memberId || actor.scope === 'all') return true;
-  // requireAction_ が操作者の班の存在・有効性を確認済み。
+  // requireAction_ has already confirmed that the user's group exists and is active.
   return actor.scope === 'group' && !!actor.groupId &&
     actor.groupId === owner.groupIdAtCreation && actor.groupId === owner.groupId;
 }
 
-/** シーンの絞り込み前に、全info行と所有記録・現在の名簿を一括照合する。 */
+/** Check all info rows against ownership records and the current roster in bulk before filtering by scene. */
 function editableHotspotIds_(ss, actor, info) {
   const ids = info.map(row => row[ID_COL_INDEX]);
   if (actor.role === 'owner') return new Set(ids.map(String).filter(Boolean));
@@ -56,12 +56,12 @@ function editableHotspotIds_(ss, actor, info) {
   return editable;
 }
 
-/** ロック内で、スキーマ補修や添付作成より先にID・格納先・権限を照合する。 */
+/** Under the lock, verify IDs, storage locations and permissions before repairing the schema or creating attachments. */
 function findEditableHotspot_(ss, sheet, actor, fileId, id) {
   const lastRow = hasReadableInfoSheetSchema_(sheet) ? sheet.getLastRow() : 0;
   const rows = lastRow > 1 ? sheet.getRange(2, 1, lastRow - 1, INFO_HEADERS.length).getValues() : [];
   const index = rows.findIndex(row => String(row[ID_COL_INDEX]) === id && String(row[1]) === fileId);
-  // 本人の編集権限は有効。対象の有無や作者を区別できない応答にする。
+  // The user still has edit access. Avoid disclosing whether the target exists or who created it.
   if (actor.role !== 'owner' && (index < 0 || !editableHotspotIds_(ss, actor, rows).has(id))) {
     throw new Error('HOTSPOT_UNAVAILABLE');
   }
@@ -80,8 +80,8 @@ function readHotspotIds_(sheet) {
 }
 
 /**
- * 呼出側のロック内で実行。画像削除前は重複IDを無効化し、削除後は孤立した記録を整理する。
- * 残存する一意な作品の記録を上書きしないので、中断時は同じ処理を再実行できる。
+ * Run under the caller's lock. Invalidate duplicate IDs before deleting the image and clean up orphan records afterward.
+ * Retries after interruption are safe because records for surviving unique items remain untouched.
  */
 function pruneHotspotOwners_(ss, onlyId) {
   const info = ss.getSheetByName(INFO_SHEET_NAME);

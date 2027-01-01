@@ -1,4 +1,4 @@
-// 共有しない親スプレッドシートにだけ置く。行番号は書込直前の読取位置に限って使う。
+// Store only in the private parent spreadsheet. Use row numbers only from the read immediately before a write.
 const MEMBER_ROSTER_HEADERS = {
   groups: ['groupId', 'name', 'disabled'],
   members: ['memberId', 'email', 'groupId', 'scope', 'disabled']
@@ -8,7 +8,7 @@ function checkMemberRoster_(condition) {
   if (!condition) throw new Error('ROSTER_CHANGED');
 }
 
-// 設置・移行専用。呼出元で設置者を確認し、初期化全体を同じロックで保護する。
+// Setup and migration only. The caller must verify the installer and hold one lock throughout initialization.
 function createMemberRoster_(ss) {
   let file;
   try {
@@ -18,7 +18,7 @@ function createMemberRoster_(ss) {
   }
   if (!file || file.ownedByMe !== true || file.shared !== false) throw new Error('OWNER_ONLY');
   const names = Object.keys(MEMBER_ROSTER_HEADERS);
-  // 片方にでも登録がある場合、欠落を空のシートで補わず検査する。
+  // If either sheet has entries, check for missing data instead of creating an empty replacement sheet.
   for (const name of names) {
     const sheet = ss.getSheetByName(name);
     if (sheet && sheet.getLastRow() > 1) return readMemberRoster_(ss);
@@ -62,7 +62,7 @@ function readRosterRows_(ss, name) {
       formulas = range.getFormulas();
     }
   } catch (error) {
-    // 読取自体の失敗と、確認できた名簿の欠落・不整合を分ける。
+    // Distinguish read failures from confirmed missing or inconsistent roster data.
     throw new Error('ACCESS_CHECK_FAILED');
   }
   checkMemberRoster_(rows && formulas);
@@ -99,7 +99,7 @@ function readMemberRoster_(ss) {
   }
 }
 
-// 表示内容の競合検出用。本人や権限の証明には使わない。
+// Use only to detect conflicts with the displayed data. Never treat this as proof of identity or access.
 function rosterRevision_(value) {
   return Utilities.base64EncodeWebSafe(Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256, JSON.stringify(value), Utilities.Charset.UTF_8));
@@ -132,14 +132,14 @@ function writeRosterRows_(ss, name, row, column, values) {
   try {
     const sheet = ss.getSheetByName(name);
     try {
-      // 数字や日付に見える班名も文字列のまま保存する。
+      // Store group names as text even if they resemble numbers or dates.
       if (name === 'groups') sheet.getRange(row, 2).setNumberFormat('@');
       sheet.getRange(row, column, values.length, values[0].length).setValues(values);
     } finally {
       SpreadsheetApp.flush();
     }
   } catch (error) {
-    // 応答が途切れた場合も書き直さない。画面側でも一覧を取り直して確認する。
+    // Avoid repeating a write after a lost response. Have the UI reload the list to verify the result.
     readMemberRoster_(ss);
     throw new Error('ROSTER_CHANGED');
   }
@@ -195,7 +195,7 @@ function memberImportPlan_(payload, roster) {
   }
   checkMemberRoster_(Array.isArray(emails));
 
-  // members.manage で設置者本人と確認した後だけ、本人を登録済みに含める。
+  // Count the installer as registered only after members.manage confirms their identity.
   let installer;
   try {
     installer = rosterEmail_(Session.getActiveUser().getEmail());

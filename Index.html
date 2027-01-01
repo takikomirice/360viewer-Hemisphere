@@ -23,7 +23,7 @@
     }());
   </script>
   <title>360° Viewer - Hemisphere</title>
-  <!-- Pannellum: 360度パノラマビューアライブラリ -->
+  <!-- Pannellum 360° panorama viewer library -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css">
   <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
 
@@ -31,25 +31,25 @@
 </head>
 <body data-app-mode="<?!= initialMode ?>">
 
-<!-- ローディング画面 -->
+<!-- Loading screen -->
 <div id="loading">
   <div class="loading-ring"></div>
   <p data-i18n="common.loading"></p>
 </div>
 
-<!-- Pannellum ビューアコンテナ -->
+<!-- Pannellum viewer container -->
 <div id="panorama"></div>
 
-<!-- シーン遷移オーバーレイ（暗転クロスフェード） -->
+<!-- Scene transition overlay (fade through black) -->
 <div id="scene-transition-overlay"></div>
 
-<!-- 2D平面マップ表示コンテナ（2Dモード時のみ表示） -->
+<!-- Flat map container (2D mode only) -->
 <div id="flat-map-container">
   <div id="flat-map-inner"></div>
 </div>
 
 <!-- =============================================
-     UI オーバーレイ
+     UI overlay
 ============================================= -->
 <div id="ui-overlay">
 
@@ -96,21 +96,21 @@
               </button>
             </div>
           </div>
-          <!-- 単一画像モード用: 編集時だけ表示するHotspot添付フォルダ導線 -->
+          <!-- Single-image mode link to the hotspot attachment folder, visible only while editing -->
           <button data-i18n-scope="manage" id="open-hotspot-folder-topbar-btn" class="hotspot-folder-button topbar-hotspot-folder-button" type="button" onclick="openHotspotFolderInDrive()" title="Open the hotspot folder in Google Drive" data-i18n-title="edit.manage.hotspotFolder" aria-label="Open the hotspot folder in Google Drive" data-i18n-aria-label="edit.manage.hotspotFolder" aria-hidden="true" aria-busy="false" hidden disabled tabindex="-1" style="display:none;">
             <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
               <path d="m9 14 2 2 4-4"/>
             </svg>
           </button>
-          <!-- 共有ボタン -->
+          <!-- Share button -->
           <button id="embed-btn" type="button" onclick="openEmbedModal()" data-i18n-title="view.openShare" data-i18n-aria-label="view.openShare">
             <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
             </svg>
           </button>
-          <!-- モード切り替えボタン -->
+          <!-- Mode switch -->
           <button data-i18n-scope="edit" id="mode-toggle" type="button" onclick="toggleMode()" title="Switch to editing" data-i18n-title="edit.start" aria-label="Switch to editing" data-i18n-aria-label="edit.start" hidden>
             <svg id="toggle-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <g class="pen-icon"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
@@ -133,10 +133,10 @@
           </svg>
         </button>
         <div id="viewer-tools">
-          <!-- ホームボタン -->
+          <!-- Home button -->
           <button id="btn-home" type="button" onclick="goHome()" hidden disabled data-i18n-aria-label="view.home" data-i18n-title="view.home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11 12 3l9 8v10h-6v-7H9v7H3z"/></svg></button>
 
-          <!-- 全画面ボタン（写真右上） -->
+          <!-- Full-screen button at the top right of the photo -->
           <button id="fullscreen-btn" type="button" onclick="toggleFullscreen()" data-i18n-title="view.fullscreen" data-i18n-aria-label="view.fullscreen" hidden disabled>
             <svg id="fullscreen-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 3 21 3 21 9"/>
@@ -156,9 +156,9 @@
           </button>
           <span id="quality-toggle-label" class="visually-hidden" role="status"></span>
 
-          <!-- ジャイロ（傾き連動）トグルボタン -->
+          <!-- Gyroscope toggle for tilt controls -->
           <button id="gyro-toggle-btn" type="button" onclick="toggleGyro()" data-i18n-title="view.gyroOn" data-i18n-aria-label="view.gyroOn" hidden disabled>
-            <!-- スマホを傾けているコンパス/ジャイロアイコン -->
+            <!-- Compass icon showing a tilted phone -->
             <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="9"/>
               <polygon points="12 2 14.5 9.5 12 8 9.5 9.5" fill="currentColor" stroke="none"/>
@@ -334,7 +334,7 @@
     </div>
   </div>
 
-  <!-- ホットスポット右クリックメニュー（編集モード） -->
+  <!-- Hotspot context menu in edit mode -->
   <div data-i18n-scope="edit" id="hotspot-context-menu" role="group" aria-label="Hotspot actions" data-i18n-aria-label="edit.actions">
     <button type="button" class="hs-context-btn" id="hs-ctx-edit-btn" aria-label="Edit" data-i18n-aria-label="edit.edit" title="Edit" data-i18n-title="edit.edit">
       <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -366,11 +366,11 @@
     Cancel move
   </button>
 
-  <!-- ホットスポット入力ポップアップ（編集モード時） -->
+  <!-- Hotspot editor popup -->
   <div data-i18n-scope="edit" id="hotspot-popup" role="dialog" aria-modal="false" aria-labelledby="popup-header-title">
     <div class="popup-header">
       <div class="popup-header-left">
-        <!-- アイコン: map-pin -->
+        <!-- Map pin icon -->
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
           <circle cx="12" cy="10" r="3"/>
@@ -386,7 +386,7 @@
     </div>
 
     <div id="hotspot-popup-content">
-    <!-- タイプ選択画面（新規追加） -->
+    <!-- Type picker for new hotspots -->
     <div id="hs-type-selector" style="display:none">
       <div class="hs-type-buttons">
         <button type="button" class="hs-type-btn" onclick="selectHotspotType('info')">
@@ -425,7 +425,7 @@
       </div>
     </div>
 
-    <!-- フォーム画面（情報 or ジャンプ） -->
+    <!-- Form for information or jump hotspots -->
     <div id="hs-form" style="display:none">
 
       <div id="input-label-group" class="form-group">
@@ -434,16 +434,16 @@
                placeholder="Example: Summit lookout" data-i18n-placeholder="edit.labelExample" maxlength="50" autocomplete="off">
       </div>
 
-      <!-- 情報モード用フィールド -->
+      <!-- Information fields -->
       <div id="hs-info-fields">
-        <!-- 通常の説明欄（情報モード） -->
+        <!-- Standard description field for information hotspots -->
         <div class="form-group" id="hs-desc-group">
           <label class="form-label" for="input-desc" data-i18n="edit.description">Description</label>
           <textarea id="input-desc" class="form-textarea"
                     placeholder="Example: On clear days you can see the city from this lookout at 1,523 m." data-i18n-placeholder="edit.descExample"
                     maxlength="300"></textarea>
         </div>
-        <!-- クイズ用の質問・答え欄（クイズモード時のみ表示） -->
+        <!-- Question and answer fields for quizzes only -->
         <div id="hs-quiz-desc-group" style="display:none">
           <div class="form-group">
             <label class="form-label" for="quiz-input-question" data-i18n="edit.question">Question</label>
@@ -508,7 +508,7 @@
         </details>
       </div>
 
-      <!-- ジャンプモード用フィールド -->
+      <!-- Jump fields -->
       <div id="hs-jump-fields" style="display:none">
         <div class="form-group">
           <label class="form-label" for="input-jump-scene" data-i18n="edit.destination">Destination scene</label>
@@ -634,7 +634,7 @@
     </div>
   </div>
 
-  <!-- トースト通知 -->
+  <!-- Toast notification -->
   <!-- HEMISPHERE_AUDIO_EDITOR_UI_START -->
 <dialog data-i18n-scope="edit" id="hotspot-audio-editor-dialog" class="hemisphere-audio-editor-dialog" aria-labelledby="hotspot-audio-editor-title" aria-describedby="hotspot-audio-editor-description">
   <header class="hae-modal-header">
@@ -757,7 +757,7 @@
 </dialog>
   <!-- HEMISPHERE_AUDIO_EDITOR_UI_END -->
 
-  <!-- トースト通知 -->
+  <!-- Toast notification -->
   <div id="toast">
     <svg id="toast-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <polyline points="20 6 9 17 4 12"/>
@@ -767,7 +767,7 @@
 
 </div><!-- #ui-overlay -->
 
-<!-- ホットスポット写真の拡大表示（編集フォームの写真プレビューとは独立） -->
+<!-- Hotspot photo lightbox, independent of the photo preview in the editor -->
 <div id="photo-lightbox" class="photo-lightbox" role="dialog" aria-modal="true" aria-labelledby="photo-lightbox-title" hidden>
   <div id="photo-lightbox-backdrop" class="photo-lightbox-backdrop" aria-hidden="true" onclick="closePhotoLightbox()"></div>
   <div class="photo-lightbox-shell">
@@ -785,7 +785,7 @@
 </div>
 
 <!-- =============================================
-     クイズ（はてな）モーダル
+     Quiz dialog with a question mark icon
 ============================================= -->
 <div id="quiz-modal-overlay" class="hidden" role="dialog" aria-modal="true" data-i18n-aria-label="common.quiz">
   <div class="quiz-card-container">
@@ -817,7 +817,7 @@
   <div id="members-actions"></div>
 </dialog>
 
-<!-- 共有モーダル -->
+<!-- Share dialog -->
 <div id="embed-modal-backdrop" onclick="closeEmbedModal()"></div>
 <div id="embed-modal" role="dialog" aria-modal="true" aria-labelledby="embed-modal-title">
   <div class="embed-modal-header">
@@ -936,7 +936,7 @@
   </div>
 </div>
 
-<!-- アップロードモーダル -->
+<!-- Upload dialog -->
 <div data-i18n-scope="manage" id="upload-modal">
   <div id="upload-modal-inner">
     <h3 data-i18n="edit.manage.uploadPhotos">Upload photos</h3>

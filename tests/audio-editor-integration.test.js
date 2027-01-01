@@ -131,7 +131,7 @@ test('app embeds one deterministic tree-shaken Mediabunny 1.50.8 browser bundle'
     vendorRegion.endMarker,
     '<!-- HEMISPHERE_AUDIO_EDITOR_START -->',
     '<!-- HEMISPHERE_AUDIO_EDITOR_END -->',
-    '//  状態変数'
+    '\nvar viewer '
   ];
   let previous = -1;
   order.forEach((marker) => {

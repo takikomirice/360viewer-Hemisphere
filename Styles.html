@@ -103,7 +103,7 @@
     }
 
     /* =============================================
-       リセット・基本
+       Reset and base styles
     ============================================= */
     *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
     html, body {
@@ -121,7 +121,7 @@
     }
 
     /* =============================================
-       Pannellum: 全画面コンテナ
+       Full-screen Pannellum container
     ============================================= */
     #panorama {
       position: fixed;
@@ -131,13 +131,13 @@
       height: var(--app-viewport-height);
       overflow: hidden;
     }
-    /* Pannellumのデフォルトクレジット表示を非表示 */
+    /* Hide the default Pannellum credits */
     .pnlm-about-msg,
     .pnlm-panorama-info { display: none !important; }
 
     /* =============================================
-       UIオーバーレイ（全UI要素の親）
-       pointer-events: none でPannellumのドラッグを妨げない
+       UI overlay containing all controls
+       Use pointer-events: none so the overlay allows dragging in Pannellum
     ============================================= */
     #ui-overlay {
       position: fixed;
@@ -150,7 +150,7 @@
     }
 
     /* =============================================
-       トップバー
+       Top bar
     ============================================= */
     html[data-theme="dark"] {
       --tour-glass: #0c192b88;
@@ -265,7 +265,7 @@
     #quality-toggle-btn:not(.mode-high) .quality-high, .mode-high .quality-fast { display: none; }
     html[data-theme="dark"] .theme-icon-sun { display: block; }
 
-    /* モード通知は読み上げ専用 */
+    /* Announce mode changes to screen readers only */
     body[data-app-mode="public"] #mode-badge,
     body[data-app-mode="internal"] #mode-badge,
     body.is-fullscreen #mode-badge,
@@ -318,7 +318,7 @@
     }
     .access-warning.visible { display: block; }
 
-    /* ---- 一括入力グループ（トップバー）ドロップダウン ---- */
+    /* ---- Bulk input dropdown in the top bar ---- */
     #bulk-input-group { display: none; }
     #bulk-input-dropdown {
       display: none;
@@ -366,7 +366,7 @@
       color: #71717A;
     }
 
-    /* ---- 共有モーダル ---- */
+    /* ---- Share dialog ---- */
     #embed-modal-backdrop {
       display: none;
       position: fixed;
@@ -664,7 +664,7 @@
     .embed-copy-btn svg { width: 14px; height: 14px; }
 
     /* =============================================
-       編集モードバナー（編集時のみ表示）
+       Edit mode banner, visible only while editing
     ============================================= */
     #edit-banner, #cancel-hotspot-move {
       position: absolute;
@@ -700,7 +700,7 @@
         transform: translateX(-50%);
         transition-property: opacity;
       }
-      /* 2行の通知と一覧の下側56pxを確保し、短い画面では一覧内をスクロールする。 */
+      /* Reserve two lines for notices and 56px below the list. Scroll the list on short screens. */
       .scene-list-open:has(#toast.show) #scene-sidebar { --toast-room: 46px; }
       .edit-mode-active #scene-sidebar, .scene-list-open:has(#toast.show) #scene-sidebar {
         max-height: calc(100% - var(--tour-top) - var(--tour-foot) - var(--toast-top, 94px) - 56px - var(--toast-room, 0px));
@@ -718,7 +718,7 @@
     #edit-banner svg { width: 22px; height: 22px; }
 
     /* =============================================
-       カスタムホットスポットマーカー
+       Custom hotspot markers
     ============================================= */
     .hs-marker,
     .marker-preview {
@@ -728,7 +728,7 @@
       --marker-ink: #ffffff;
       --marker-shadow: 0 2px 8px rgba(15, 23, 42, 0.32);
     }
-    /* Pannellumのcontent-box指定があっても縁を含めて22pxにする。 */
+    /* Keep the marker at 22px including its border even when Pannellum sets content-box. */
     .pnlm-container .hs-marker { box-sizing: border-box; }
     .hs-marker {
       width: 22px; height: 22px;
@@ -789,7 +789,7 @@
       display: block;
       overflow: visible;
     }
-    /* 移動先の既定アイコンだけを矢印に置き換え、指定された別の絵柄は維持する。 */
+    /* Replace only the default destination icon with an arrow. Keep custom icons. */
     .hs-marker-jump .marker-icon-info svg { display: none; }
     .hs-marker-jump .marker-icon-info::after {
       content: '';
@@ -882,7 +882,7 @@
     }
 
     /* =============================================
-       閲覧モード: 情報ポップアップ
+       Information popup in view mode
     ============================================= */
     #hotspot-popup,
     #members-panel,
@@ -985,7 +985,7 @@
       background: #FEF2F2;
       color: #B91C1C;
     }
-    /* ジャンプ先ホバーツールチップ */
+    /* Jump destination tooltip on hover */
     .jump-hover-tooltip {
       position: fixed;
       max-width: calc(100vw - 16px);
@@ -1432,7 +1432,7 @@
       line-height: 1.45;
     }
 
-    /* タイプ選択ボタン */
+    /* Type picker buttons */
     .hs-type-buttons {
       display: flex;
       flex-direction: column;
@@ -1558,7 +1558,7 @@
       #hs-form-footer { gap: 6px; }
     }
 
-    /* 横向きのソフトキーボードはレイアウト幅・高さを変えずに表示域だけを縮める。 */
+    /* In landscape, the on-screen keyboard shrinks the visible area while layout dimensions stay fixed. */
     #hotspot-popup.is-compact {
       --panel-top: 0px;
       --panel-foot: 0px;
@@ -1568,7 +1568,7 @@
     #hotspot-popup.is-compact #hotspot-popup-footer { padding-block: 3px; }
     #hotspot-popup.is-compact .form-textarea { height: 44px; }
 
-    /* 保存中スピナー */
+    /* Saving spinner */
     .spinner {
       width: 20px; height: 20px;
       border: 2px solid currentColor;
@@ -1582,7 +1582,7 @@
     @keyframes spin { to { transform: rotate(360deg); } }
 
     /* =============================================
-       トースト通知（成功 / エラー）
+       Success and error toasts
     ============================================= */
     #toast {
       position: absolute;
@@ -1959,7 +1959,7 @@
     }
 
     /* =============================================
-       ホットスポット右クリックメニュー（編集モード）
+       Hotspot context menu in edit mode
     ============================================= */
     #hotspot-context-menu {
       position: fixed;
@@ -2063,7 +2063,7 @@
 
 
     /* =============================================
-       ローディング画面（写真エリアのみカバー）
+       Loading screen covering only the photo
     ============================================= */
     #loading {
       position: fixed;
@@ -2102,7 +2102,7 @@
     #loading.hidden { display: none; }
 
     /* =============================================
-       シーン遷移オーバーレイ（暗転クロスフェード）
+       Scene transition overlay (fade through black)
     ============================================= */
     #scene-transition-overlay {
       position: fixed;
@@ -2123,7 +2123,7 @@
     .scene-action-label-compact { display: none; }
 
     /* =============================================
-       2D平面マップ表示コンテナ
+       Flat map container
     ============================================= */
     #flat-map-container {
       position: fixed;
@@ -2158,7 +2158,7 @@
       z-index: 10;
     }
 
-    /* アップロードモーダル */
+    /* Upload dialog */
     #upload-modal {
       position: fixed;
       inset: 0;
@@ -2221,7 +2221,7 @@
     #upload-file-input { width: 100%; margin-bottom: 12px; font-size: 13px; }
 
     /* =============================================
-       クイズ（はてな）モーダル / フリップカード
+       Quiz dialog and flip card
     ============================================= */
     #quiz-modal-overlay {
       position: fixed;
@@ -2396,7 +2396,7 @@
       .topbar-right { --tool-size: 40px; }
     }
     @media (max-width: 500px) {
-      /* 操作を優先し、横幅が足りないときだけロゴを左下へ送る。 */
+      /* Give controls priority. Move the logo to the bottom left only when space runs out. */
       #tour-header {
         flex-flow: row-reverse wrap;
         gap: 2px;
@@ -2405,7 +2405,7 @@
       }
       .topbar-right { order: -1; }
     }
-    /* 2段になるときは4個分の幅に収め、左の追加・取消用の場所を残す。 */
+    /* Limit two-row layouts to four buttons across to leave room for Add and Cancel on the left. */
     @media (max-width: 385px) {
       body:not(.topbar-hidden-view, .is-fullscreen) #tour-actions:has(#language-trigger):has(#gyro-toggle-btn.visible) { max-width: 164px; }
     }
@@ -2423,8 +2423,8 @@
     }
 
     /* =============================================
-       ライト／ダーク共通テーマ層
-       写真・Pannellum描画面には適用しない
+       Shared light and dark theme styles
+       Exclude photos and the Pannellum rendering surface
     ============================================= */
     html,
     body {
@@ -2640,7 +2640,7 @@
     }
 
     /* =============================================
-       ホットスポット写真ライトボックス
+       Hotspot photo lightbox
     ============================================= */
     .visually-hidden {
       position: absolute !important;
@@ -2902,7 +2902,7 @@
     html[data-theme="dark"] #open-hotspot-folder-btn:hover:not(:disabled) {
       background: var(--theme-accent-soft);
     }
-    /* 文字を写真の明暗から保護し、ぼかしがない環境では不透明にする。 */
+    /* Keep text legible over light and dark photos. Use an opaque background if blur is unavailable. */
     :root {
       --spot-glass: #f5faffc4;
       --spot-edge: #ffffffb0;

@@ -1,9 +1,9 @@
 // ============================================================
-//  360° ビューア — Google Apps Script バックエンド
-//  コンテナバインド型スプレッドシート対応
+//  360° viewer — Google Apps Script backend
+//  Supports scripts bound to a spreadsheet
 // ============================================================
 
-/** 設定シート名 */
+/** Configuration sheet name */
 const CONFIG_SHEET_NAME = 'config';
 const CONFIG_HEADERS = ['Setting', 'Value', 'Description'];
 const CONFIG_HEADERS_JA = ['設定項目', '値', '説明'];
@@ -32,7 +32,7 @@ const CONFIG_DESCRIPTIONS_JA = {
   WEB_APP_URL: 'デプロイ済みWebアプリの /exec URLを直接入力します。共有URL・QR生成に使います。'
 };
 
-/** ホットスポット保存シート名 */
+/** Hotspot storage sheet name */
 const INFO_SHEET_NAME = 'info';
 const INFO_HEADERS = ['Saved at', 'Image ID', 'Label', 'Description', 'Link URL', 'Pitch', 'Yaw', 'Shape', 'Color', 'Icon', 'Photo ID', 'Jump target ID', 'ID', 'Audio ID'];
 const INFO_HEADERS_JA = ['保存日時', '画像ID', 'ラベル', '説明', 'リンクURL', 'Pitch', 'Yaw', '形状', '色', 'アイコン', '写真ID', 'ジャンプ先ID', 'ID', '音声ID'];
@@ -68,7 +68,7 @@ const SELECTABLE_MARKER_ICONS = [
 const LEGACY_MARKER_ICONS = ['video'];
 const SUPPORTED_MARKER_ICONS = SELECTABLE_MARKER_ICONS.concat(LEGACY_MARKER_ICONS);
 
-/** info列のインデックス（0-based）。既存M列IDは移動しない。 */
+/** Zero-based info column indices. Keep existing IDs in column M. */
 const INFO_COLUMN_INDEX = {
   photoId: 10,
   jumpSceneId: 11,
@@ -78,15 +78,15 @@ const INFO_COLUMN_INDEX = {
 const ID_COL_INDEX = INFO_COLUMN_INDEX.id;
 const AUDIO_ID_COL_INDEX = INFO_COLUMN_INDEX.audioId;
 
-/** 一括入力用スプレッドシートIDの PropertiesService キー */
+/** PropertiesService key for the bulk input spreadsheet ID */
 const STUDENT_SHEET_ID_KEY = 'STUDENT_SHEET_ID';
 
-/** 一括入力用スプレッドシートのシート名 */
+/** Sheet name in the bulk input spreadsheet */
 const STUDENT_SHEET_NAME = 'シート1';
 const STUDENT_SHEET_HEADERS = ['No', 'Target scene', 'Label', 'Description', 'Link URL', 'Photo', 'Jump target', 'Status'];
 const STUDENT_SHEET_HEADERS_JA = ['No', '対象シーン', 'ラベル', '説明', 'リンクURL', '写真', 'ジャンプ先', '状態'];
 
-/** シーン単位設定シート */
+/** Per-scene settings sheet */
 const SCENES_SHEET_NAME = 'scenes';
 const SCENES_HEADERS = [
   'DriveファイルID',
@@ -117,7 +117,7 @@ const SCENE_TYPE_360 = '360';
 const SCENE_TYPE_2D = '2D';
 const IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
-/** LockService のタイムアウト（ミリ秒） */
+/** LockService timeout in milliseconds */
 const LOCK_TIMEOUT_MS = 15000;
 
 const FOLDER_LIST_CACHE_TTL_SECONDS = 300;
@@ -125,11 +125,11 @@ const FOLDER_LIST_CACHE_PREFIX = 'FOLDER_LIST_V2_';
 
 
 // ============================================================
-//  排他制御・キャッシュユーティリティ
+//  Locking and cache utilities
 // ============================================================
 
 /**
- * スクリプトロックを取得する。取得できなかった場合はエラーをスローする。
+ * Acquire the script lock or throw an error.
  *
  * @returns {GoogleAppsScript.Lock.Lock}
  */
@@ -153,7 +153,7 @@ function rpcErrorText_(error, fallback) {
   return error instanceof RpcValidationError_ ? error.message : fallback;
 }
 
-// 空文字を返す式は空欄ではない。未知の見出しとして補修対象から外す。
+// Treat formulas that return empty strings as unknown headers and exclude them from repairs.
 function readSheetHeaders_(sheet, width) {
   const range = sheet.getRange(1, 1, 1, width);
   const cells = range.getValues()[0].map(cell => String(cell).trim());
@@ -162,7 +162,7 @@ function readSheetHeaders_(sheet, width) {
   return cells.map((cell, index) => cell || formulas[index]);
 }
 
-// 見出しは共有データ。空欄を除いた全列が一つの言語・配列に一致した場合だけ補修する。
+// Headers are shared data. Repair only if all nonblank columns match one language and column order.
 function matchSheetHeaders_(current, english, japanese, allowBlanks, positions) {
   const matches = [english, japanese].filter(function(headers) {
     return current.every(function(cell, index) {
@@ -197,7 +197,7 @@ function configSheetFormat_(sheet) {
 }
 
 /**
- * config シートに初期ヘッダーと基本行を作る。
+ * Create the initial headers and base rows in config.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  */
@@ -206,7 +206,7 @@ function initializeConfigSheet_(sheet) {
 }
 
 /**
- * config の値と数式を一括取得する。再配置時は数式文字列を優先して保持する。
+ * Read config values and formulas in bulk. Preserve formula text when rearranging rows.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @returns {Array<{rowNumber:number,key:string,value:*,description:*,cells:Array<*>}>}
@@ -234,13 +234,13 @@ function readConfigRows_(sheet) {
   });
 }
 
-// D列以降に利用者のメモや式がある場合は既存キーを動かさない。
-// 補修・移行で残す行を元の位置に戻し、削除分はA:Cだけ空にし、新規キーは末尾に置く。
+// Keep existing keys in place if columns D onward contain user notes or formulas.
+// Restore retained rows to their original positions, clear only A:C for removed rows and append new keys.
 function alignConfigRows_(existing, rows) {
   const byKey = new Map();
   const aligned = existing.map(function(row) {
     const key = String(row.cells[0]);
-    if (!key) return row.cells; // 設定キーのない説明やメモの行も、そのまま残す。
+    if (!key) return row.cells; // Preserve descriptions and notes even on rows without a settings key.
     if (!byKey.has(key)) byKey.set(key, []);
     byKey.get(key).push(row);
     return ['', '', ''];
@@ -253,7 +253,7 @@ function alignConfigRows_(existing, rows) {
       aligned.push(cells);
       continue;
     }
-    // 重複キーのうち、補修で選ばれた値を持つ元の行を優先する。
+    // For duplicate keys, prefer the original row containing the value chosen during repair.
     const index = candidates.findIndex(row => row.cells[1] === cells[1]);
     const [original] = candidates.splice(Math.max(index, 0), 1);
     aligned[original.rowNumber - 2] = cells;
@@ -262,12 +262,12 @@ function alignConfigRows_(existing, rows) {
 }
 
 /**
- * config のデータ行を一括で置き換える。
+ * Replace config data rows in bulk.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @param {Array<Array<*>>} rows
- * @param {Object=} format 同じ補修処理で確認済みの見出し情報
- * @param {Array<Object>=} existing 同じ補修処理で読み込んだ行
+ * @param {Object=} format Headers already checked during this repair
+ * @param {Array<Object>=} existing Rows read during this repair
  */
 function writeConfigRows_(sheet, rows, format, existing) {
   const layout = format || configSheetFormat_(sheet);
@@ -275,7 +275,7 @@ function writeConfigRows_(sheet, rows, format, existing) {
   const previousLastRow = sheet.getLastRow();
   const requiredRows = rows.length + 1;
   if (requiredRows > previousLastRow) {
-    // メモ、数式の参照先、移行時の復旧先を動かさず、シート末尾に不足分だけ確保する。
+    // Add only missing space at the end, keeping notes, formula references and migration recovery locations in place.
     const maxRows = sheet.getMaxRows();
     if (requiredRows > maxRows) sheet.insertRowsAfter(maxRows, requiredRows - maxRows);
   }
@@ -298,7 +298,7 @@ function writeConfigRows_(sheet, rows, format, existing) {
 }
 
 /**
- * config の基本項目を指定順に補修する。追加列があれば既存行を動かさず不足項目を末尾に加える。
+ * Repair base config entries in order. If extra columns exist, append missing items without moving existing rows.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @returns {{ addedKeys:Array<string>, removedDuplicateKeys:Array<string> }}
@@ -346,7 +346,7 @@ function repairConfigSheet_(sheet) {
 }
 
 /**
- * config シートを取得し、なければ作成する。
+ * Get the config sheet or create it if missing.
  *
  * @returns {GoogleAppsScript.Spreadsheet.Sheet}
  */
@@ -361,7 +361,7 @@ function getOrCreateConfigSheet_() {
 }
 
 /**
- * config シート内のキー行を返す。見つからない場合は 0。
+ * Return the row for a config key, or 0 if missing.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @param {string} key
@@ -381,7 +381,7 @@ function findConfigRow_(sheet, key) {
 }
 
 /**
- * 一括読込済みconfig行からキーを検索する。
+ * Look up a key in previously loaded config rows.
  *
  * @param {Array<Object>} rows
  * @param {string} key
@@ -395,11 +395,11 @@ function findConfigSnapshotRow_(rows, key) {
 }
 
 /**
- * config シートの値を設定する。
+ * Set a value in config.
  *
  * @param {string} key
  * @param {string} value
- * @param {string=} description 新規行だけに使用する説明
+ * @param {string=} description Description for new rows only
  */
 function setConfigValue_(key, value, description) {
   const sheet = getOrCreateConfigSheet_();
@@ -407,13 +407,13 @@ function setConfigValue_(key, value, description) {
 }
 
 /**
- * 指定済みconfigシートの値を更新する。
+ * Update a value in the supplied config sheet.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @param {string} key
  * @param {*} value
- * @param {string=} description 新規行だけに使用する説明
- * @returns {string|undefined} 行を追加したときの説明。既存行は値だけを更新する。
+ * @param {string=} description Description for new rows only
+ * @returns {string|undefined} Description for an appended row. Existing rows receive only a value update.
  */
 function setConfigValueInSheet_(sheet, key, value, description) {
   const format = configSheetFormat_(sheet);
@@ -427,7 +427,7 @@ function setConfigValueInSheet_(sheet, key, value, description) {
   sheet.getRange(row, 2).setValue(value);
 }
 
-/** 正式なホットスポット添付フォルダIDから、人間向けDrive URLを生成する。 */
+/** Build a readable Drive URL from the canonical hotspot attachment folder ID. */
 function buildHotspotFolderUrl_(folderId) {
   const normalizedId = String(folderId || '').trim();
   if (!normalizedId) return '';
@@ -438,8 +438,8 @@ function buildHotspotFolderUrl_(folderId) {
 }
 
 /**
- * 旧子フォルダURL行は、空欄または正式子フォルダURLと一致する場合だけ削除する。
- * 正式URLと一致しない利用者編集値は保持し、警告を返す。
+ * Remove legacy subfolder URL rows only if blank or equal to the canonical subfolder URL.
+ * Keep user edits that differ from the canonical URL and return a warning.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @param {{photoFolder:Object,audioFolder:Object}} structure
@@ -473,7 +473,7 @@ function removeVerifiedLegacyHotspotFolderUrlRows_(sheet, structure) {
   return { removed: removed, warnings: warnings };
 }
 
-/** 正式ルートIDだけからconfigの表示用URLを同期する。 */
+/** Sync display URLs in config using only the canonical root ID. */
 function syncHotspotFolderUrlConfig_(folderId, sheet, structure) {
   const url = buildHotspotFolderUrl_(folderId);
   try {
@@ -495,12 +495,12 @@ function syncHotspotFolderUrlConfig_(folderId, sheet, structure) {
   }
 }
 
-/** 旧内部呼び出し互換。configの正式項目は更新しない。 */
+/** Support legacy internal callers without updating canonical config entries. */
 function buildHotspotPhotoFolderUrl_(folderId) { return buildHotspotFolderUrl_(folderId); }
 function buildHotspotAudioFolderUrl_(folderId) { return buildHotspotFolderUrl_(folderId); }
 
 /**
- * config シートに WEB_APP_URL 行を用意する。既存値は上書きしない。
+ * Ensure config has a WEB_APP_URL row and preserve any existing value.
  */
 function ensureWebAppUrlConfig_() {
   const sheet = getOrCreateConfigSheet_();
@@ -510,7 +510,7 @@ function ensureWebAppUrlConfig_() {
 }
 
 /**
- * WebアプリURLとして使う値を正規化する。
+ * Normalize the web app URL.
  *
  * @param {string} value
  * @returns {string}
@@ -538,8 +538,8 @@ function normalizeWebAppUrl_(value) {
 }
 
 /**
- * 共有URL生成で使うWebアプリURLを返す。
- * config シートへ直接入力された有効な /exec URLだけを使用する。
+ * Return the web app URL for generating share links.
+ * Use only a valid /exec URL entered directly in config.
  *
  * @param {Object=} appConfig
  * @returns {string}
@@ -554,7 +554,7 @@ function getConfiguredWebAppUrl_(appConfig) {
 }
 
 /**
- * フォルダ一覧キャッシュのキーを返す。
+ * Return the cache key for a folder listing.
  *
  * @param {string} folderId
  * @returns {string}
@@ -564,7 +564,7 @@ function getFolderListCacheKey_(folderId) {
 }
 
 /**
- * CacheService からフォルダ一覧を取得する。
+ * Read a folder listing from CacheService.
  *
  * @param {string} folderId
  * @returns {{ images: Array }|null}
@@ -582,7 +582,7 @@ function getCachedFolderList_(folderId) {
 }
 
 /**
- * CacheService にフォルダ一覧を保存する。失敗しても呼び出し元の処理は続ける。
+ * Save a folder listing in CacheService. Let the caller continue on failure.
  *
  * @param {string} folderId
  * @param {{ images: Array }} result
@@ -596,12 +596,12 @@ function setCachedFolderList_(folderId, result) {
       FOLDER_LIST_CACHE_TTL_SECONDS
     );
   } catch (e) {
-    // CacheService のサイズ制限などで保存できなくても通常処理は継続する。
+    // Continue normally if the cache entry exceeds the size limit or the write otherwise fails.
   }
 }
 
 /**
- * フォルダ一覧キャッシュを削除する。失敗しても編集処理は止めず、成否を返す。
+ * Clear the folder listing cache and report success or failure without interrupting edits.
  *
  * @param {string} folderId
  * @returns {boolean}
@@ -617,7 +617,7 @@ function invalidateFolderListCache_(folderId) {
 }
 
 /**
- * Drive ファイルが属するフォルダの一覧キャッシュを削除する。
+ * Clear the listing cache for the folder containing a Drive file.
  *
  * @param {GoogleAppsScript.Drive.File} file
  */
@@ -634,11 +634,11 @@ function invalidateContainingFolderListCache_(file) {
 }
 
 // ============================================================
-//  scenes シート基盤
+//  Core scenes sheet operations
 // ============================================================
 
 /**
- * scenes シートの入力補助を設定する。既存値・数式は変更しない。
+ * Set up input aids in scenes while preserving existing values and formulas.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  */
@@ -668,7 +668,7 @@ function applyScenesDataValidations_(sheet) {
 }
 
 /**
- * scenes シートの不足ヘッダーを列位置を変えずに補修する。
+ * Restore missing scenes headers without moving columns.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @returns {{ repaired:boolean }}
@@ -708,7 +708,7 @@ function repairScenesSheet_(sheet) {
 }
 
 /**
- * scenes シートを取得し、なければ作成する。
+ * Get the scenes sheet or create it if missing.
  *
  * @returns {GoogleAppsScript.Spreadsheet.Sheet}
  */
@@ -721,7 +721,7 @@ function getOrCreateScenesSheet_() {
 }
 
 /**
- * 有限な数値だけを返す。0は有効値として保持する。
+ * Return only finite numbers, including zero.
  *
  * @param {*} value
  * @returns {number|null}
@@ -733,7 +733,7 @@ function toFiniteNumber_(value) {
 }
 
 /**
- * Sheets 由来の真偽値を正規化する。
+ * Normalize boolean values from Sheets.
  *
  * @param {*} value
  * @returns {boolean}
@@ -745,7 +745,7 @@ function toSceneBoolean_(value) {
 }
 
 /**
- * scenes の明示種別だけを正規化する。不明値は空文字にする。
+ * Normalize explicit scene types only. Return an empty string for unknown types.
  *
  * @param {*} value
  * @returns {string}
@@ -758,7 +758,7 @@ function normalizeSceneType_(value) {
 }
 
 /**
- * Date、ISO文字列などを比較用ミリ秒へ正規化する。
+ * Convert dates, ISO strings and similar values to milliseconds for comparison.
  *
  * @param {*} value
  * @returns {number|null}
@@ -778,7 +778,7 @@ function toSceneDateMillis_(value) {
 }
 
 /**
- * クライアント返却用に日時を ISO 文字列へ正規化する。
+ * Convert timestamps to ISO strings for the client.
  *
  * @param {*} value
  * @returns {string}
@@ -788,20 +788,20 @@ function toSceneIsoString_(value) {
   return time == null ? '' : new Date(time).toISOString();
 }
 
-/** scenesの表示名をGoogle Sheetsで数式にしないリテラル値へ変換する。 */
+/** Store scene display names as literal text to prevent Google Sheets from interpreting them as formulas. */
 function protectSceneDisplayNameForSheet_(value) {
   const text = String(value == null ? '' : value);
   return text.charAt(0) === '=' ? "'" + text : text;
 }
 
-/** リテラル保護用の先頭アポストロフがAPI値に残る環境で正規化する。 */
+/** Normalize API values that retain the leading apostrophe used to protect literal text. */
 function unprotectSceneDisplayNameFromSheet_(value) {
   const text = String(value == null ? '' : value);
   return text.indexOf("'=") === 0 ? text.slice(1) : text;
 }
 
 /**
- * scenes の1行を名前付きオブジェクトへ変換する。
+ * Convert a scenes row to an object with named fields.
  *
  * @param {Array<*>} values
  * @param {number} rowNumber
@@ -824,13 +824,13 @@ function sceneValuesToObject_(values, rowNumber) {
   };
 }
 
-/** 空行として無視できないscenesセルかを返す。数式は表示値に関係なく実データとする。 */
+/** Check whether a scenes cell contains data. Formulas count regardless of their displayed value. */
 function isMeaningfulSceneCell_(value, formula) {
   if (String(formula || '').trim()) return true;
   return value !== '' && value !== null && value !== undefined && value !== false;
 }
 
-/** DriveファイルIDの有無に関係なく、scenesの論理データ行かを返す。 */
+/** Check whether a scenes row contains data even if it lacks a Drive file ID. */
 function isLogicalSceneDataRow_(values, formulas) {
   const rowValues = values || [];
   const rowFormulas = formulas || [];
@@ -841,7 +841,7 @@ function isLogicalSceneDataRow_(values, formulas) {
 }
 
 /**
- * scenes を一括読み取りし、ファイルID索引と既存重複を返す。
+ * Read scenes in bulk and return a file ID index and any existing duplicates.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet=} sheet
  * @returns {{rows:Array<Object>,values:Array<Array<*>>,formulas:Array<Array<string>>,byFileId:Object,duplicateFileIds:Array<string>}}
@@ -921,8 +921,8 @@ function readSceneRows_(sheet) {
 }
 
 /**
- * setupSheets用の安全なscenes補修。
- * IDなし実データまたは重複IDがあれば移動せず、そうでなければID行だけを順序どおり上へ詰める。
+ * Repair scenes safely for setupSheets.
+ * Leave rows in place if data lacks IDs or IDs repeat. Otherwise compact rows with IDs in their original order.
  */
 function repairScenesDataRows_(sheet, t) {
   const snapshot = readSceneRows_(sheet);
@@ -997,7 +997,7 @@ function repairScenesDataRows_(sheet, t) {
 }
 
 /**
- * 指定ファイルIDのscenes行を一括読込済みスナップショットから返す。
+ * Find the scenes row for a file ID in the previously loaded snapshot.
  *
  * @param {string} fileId
  * @param {{rows:Array<Object>}=} snapshot
@@ -1011,7 +1011,7 @@ function findSceneRowsByFileId_(fileId, snapshot) {
 }
 
 /**
- * 更新オブジェクトをscenes行へ反映する。
+ * Apply an update object to a scenes row.
  *
  * @param {Array<*>} row
  * @param {Object} update
@@ -1078,7 +1078,7 @@ function applySceneUpdate_(row, update, existingNorthOffsetSource) {
 }
 
 /**
- * scenes の既存行を安全に更新し、未登録IDを一括追加する。
+ * Update existing scenes rows safely and append unregistered IDs in bulk.
  *
  * @param {Array<Object>} updates
  * @param {GoogleAppsScript.Spreadsheet.Sheet=} sheet
@@ -1135,13 +1135,13 @@ function upsertScenes_(updates, sheet, existingSnapshot) {
       targetSheet.getRange(logicalLastRow + 1, 1, additions.length, SCENES_HEADERS.length).setValues(additions);
     }
   } finally {
-    // 新規行の追加に失敗しても、先に更新した既存行を呼出元のロック内で確定する。
+    // If an append fails, commit earlier updates to existing rows while the caller still holds the lock.
     if (updated || additions.length) SpreadsheetApp.flush();
   }
   return { updated: updated, added: additions.length, duplicateFileIds: snapshot.duplicateFileIds };
 }
 
-/** northOffset取得元から設定画面の3モードへ正規化する。 */
+/** Map the northOffset source to one of the three settings modes. */
 function getSceneNorthOffsetMode_(scene) {
   const source = String(scene && scene.northOffsetSource || '').trim().toLowerCase();
   if (source === 'manual') return 'manual';
@@ -1149,7 +1149,7 @@ function getSceneNorthOffsetMode_(scene) {
   return 'auto';
 }
 
-/** 手動northOffsetを0以上360未満の有限数へ正規化する。不正値はnull。 */
+/** Normalize manual northOffset to a finite number in [0, 360). Return null for invalid input. */
 function normalizeManualNorthOffset_(value) {
   if (value === '' || value == null || typeof value === 'boolean') return null;
   const number = typeof value === 'number' ? value : Number(String(value).trim());
@@ -1157,7 +1157,7 @@ function normalizeManualNorthOffset_(value) {
   return number;
 }
 
-/** 画像ファイル名末尾の対応拡張子とMIMEを返す。 */
+/** Return the supported extension at the end of an image filename and its MIME type. */
 function getSupportedImageExtension_(fileName) {
   const match = String(fileName || '').match(/\.(jpe?g|png|gif|webp)$/i);
   if (!match) return null;
@@ -1173,7 +1173,7 @@ function getSupportedImageExtension_(fileName) {
 }
 
 /**
- * 設定モーダルの名前を検証し、元の拡張子を維持したDrive名へ正規化する。
+ * Validate the name from the settings dialog and preserve the original extension in the Drive filename.
  *
  * @param {*} requestedName
  * @param {*} originalFileName
@@ -1198,9 +1198,9 @@ function normalizeSceneNameForSave_(requestedName, originalFileName, mimeType) {
 
   const originalBaseName = original.slice(0, -extensionInfo.extension.length);
 
-  // 末尾の「ドット＋英字2～5文字」だけを拡張子らしい入力として扱う。
-  // .v2 や .2026 は数字を含むため、Map.v2 / 撮影.2026 の名前として保持する。
-  // 元のベース名との完全一致は、複数ドットを含んでいても変更なしとして先に受理する。
+  // Treat only a final dot followed by two to five letters as a possible extension.
+  // Keep numeric suffixes such as .v2 and .2026 as part of names like Map.v2 and Photo.2026.
+  // Accept an exact match to the original base name first, even if it contains several dots.
   if (baseName !== originalBaseName) {
     const extensionLikeMatch = baseName.match(/\.([A-Za-z]{2,5})$/);
     if (extensionLikeMatch) {
@@ -1224,11 +1224,11 @@ function normalizeSceneNameForSave_(requestedName, originalFileName, mimeType) {
 }
 
 /**
- * 編集対象sceneをSheetと実Driveの両方で検証する。
- * 未登録、重複、ルート外、親不一致、画像以外は拒否する。
+ * Check the scene being edited against both Sheets and Drive.
+ * Reject unregistered or duplicate scenes, files outside the root, parent mismatches and non-image files.
  *
  * @param {string} fileId
- * @param {{scenesSheet?:GoogleAppsScript.Spreadsheet.Sheet,snapshot?:Object,appConfig?:Object}=} options サーバー内で取得済みの設定・シートのみ。
+ * @param {{scenesSheet?:GoogleAppsScript.Spreadsheet.Sheet,snapshot?:Object,appConfig?:Object}=} options Use only settings and sheets already fetched on the server.
  * @returns {{fileId:string,rootFolderId:string,scenesSheet:Object,snapshot:Object,scene:Object,file:Object,parentFolderIds:Array<string>}}
  */
 function getEditableSceneContext_(fileId, options) {
@@ -1288,7 +1288,7 @@ function getEditableSceneContext_(fileId, options) {
   };
 }
 
-/** 編集APIとクライアント局所更新で共用する正規化sceneを返す。 */
+/** Return the normalized scene shared by the edit API and local client updates. */
 function buildEditableSceneResult_(context, scene) {
   const currentScene = scene || context.scene;
   const type = normalizeSceneType_(currentScene.type) || SCENE_TYPE_360;
@@ -1315,7 +1315,7 @@ function buildEditableSceneResult_(context, scene) {
   };
 }
 
-/** 管理者として一件のシーン設定を取得する。 */
+/** Fetch settings for one scene as the administrator. */
 function getSceneSettings(payload) {
   requireAction_('getSceneSettings', payload);
   try {
@@ -1329,8 +1329,8 @@ function getSceneSettings(payload) {
 }
 
 /**
- * infoシートに対象シーンのホットスポットが1件以上あるかを返す。
- * 360度と2Dでは座標の意味が異なるため、種別変更の事前確認に使う。
+ * Check whether info contains at least one hotspot for the scene.
+ * Check before changing the type because 360° and 2D scenes interpret coordinates differently.
  *
  * @param {string} fileId
  * @param {GoogleAppsScript.Spreadsheet.Sheet=} infoSheet
@@ -1347,14 +1347,14 @@ function hasStoredHotspotsForScene_(fileId, infoSheet) {
   });
 }
 
-/** 管理者として名前、種別、northOffset設定を一回の保存操作で更新する。 */
+/** As the administrator, update the name, type and northOffset settings in one save. */
 function updateSceneSettings(payload) {
   requireAction_('updateSceneSettings', payload);
   const req = payload && typeof payload === 'object' ? payload : {};
 
   let validatedContext = null;
   try {
-    // 入力検証より先に、対象sceneとDriveファイルが編集可能であることを確認する。
+    // Check that the scene and Drive file are editable before validating input.
     validatedContext = getEditableSceneContext_(req.fileId);
   } catch (e) {
     rethrowAccessError_(e);
@@ -1416,7 +1416,7 @@ function updateSceneSettings(payload) {
   let cacheInvalidated = true;
   const warnings = [];
   try {
-    // 全入力の検証が完了してからLockを取得し、競合に備えて対象を再検証する。
+    // After validating all input, acquire the lock and recheck the target for concurrent changes.
     lock = acquireLock_();
     requireAction_('updateSceneSettings', payload);
     const scenesSheet = getAppSpreadsheet_().getSheetByName(SCENES_SHEET_NAME);
@@ -1431,7 +1431,7 @@ function updateSceneSettings(payload) {
     }
 
     if (hasRequestedName) {
-      // Lock待ちの間にDrive名が変わっていないかを含め、現在値に対して再検証する。
+      // Revalidate against current values, including any Drive rename while waiting for the lock.
       validatedName = normalizeSceneNameForSave_(
         req.name,
         context.file.getName(),
@@ -1540,8 +1540,8 @@ function updateSceneSettings(payload) {
 }
 
 /**
- * ルート直下のホームをLock内で最大1件へ更新する内部処理。
- * 公開ラッパーとアップロード後処理からだけ呼び出す。
+ * Under the lock, allow at most one home scene directly inside the root.
+ * Call only from the public wrapper and after uploads.
  *
  * @param {string} fileId
  * @param {{lockAlreadyHeld?:boolean}=} options
@@ -1585,7 +1585,7 @@ function setHomeSceneInternal_(fileId, options) {
     if (lock) lock.releaseLock();
   }
 
-  // 冪等な再指定でも、前回のCacheService失敗を回復できるよう必ず再試行する。
+  // Retry even when setting the same home to recover from earlier CacheService failures.
   const cacheInvalidated = invalidateFolderListCache_(context.rootFolderId);
   const warnings = cacheInvalidated
     ? []
@@ -1608,7 +1608,7 @@ function setHomeSceneInternal_(fileId, options) {
   };
 }
 
-/** 管理者としてルート直下のホームシーンを変更する。 */
+/** Change the home scene at the root as the administrator. */
 function setHomeScene(payload) {
   requireAction_('setHomeScene', payload);
   const fileId = payload && typeof payload === 'object' ? payload.fileId : '';
@@ -1622,7 +1622,7 @@ function setHomeScene(payload) {
 }
 
 /**
- * 現在のDrive直下画像と完全一致する順序をscenesの表示順列へ一括保存する。
+ * Save the display order in scenes in bulk only if it exactly covers the current images directly under the Drive root.
  *
  * @param {{folderId:string,orderedFileIds:Array<string>,__actor:string}} payload
  * @returns {{success:boolean,orderedFileIds?:Array<string>,cacheInvalidated?:boolean,partialSuccess?:boolean,warning?:string,error?:string}}
@@ -1739,7 +1739,7 @@ function reorderScenes(payload) {
 }
 
 /**
- * 旧ファイル名タグを新規 scenes 行の初回登録時だけ解釈する。
+ * Interpret legacy filename tags only when first adding a scenes row.
  *
  * @param {*} fileName
  * @returns {{type:string,isHomeCandidate:boolean}}
@@ -1753,7 +1753,7 @@ function parseLegacySceneTags_(fileName) {
 }
 
 /**
- * localeCompare を使った空文字許容の安定比較。
+ * Stable comparison using localeCompare with support for empty strings.
  *
  * @param {*} left
  * @param {*} right
@@ -1767,7 +1767,7 @@ function compareSceneText_(left, right) {
 }
 
 /**
- * scenes の表示順を優先し、名前とIDで安定フォールバックする。
+ * Sort by display order in scenes, then by name and ID for a stable fallback.
  *
  * @param {Object} left
  * @param {Object} right
@@ -1797,7 +1797,7 @@ function compareSceneImages_(left, right) {
 }
 
 /**
- * 同一ファイルIDの同期更新を一つへまとめる。
+ * Merge sync updates for the same file ID.
  *
  * @param {Object} updatesById
  * @param {Array<string>} updateOrder
@@ -1815,7 +1815,7 @@ function mergeSceneSyncUpdate_(updatesById, updateOrder, fileId, values) {
 }
 
 /**
- * Drive画像と一つのscenes状態をクライアント互換の画像項目へ結合する。
+ * Combine a Drive image and its scene state into an image entry the client understands.
  *
  * @param {Object} driveImage
  * @param {Object} scene
@@ -1848,7 +1848,7 @@ function joinDriveImageWithScene_(driveImage, scene) {
 }
 
 /**
- * 一括読込済みscenesとDrive画像から、書込配列と結合済み一覧を純粋に計画する。
+ * Plan writes and the merged list from the scenes snapshot and Drive images without side effects.
  *
  * @param {Array<Object>} driveImages
  * @param {{rows:Array<Object>,byFileId:Object}} snapshot
@@ -2028,8 +2028,8 @@ function buildSceneFolderSyncPlan_(driveImages, snapshot, options) {
       String(scene.parentFolderId || '') === rootFolderId &&
       toSceneBoolean_(scene.isHome);
   });
-  // Driveの一覧は一時的に欠落することがある。既存ホームが今回の列挙にない場合は、
-  // その行を解除したり別シーンを昇格したりせず、次回の完全な同期まで保留する。
+  // Drive listings can temporarily omit files. If the existing home is missing from this listing,
+  // keep its designation and defer any replacement until the next complete sync.
   if (isRootFolder && projectedScenes.length > 0 && !hasUnlistedRootHome) {
     const stableScenes = projectedScenes.slice().sort(compareSceneImages_);
     let selectedHome = stableScenes.filter(function(scene) {
@@ -2067,7 +2067,7 @@ function buildSceneFolderSyncPlan_(driveImages, snapshot, options) {
 }
 
 /**
- * 対象フォルダ直下をDriveから列挙する。失敗は呼び出し元へ伝播する。
+ * List direct children of the requested Drive folder. Propagate failures to the caller.
  *
  * @param {string} folderId
  * @returns {{folders:Array<Object>,images:Array<Object>}}
@@ -2141,7 +2141,7 @@ function listDriveFolderItems_(folderId) {
   return { folders: folders, images: images };
 }
 
-/** 同期エラーへ失敗段階を付与し、Drive列挙失敗とscenes失敗を区別する。 */
+/** Record the failing sync stage to distinguish Drive listing errors from scenes errors. */
 function tagSceneSyncError_(error, stage) {
   const taggedError = error && typeof error === 'object'
     ? error
@@ -2151,7 +2151,7 @@ function tagSceneSyncError_(error, stage) {
 }
 
 /**
- * Drive列挙成功後だけロック内でscenesを一括同期する。
+ * Sync scenes in bulk under the lock only after the Drive listing succeeds.
  *
  * @param {string} folderId
  * @param {{rootFolderId?:string,newSceneOverridesByFileId?:Object,lockAlreadyHeld?:boolean}=} options
@@ -2230,8 +2230,8 @@ function syncDriveFolderToScenes_(folderId, options) {
 }
 
 /**
- * northOffsetキャッシュを返す。
- * 優先順位: scenes → 移行期間中のconfig NORTH_<ID>。
+ * Return the cached northOffset.
+ * Check scenes first, then NORTH_<ID> in config during migration.
  *
  * @param {string} fileId
  * @returns {{ cached:boolean, value:number|null, source?:string }}
@@ -2267,7 +2267,7 @@ function getCachedNorthOffset_(fileId) {
 }
 
 /**
- * XMP取得結果をscenesへ保存する。manual値はupsert側で保護する。
+ * Save XMP results in scenes. The upsert preserves manual values.
  *
  * @param {string} fileId
  * @param {number|null} northOffset
@@ -2302,8 +2302,8 @@ function setCachedNorthOffset_(fileId, northOffset, source) {
 }
 
 /**
- * 公開経路からのnorthOffset保存を既存scenes行だけに限定する。
- * Drive同期・アップロード等が使う新規登録可能なupsertとは分離し、未登録IDでは行を作らない。
+ * Limit public northOffset writes to existing scenes rows.
+ * Keep this separate from upserts for Drive sync and uploads so unregistered IDs cannot create rows.
  *
  * @param {string} fileId
  * @param {number|null} northOffset
@@ -2343,8 +2343,8 @@ function updateExistingSceneNorthOffset_(fileId, northOffset, source) {
 }
 
 /**
- * 公開northOffset取得の対象範囲をDrive Blob取得前に判定する。
- * フォルダモードは登録済み360シーンかつ設定ルート配下、単一画像モードは設定ファイルとの完全一致だけを許可する。
+ * Check public northOffset access before fetching a Drive blob.
+ * In folder mode, require a registered 360° scene under the configured root. In single-image mode, require an exact file ID match.
  *
  * @param {string} fileId
  * @returns {{ allowed:boolean, mode?:string, scene?:Object|null, reason?:string }}
@@ -2417,12 +2417,12 @@ function getNorthOffsetAccessContext_(fileId) {
 }
 
 /**
- * 公開対象であることを確認し、未キャッシュのJPEGだけXMPを1回解析する。
- * フォルダモードの保存先は既存scenes行に限定し、2D・未登録・ルート外ではDriveファイルを読まない。
+ * Confirm public access and parse XMP once for uncached JPEGs only.
+ * In folder mode, write only to existing scenes rows. Skip Drive reads for 2D, unregistered or out-of-root images.
  *
  * @param {string} fileId
  * @param {GoogleAppsScript.Drive.File=} file
- * @param {{fileId:string,allowed:boolean,scene:Object,file:Object}=} validatedAccess 同じ呼出し内でサーバーが認可済みの対象のみ。
+ * @param {{fileId:string,allowed:boolean,scene:Object,file:Object}=} validatedAccess Only targets authorized by the server during this call.
  * @returns {number|null}
  */
 function getOrExtractNorthOffset_(fileId, file, validatedAccess) {
@@ -2433,8 +2433,8 @@ function getOrExtractNorthOffset_(fileId, file, validatedAccess) {
     ? validatedAccess : getNorthOffsetAccessContext_(targetId);
   if (!access.allowed) return null;
 
-  // scenes行がある場合はその状態を正とする。manual/noneは非JPEGでもBlobを読まず返し、
-  // 空欄のautoへ戻した直後に旧config NORTH_<ID>へ逆戻りしないようにする。
+  // Treat existing scenes rows as authoritative. Return manual or none without reading the blob, even for non-JPEGs.
+  // When resetting to a blank auto value, avoid falling back to the old NORTH_<ID> entry in config.
   if (access.scene) {
     const sceneValue = toFiniteNumber_(access.scene.northOffset);
     const sceneSource = String(access.scene.northOffsetSource || '').trim().toLowerCase();
@@ -2464,10 +2464,10 @@ function getOrExtractNorthOffset_(fileId, file, validatedAccess) {
 
 
 // ============================================================
-//  Web アプリ エントリーポイント
+//  Web app entry point
 // ============================================================
 
-/** 編集入口以外では本人・名簿を読まない。旧 URL は管理者本人にも閲覧専用。 */
+/** Read identity and roster data only at the edit entry point. Legacy URLs are read-only even for the administrator. */
 function doGet(e) {
   const params = (e && e.parameter) || {};
   const mode = String(params.mode || '');
@@ -2492,7 +2492,7 @@ const AUDIO_VENDOR_START_MARKER = 'AUDIO_VENDOR_BUNDLE_START';
 const AUDIO_VENDOR_END_MARKER = 'AUDIO_VENDOR_BUNDLE_END';
 
 /**
- * App.html の音声vendor領域を厳密に検証して返す。
+ * Strictly validate and return the audio vendor section of App.html.
  *
  * @param {string} appSource
  * @returns {{ markerStart: number, markerEnd: number, source: string }}
@@ -2539,7 +2539,7 @@ function locateAudioVendorRegion_(appSource) {
 }
 
 /**
- * 認証済み編集画面へ音声vendorバンドルを返す。
+ * Return the audio vendor bundle to the authenticated editor.
  *
  * @param {{ __actor: string }} payload
  * @returns {{ version: string, source: string }}
@@ -2557,10 +2557,10 @@ function getAudioVendorBundle(payload) {
 }
 
 /**
- * HTML テンプレートで <?!= include('filename') ?> を使って
- * 別ファイルの内容を埋め込むためのヘルパー。
+ * Use <?!= include('filename') ?> in an HTML template
+ * to embed the contents of another file.
  *
- * @param {string} filename 拡張子なしのファイル名
+ * @param {string} filename Filename without its extension
  * @returns {string}
  */
 function include(filename) {
@@ -2573,11 +2573,11 @@ function include(filename) {
 
 
 // ============================================================
-//  内部: config シートから設定を読み込む
+//  Internal helper for reading settings from config
 // ============================================================
 
 /**
- * config シートの全設定項目をキーバリューのオブジェクトで返す。
+ * Return all config settings as a key-value object.
  *
  * @returns {{ [key: string]: string }}
  */
@@ -2601,16 +2601,16 @@ function getAppConfig_() {
 
 
 // ============================================================
-//  クライアント向け API
+//  Client API
 // ============================================================
 
 /**
- * 画像URLなどの設定情報をクライアントに返す。
- * IMAGE_DRIVE_URL がフォルダURLの場合は直下の画像一覧を images 配列で返す。
- * 単一ファイルURLの場合は imageUrl（後方互換）で返す。
+ * Return settings such as the image URL to the client.
+ * For a folder IMAGE_DRIVE_URL, return its direct child images in the images array.
+ * For a single file URL, return imageUrl for backward compatibility.
  *
- * @param {string} [mode] 表示モード。画像配信方式はクライアント側の delivery で制御する。
- * @param {boolean} [forceRefresh] true の場合は結合済み一覧キャッシュを使わず同期する。
+ * @param {string} [mode] View mode. The client controls image delivery through delivery.
+ * @param {boolean} [forceRefresh] Set to true to sync without the merged listing cache.
  * @returns {{ imageUrl?: string, fileId?: string, imageName?: string, images?: Array<{id:string,name:string}>, error?: string }}
  */
 function getConfig(mode, forceRefresh) {
@@ -2620,7 +2620,7 @@ function getConfig(mode, forceRefresh) {
     execUrl = getConfiguredWebAppUrl_(appConfig);
     const imageDriveUrl = appConfig['IMAGE_DRIVE_URL'] || '';
 
-    // URL未設定 → デモ画像
+    // Use the demo image when no URL is set
     if (!imageDriveUrl) {
       return { imageUrl: 'https://pannellum.org/images/alma.jpg', execUrl: execUrl };
     }
@@ -2652,7 +2652,7 @@ function getConfig(mode, forceRefresh) {
 }
 
 /**
- * フォルダID からフォルダ直下の画像ファイル一覧を取得して返す内部関数。
+ * List image files directly inside a folder by ID.
  *
  * @param {string} folderId
  * @param {{forceRefresh?:boolean,rootFolderId?:string,newSceneOverridesByFileId?:Object}|boolean=} options
@@ -2675,7 +2675,7 @@ function getConfigFromFolder_(folderId, options) {
 
     const syncOptions = Object.assign({}, opts, { lockAlreadyHeld: true });
     const result = syncDriveFolderToScenes_(folderId, syncOptions);
-    // rename/delete/upload と同じロック内で公開し、無効化後の旧一覧再投入を防ぐ。
+    // Publish under the same lock as renames, deletions and uploads to prevent stale listings from repopulating an invalidated cache.
     setCachedFolderList_(folderId, result);
     return result;
   } catch (e) {
@@ -2691,12 +2691,12 @@ function getConfigFromFolder_(folderId, options) {
 }
 
 /**
- * 対象フォルダから親方向だけをたどり、設定済みルート配下か確認する。
- * 全サブフォルダの下向き再帰走査は行わない。
+ * Follow only the target folder's ancestors to check that it is under the configured root.
+ * Avoid recursively scanning all descendant folders.
  *
  * @param {string} folderId
  * @param {string} rootFolderId
- * @param {Object<string,Array<string>>=} parentIdsByFolder 同じ読取検証内のみの親一覧。Drive更新をまたいで再利用しない。
+ * @param {Object<string,Array<string>>=} parentIdsByFolder Parent lists for this read check only. Discard after Drive changes.
  * @returns {boolean}
  */
 function isDriveFolderWithinRoot_(folderId, rootFolderId, parentIdsByFolder) {
@@ -2734,11 +2734,11 @@ function isDriveFolderWithinRoot_(folderId, rootFolderId, parentIdsByFolder) {
 }
 
 /**
- * 指定フォルダの中身（サブフォルダ＋画像）をクライアントから取得するための公開ラッパー。
- * サイドバーでサブフォルダをクリックしたとき等に呼ばれる。
+ * Public wrapper for clients to list subfolders and images in a folder.
+ * Called when opening a subfolder in the sidebar, among other actions.
  *
- * @param {string} folderId Google Drive フォルダID
- * @param {boolean=} forceRefresh true の場合はキャッシュを使わず同期する。
+ * @param {string} folderId Google Drive folder ID
+ * @param {boolean=} forceRefresh Set to true to bypass the cache and sync.
  * @returns {{ images: Array, error?: string }}
  */
 function navigateToFolder(folderId, forceRefresh) {
@@ -2773,7 +2773,7 @@ function navigateToFolder(folderId, forceRefresh) {
 }
 
 /**
- * Drive ファイルを Base64 Data URI に変換する内部ユーティリティ。
+ * Convert a Drive file to a Base64 data URI.
  *
  * @param {GoogleAppsScript.Drive.File} file
  * @returns {string} Data URI
@@ -2784,7 +2784,7 @@ function fileToDataUri_(file) {
   return 'data:' + blob.getContentType() + ';base64,' + base64;
 }
 
-/** JPEGのSOFから寸法を読む。画像本文を文字列化せず、切れたデータは拒否する。 */
+/** Read dimensions from the JPEG SOF marker without converting image data to text. Reject truncated data. */
 function readJpegDimensions_(bytes) {
   function byte(index) { return bytes[index] & 255; }
   if (!bytes || bytes.length < 4 || byte(0) !== 255 || byte(1) !== 216) return null;
@@ -2807,9 +2807,9 @@ function readJpegDimensions_(bytes) {
 }
 
 /**
- * Driveが生成するプレビューを認証付きで取得する。サイズ指定はベストエフォート。
- * Google側の変更・小さいサムネイル・比率違い・取得失敗は原寸画像へフォールバックする。
- * thumbnailLinkとOAuthトークンはクライアントへ返さない。
+ * Fetch a Drive preview with authentication. The requested size is a hint.
+ * Use the original image if Google changes the service, the thumbnail is too small, the aspect ratio differs or the fetch fails.
+ * Keep thumbnailLink and the OAuth token on the server.
  */
 function getFastImageDataUri_(file, profile) {
   try {
@@ -2844,7 +2844,7 @@ function getFastImageDataUri_(file, profile) {
   }
 }
 
-/** 呼出元で認可済みのJPEGから、方位抽出に必要な先頭128KiBだけを取得する。 */
+/** Fetch only the first 128 KiB needed for heading extraction from a JPEG the caller already authorized. */
 function getImageHeadingBlob_(file) {
   try {
     const response = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(file.getId()) + '?alt=media', {
@@ -2866,7 +2866,7 @@ function getImageHeadingBlob_(file) {
 }
 
 /**
- * GoogleドライブのURLからファイルIDを抽出する内部ユーティリティ。
+ * Extract a file ID from a Google Drive URL.
  *
  * @param {string} url
  * @returns {string|null}
@@ -2879,7 +2879,7 @@ function extractDriveFileId_(url) {
 }
 
 /**
- * GoogleドライブのフォルダURLからフォルダIDを抽出する内部ユーティリティ。
+ * Extract a folder ID from a Google Drive folder URL.
  *
  * @param {string} url
  * @returns {string|null}
@@ -2891,8 +2891,8 @@ function extractDriveFolderId_(url) {
 }
 
 /**
- * 公開画像配信の対象を設定済みIMAGE_DRIVE_URLの範囲へ限定する。
- * フォルダモードは編集対象と同じscene/実Drive検証、単一画像は設定IDとの完全一致を必須にする。
+ * Restrict public image delivery to the configured IMAGE_DRIVE_URL.
+ * In folder mode, apply the same scene and Drive checks as for editing. For a single image, require an exact ID match.
  *
  * @param {string} fileId
  * @returns {{fileId:string,file:Object,scene?:Object|null,rootFolderId:string}}
@@ -2922,11 +2922,11 @@ function getReadableImageContext_(fileId, profile) {
 }
 
 /**
- * 指定したファイルIDの画像URLを返す（遅延読み込み用）。
- * フォルダモードでシーン切替時にクライアントから呼ばれる。
+ * Return the image URL for a file ID for lazy loading.
+ * The client calls this when switching scenes in folder mode.
  *
- * @param {string} fileId Google Drive ファイルID
- * @param {string} [mode] 'public' の場合は Base64 Data URI を返す。それ以外は lh3 直リンクを返す。
+ * @param {string} fileId Google Drive file ID
+ * @param {string} [mode] Return a Base64 data URI for 'public' and a direct lh3 link otherwise.
  * @returns {{ success: boolean, imageUrl?: string, error?: string }}
  */
 /** Derived images stay under the existing private attachment root. Callers hold the write lock. */
@@ -3131,9 +3131,9 @@ function getImageDataUri(fileId, mode, quality) {
 }
 
 /**
- * ホットスポットに紐付けられた写真ファイルを Base64 Data URI として返す。
+ * Return the photo attached to a hotspot as a Base64 data URI.
  *
- * @param {{fileId:string,hotspotId:string,photoId:string}} request info関連付けを特定する公開取得要求
+ * @param {{fileId:string,hotspotId:string,photoId:string}} request Public read request identifying the association in info
  * @returns {{ success: boolean, dataUri?: string, error?: string }}
  */
 function getHotspotPhotoDataUri(request) {
@@ -3148,7 +3148,7 @@ function getHotspotPhotoDataUri(request) {
 
     const hotspotContext = getHotspotStorageContext_(fileId);
 
-    // 写真Driveへ触れる前に、scene・hotspot・photoの三値が現在のinfo行と一致することを確認する。
+    // Match the scene, hotspot and photo IDs against the current info row before accessing the photo in Drive.
     const sheet = getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
     if (!sheet || sheet.getLastRow() <= 1 || !hasReadableInfoSheetSchema_(sheet)) {
       return { success: false, errorCode: 'ATTACHMENT_UNAVAILABLE', error: '写真は公開中のホットスポットに関連付けられていません。' };
@@ -3175,7 +3175,7 @@ function getHotspotPhotoDataUri(request) {
           photoFile = scenePhotoContext.file;
         }
       } catch (scenePhotoError) {
-        // scenes未登録の写真は、次の正式添付フォルダ検証へ進める。
+        // For photos absent from scenes, proceed to the designated attachment folder check.
       }
     }
     if (!photoFile) {
@@ -3192,7 +3192,7 @@ function getHotspotPhotoDataUri(request) {
 }
 
 /**
- * Driveファイルの現在の親フォルダIDを取得する。
+ * Get the current parent folder ID of a Drive file.
  *
  * @param {GoogleAppsScript.Drive.File} file
  * @returns {Array<string>}
@@ -3207,7 +3207,7 @@ function getFileParentFolderIds_(file) {
   return parentIds;
 }
 
-/** アップロード画像の実バイトシグネチャからMIMEを判定する。 */
+/** Identify the MIME type from the uploaded image's byte signature. */
 function detectHotspotPhotoMime_(bytes) {
   const data = bytes || [];
   const byteAt = function(index) { return Number(data[index]) & 0xff; };
@@ -3227,7 +3227,7 @@ function detectHotspotPhotoMime_(bytes) {
   return '';
 }
 
-/** ホットスポット添付payloadを復号し、MIME・拡張子・サイズ・実バイトを一致検証する。 */
+/** Decode the hotspot attachment and check that its MIME type, extension, size and actual bytes agree. */
 function normalizeHotspotPhotoUpload_(photoUpload) {
   if (!photoUpload || typeof photoUpload !== 'object') {
     throw new Error('写真アップロードデータが不正です。');
@@ -3417,7 +3417,7 @@ function restoreHotspotFolderConfigState_(sheet, savedState) {
     ? savedState.rows.slice().sort(function(a, b) { return Number(a.index) - Number(b.index); })
     : [];
   if (format.hasExtraColumns) {
-    // 退避した位置で復旧する。中断中に別の設定が入った場合は上書きしない。
+    // Restore the saved position. Preserve any different setting added during the interruption.
     for (const entry of savedRows) {
       const row = current[entry.index];
       if (row && !keys.includes(row.key) && row.cells.some(cell => cell !== '')) {
@@ -3617,8 +3617,8 @@ function recoverUntrackedHotspotChild_(rootFolder, targetName, kind, otherOffici
 }
 
 function inspectHotspotFolderStructure_(propertyIds, containerContext, allowInterruptedRecovery) {
-  // この関数は復旧候補の調査も含め読取のみ。呼出し元へ返さない複製で共有し、
-  // 実際の作成・移行や次の呼出しでは、移動後の親を必ず読み直す。
+  // Keep this entire operation read-only, including recovery checks. Share a private copy internally.
+  // Always reread the parent after a move during creation, migration or a subsequent call.
   containerContext = Object.assign({}, containerContext, { readOnlyParentIds: Object.create(null) });
   const distinctIds = [propertyIds.rootId, propertyIds.photoId, propertyIds.audioId].filter(Boolean);
   if (new Set(distinctIds).size !== distinctIds.length) {
@@ -4123,9 +4123,9 @@ function resumeHotspotFolderMigration_(transaction) {
 }
 
 /**
- * ルート/photos/audioを正式ID・移行ジャーナル・限定的な旧構造復旧条件で検証し、
- * 必要時は再開可能な同一トランザクションで作成・移行する。
- * createIfMissing=true の呼び出し元はLockService内で実行する。
+ * Validate the root, photos and audio folders using canonical IDs, the migration journal and limited legacy recovery rules.
+ * When necessary, create or migrate them in the same resumable transaction.
+ * Callers using createIfMissing=true must hold the LockService lock.
  */
 function getHotspotFolderStructure_(createIfMissing, configSheet) {
   const properties = PropertiesService.getScriptProperties();
@@ -4214,7 +4214,7 @@ function getHotspotAudioFolder_(createIfMissing) {
   return getHotspotFolderStructure_(!!createIfMissing).audioFolder;
 }
 
-/** 編集画面から共通Hotspotルートを開くためのURLだけを返す。 */
+/** Return only the URL for opening the shared hotspot root from the editor. */
 function getHotspotFolderUrlForEdit(payload) {
   requireAction_('getHotspotFolderUrlForEdit', payload);
   let lock = null;
@@ -4238,7 +4238,7 @@ function getHotspotFolderUrlForEdit(payload) {
   }
 }
 
-/** 旧クライアント互換: 子フォルダURLを返すが正式configは共通ルートだけを使用する。 */
+/** Return subfolder URLs for older clients while keeping only the shared root in the canonical config. */
 function getHotspotPhotoFolderUrlForEdit(payload) {
   requireAction_('getHotspotPhotoFolderUrlForEdit', payload);
   let lock = null;
@@ -4258,8 +4258,8 @@ function getHotspotPhotoFolderUrlForEdit(payload) {
 }
 
 /**
- * 検証済み添付を安全な一意名で正式フォルダへ保存する。
- * 共通フォルダ構成とconfig同期が完了してから添付ファイルを作成する。
+ * Save the validated attachment to the designated folder with a safe, unique name.
+ * Create the attachment only after setting up the shared folders and syncing config.
  */
 function createHotspotPhotoFile_(upload) {
   const structure = getHotspotFolderStructure_(true);
@@ -4279,7 +4279,7 @@ function createHotspotPhotoFile_(upload) {
   };
 }
 
-/** 正式添付フォルダ直下のJPEG/PNG/WebPならDriveファイルを返す。 */
+/** Return the Drive file only for JPEG, PNG or WebP images directly inside the designated attachment folder. */
 function getManagedHotspotPhotoFile_(photoId) {
   const targetId = String(photoId || '').trim();
   if (!targetId) return null;
@@ -4292,7 +4292,7 @@ function getManagedHotspotPhotoFile_(photoId) {
   return parentIds.indexOf(String(folder.getId() || '').trim()) !== -1 ? file : null;
 }
 
-/** MP3の先頭（任意のID3v2タグ直後）に有効なMPEG Layer IIIフレームがあるかを返す。 */
+/** Check for a valid MPEG Layer III frame at the start of the MP3, immediately after any optional ID3v2 tag. */
 function hasHotspotMp3Frame_(bytes) {
   const data = bytes || [];
   const byteAt = function(index) { return Number(data[index]) & 0xff; };
@@ -4325,7 +4325,7 @@ function hasHotspotMp3Frame_(bytes) {
     sampleRateIndex !== 0x03 && emphasis !== 0x02;
 }
 
-/** 音声添付payloadを復号し、MP3・サイズ・時間・実バイトを一致検証する。 */
+/** Decode the audio attachment and verify the MP3 format, size and duration against the actual bytes. */
 function normalizeHotspotAudioUpload_(audioUpload) {
   if (!audioUpload || typeof audioUpload !== 'object') {
     throw new Error('音声アップロードデータが不正です。');
@@ -4389,7 +4389,7 @@ function normalizeHotspotAudioUpload_(audioUpload) {
   };
 }
 
-/** 編集画面から正式な音声フォルダを開くためのURLだけを返す。 */
+/** Return only the URL for opening the designated audio folder from the editor. */
 function getHotspotAudioFolderUrlForEdit(payload) {
   requireAction_('getHotspotAudioFolderUrlForEdit', payload);
   let lock = null;
@@ -4423,7 +4423,7 @@ function sanitizeHotspotAudioBaseName_(fileName) {
   return safe || 'audio';
 }
 
-/** 検証済みMP3を安全な一意名で正式音声フォルダへ保存する。 */
+/** Save the validated MP3 to the designated audio folder with a safe, unique name. */
 function createHotspotAudioFile_(upload) {
   const structure = getHotspotFolderStructure_(true);
   const folder = structure.audioFolder;
@@ -4443,7 +4443,7 @@ function createHotspotAudioFile_(upload) {
   };
 }
 
-/** 正式音声フォルダ直下の未削除・上限内MP3ならDriveファイルを返す。 */
+/** Return only an untrashed MP3 within the size limit directly inside the designated audio folder. */
 function getManagedHotspotAudioFile_(audioId) {
   const targetId = String(audioId || '').trim();
   if (!targetId) return null;
@@ -4458,7 +4458,7 @@ function getManagedHotspotAudioFile_(audioId) {
   return parentIds.indexOf(String(folder.getId() || '').trim()) !== -1 ? file : null;
 }
 
-/** 13列旧版または14列現行版だけを公開読取で許可し、未知列を音声IDとして誤読しない。 */
+/** Allow public reads only for the legacy 13-column or current 14-column layout to avoid treating unknown columns as audio IDs. */
 function hasReadableInfoSheetSchema_(sheet) {
   if (!sheet) return false;
   const columns = sheet.getLastColumn();
@@ -4467,7 +4467,7 @@ function hasReadableInfoSheetSchema_(sheet) {
   return !!matchSheetHeaders_(header, INFO_HEADERS, INFO_HEADERS_JA, false);
 }
 
-/** 公開中のinfo関連付けと正式保存先が一致する音声だけをData URIで返す。 */
+/** Return audio as a data URI only when both the published info association and the designated storage location match. */
 function getHotspotAudioData(request) {
   try {
     const req = request && typeof request === 'object' ? request : {};
@@ -4515,7 +4515,7 @@ function getHotspotAudioData(request) {
   }
 }
 
-/** 複数親の一覧キャッシュを重複なく無効化し、すべて成功したか返す。 */
+/** Invalidate each parent listing cache once and report whether all invalidations succeeded. */
 function invalidateFolderListCaches_(folderIds) {
   const seen = {};
   let allInvalidated = true;
@@ -4529,9 +4529,9 @@ function invalidateFolderListCaches_(folderIds) {
 }
 
 /**
- * 指定した画像ファイルのプロパティを返す。
+ * Return properties of the requested image file.
  *
- * @param {{fileId:string,__actor:string}} payload 本人切替確認用の識別値を含むリクエスト
+ * @param {{fileId:string,__actor:string}} payload Request with an identifier for detecting account changes
  * @returns {{ success: boolean, properties?: Object, error?: string }}
  */
 function getImageFileProperties(payload) {
@@ -4543,7 +4543,7 @@ function getImageFileProperties(payload) {
     const targetContext = getEditableSceneContext_(fileId);
     const file = targetContext.file;
 
-    // scenesキャッシュを優先し、未取得のJPEGだけXMPを解析する。
+    // Prefer the scenes cache and parse XMP only for JPEGs with no cached result.
     var northOffset = null;
     try {
       northOffset = getOrExtractNorthOffset_(fileId, file);
@@ -4551,7 +4551,7 @@ function getImageFileProperties(payload) {
       console.warn('northOffset 取得スキップ (properties)');
     }
 
-    // Advanced Drive API で imageMediaMetadata を取得する
+    // Fetch imageMediaMetadata using the Advanced Drive API
     var width = null, height = null, cameraMake = null, cameraModel = null, exifDate = null;
     try {
       var advancedFile = Drive.Files.get(fileId, { fields: 'imageMediaMetadata' });
@@ -4561,7 +4561,7 @@ function getImageFileProperties(payload) {
         height      = meta.height      != null ? meta.height      : null;
         cameraMake  = meta.cameraMake  || null;
         cameraModel = meta.cameraModel || null;
-        exifDate    = meta.time        || null; // EXIF の撮影日時
+        exifDate    = meta.time        || null; // Capture date and time from EXIF
       }
     } catch (metaErr) {
       console.warn('imageMediaMetadata 取得スキップ');
@@ -4590,7 +4590,7 @@ function getImageFileProperties(payload) {
   }
 }
 
-/** 明示削除時にだけ、対象画像のinfo行を一括除去する。 */
+/** Remove the image's info rows in bulk only on explicit deletion. */
 function deleteInfoRowsForImage_(fileId, sheet) {
   const targetSheet = sheet || getAppSpreadsheet_().getSheetByName(INFO_SHEET_NAME);
   if (!targetSheet) return 0;
@@ -4610,7 +4610,7 @@ function deleteInfoRowsForImage_(fileId, sheet) {
   return rowNumbers.length;
 }
 
-// Drive 移動前に添付候補を確定。重複 ID の片方が消えると残った行に別作品の権限が付く恐れがある。
+// Identify attachments before moving Drive files. Removing one duplicate ID could give the other row access rights to someone else's work.
 function getImageDeletionCandidates_(fileId, sheet) {
   const photos = new Set();
   const audio = new Set();
@@ -4651,9 +4651,9 @@ function deleteSceneRowsForFileId_(fileId, sheet) {
 }
 
 /**
- * 指定した画像ファイルを削除（ゴミ箱移動）し、関連ホットスポットを一括削除する。
+ * Trash the specified image file and delete its related hotspots in bulk.
  *
- * @param {string} fileId Google Drive ファイルID
+ * @param {string} fileId Google Drive file ID
  * @returns {{ success: boolean, deletedHotspots?: number, error?: string }}
  */
 function deleteImageFile(payload) {
@@ -4674,9 +4674,9 @@ function deleteImageFile(payload) {
     const parentFolderIds = targetContext.parentFolderIds.slice();
     const ss = getAppSpreadsheet_();
     const infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
-    // Driveを変更する前にinfoスキーマと整理候補を確定し、未知N列を音声IDとして誤読しない。
+    // Confirm the info schema and cleanup candidates before changing Drive to avoid reading an unknown column N as an audio ID.
     const candidates = getImageDeletionCandidates_(targetId, infoSheet);
-    // 重複IDは片方だけ残っても作者を確定できない。整理が終わるまでDriveやinfoを変更しない。
+    // Even a single surviving duplicate ID has ambiguous authorship. Leave Drive and info unchanged until cleanup finishes.
     if (candidates.ambiguous) pruneHotspotOwners_(ss);
     file.setTrashed(true);
     driveDeleted = true;
@@ -4700,7 +4700,7 @@ function deleteImageFile(payload) {
       try {
         pruneHotspotOwners_(ss);
       } catch (ownerError) {
-        // info が正本。所有者の復元を推測せず、次の整理で再試行できるよう添付も残す。
+        // Treat info as authoritative. Avoid guessing ownership and keep attachments for the next cleanup attempt.
         warnings.push('所有者記録の整理に失敗しました。次回の画像削除時に自動で再試行します。残した添付ファイルは管理者が手動で確認してください。');
         candidates.photos.clear();
         candidates.audio.clear();
@@ -4776,10 +4776,10 @@ function deleteImageFile(payload) {
 
 
 // ============================================================
-//  内部ユーティリティ（クライアントから直接呼び出し不可）
+//  Internal utilities inaccessible to direct client calls
 // ============================================================
 
-/** 連続する対象行だけをまとめ、間にある既存の値や式には書き込まない。 */
+/** Group only contiguous target rows to preserve intervening values and formulas. */
 function writeSelectedRows_(sheet, column, rows, valueForRow) {
   for (let i = 0; i < rows.length;) {
     const start = rows[i];
@@ -4793,12 +4793,12 @@ function writeSelectedRows_(sheet, column, rows, valueForRow) {
 }
 
 /**
- * 旧スキーマから現行スキーマへのマイグレーション。
- * ヘッダー行の列数に応じて必要な列を自動追加する。
- * ID 列が空の既存行には UUID を自動付与する。
+ * Migrate a legacy schema to the current layout.
+ * Add missing columns automatically based on the header width.
+ * Assign UUIDs to existing rows with blank IDs.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
- * @param {{preserveCurrentLayout?:boolean}=} options 通常保存では現行スキーマの書式を再設定しない。
+ * @param {{preserveCurrentLayout?:boolean}=} options Preserve current schema formatting during regular saves.
  */
 function migrateSheetIfNeeded_(sheet, options) {
   const originalColumns = sheet.getLastColumn();
@@ -4813,7 +4813,7 @@ function migrateSheetIfNeeded_(sheet, options) {
   }
 
   const current = readSheetHeaders_(sheet, originalColumns);
-  // 5列版には画像IDとリンクURLが、9列版にはリンクURLがない。挿入前に全列を照合する。
+  // The five-column layout lacks image IDs and link URLs. The nine-column layout lacks link URLs. Check all columns before inserting.
   const positions = { 5: [0, 2, 3, 5, 6], 9: [0, 1, 2, 3, 5, 6, 7, 8, 9] }[originalColumns];
   const headers = (positions || originalColumns >= 10) &&
     matchSheetHeaders_(current, INFO_HEADERS, INFO_HEADERS_JA, !positions, positions);
@@ -4858,7 +4858,7 @@ function migrateSheetIfNeeded_(sheet, options) {
 }
 
 /**
- * infoスキーマを安全に補修できない場合、呼び出し元の更新を停止する。
+ * Stop the caller's update if the info schema cannot be repaired safely.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @returns {{migrated:boolean,idsAdded?:number}}
@@ -4921,12 +4921,12 @@ function normalizeLinkUrl_(value) {
 
 
 // ============================================================
-//  XMP メタデータ抽出
+//  XMP metadata extraction
 // ============================================================
 
 /**
- * JPEG Blob から XMP の PoseHeadingDegrees（撮影方位）を抽出する。
- * 取得に失敗した場合は null を返す。
+ * Extract the XMP PoseHeadingDegrees value (camera heading) from a JPEG blob.
+ * Return null if extraction fails.
  *
  * @param {GoogleAppsScript.Base.Blob} blob
  * @returns {number|null}
@@ -4934,25 +4934,25 @@ function normalizeLinkUrl_(value) {
 function extractHeadingFromBlob_(blob) {
   try {
     var bytes = blob.getBytes();
-    // XMP パケットは通常先頭付近に存在するため、最初の 128 KB のみ対象にする
+    // Read only the first 128 KB because the XMP packet usually appears near the start
     var limit = Math.min(bytes.length, 131072);
     var chunk = bytes.slice(0, limit);
 
-    // バイト配列を文字列に変換（8 KB ずつ処理してスタックオーバーフローを防ぐ）
+    // Convert bytes to text in 8 KB chunks to avoid stack overflow
     var str = '';
     var blockSize = 8192;
     for (var i = 0; i < chunk.length; i += blockSize) {
       str += String.fromCharCode.apply(null, chunk.slice(i, Math.min(i + blockSize, chunk.length)));
     }
 
-    // 形式 1: <gpano:PoseHeadingDegrees>数値</gpano:PoseHeadingDegrees>
+    // Element form: <gpano:PoseHeadingDegrees>number</gpano:PoseHeadingDegrees>
     var tagMatch = str.match(/<gpano:PoseHeadingDegrees>([\d.+\-]+)<\/gpano:PoseHeadingDegrees>/i);
     if (tagMatch) {
       var val = parseFloat(tagMatch[1]);
       if (!isNaN(val)) return val;
     }
 
-    // 形式 2: gpano:PoseHeadingDegrees="数値"
+    // Attribute form: gpano:PoseHeadingDegrees="number"
     var attrMatch = str.match(/gpano:PoseHeadingDegrees="([\d.+\-]+)"/i);
     if (attrMatch) {
       var val2 = parseFloat(attrMatch[1]);
@@ -4968,12 +4968,12 @@ function extractHeadingFromBlob_(blob) {
 
 
 // ============================================================
-//  画像アップロード（クライアントから呼び出し）
+//  Image uploads from the client
 // ============================================================
 
 /**
- * Base64 画像データを受け取り、IMAGE_DRIVE_URL で指定されたフォルダに保存する。
- * UIで選ばれた種別はファイル名へ付けず、作成後のscenes同期へ明示的に渡す。
+ * Save Base64 image data in the folder specified by IMAGE_DRIVE_URL.
+ * Pass the selected type directly to the scenes sync after creation. Keep the filename unchanged.
  *
  * @param {{ base64?: string, dataUrl?: string, fileName?: string, mimeType?: string, is2D?: boolean, setAsHome?:boolean }|string} payload
  * @param {string=} fileName
@@ -5001,7 +5001,7 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
       rootFolderId = extractDriveFolderId_(folderUrl);
       if (!rootFolderId) throw new RpcValidationError_('IMAGE_DRIVE_URL にはフォルダのURLを設定してください（ファイルURLは不可）。');
 
-      // targetFolderId が指定されている場合はそのフォルダへ、なければルートフォルダへ
+      // Use targetFolderId when supplied and otherwise use the root folder.
       uploadFolderId = req.targetFolderId || rootFolderId;
       if (!isDriveFolderWithinRoot_(uploadFolderId, rootFolderId)) {
         throw new RpcValidationError_('アップロード先は設定済みルートフォルダの配下を指定してください。');
@@ -5011,7 +5011,7 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
       }
       const folder = DriveApp.getFolderById(uploadFolderId);
 
-      // data URI プレフィックス（"data:image/jpeg;base64,"）を除去
+      // Strip the data URI prefix ("data:image/jpeg;base64,")
       let base64Data = req.base64;
       const commaIdx = base64Data.indexOf(',');
       if (commaIdx !== -1) base64Data = base64Data.slice(commaIdx + 1);
@@ -5144,8 +5144,8 @@ function uploadImageToDrive(payload, fileName, mimeType, is2D) {
 }
 
 /**
- * uploadImageToDrive の入力ペイロードを正規化する。
- * JPEG 以外の画像形式（PNG, GIF, WebP）もそのまま受け入れる。
+ * Normalize the input payload for uploadImageToDrive.
+ * Accept PNG, GIF and WebP images as well as JPEGs without conversion.
  *
  * @param {{ base64?: string, dataUrl?: string, fileName?: string, mimeType?: string, is2D?: boolean, targetFolderId?: string, setAsHome?:boolean }|string|null|undefined} payload
  * @param {string=} fileName
@@ -5201,11 +5201,11 @@ function normalizeUploadPayload_(payload, fileName, mimeType, is2D) {
 
 
 // ============================================================
-//  一括入力用スプレッドシート管理
+//  Bulk input spreadsheet management
 // ============================================================
 
 /**
- * GoogleスプレッドシートのURLまたは生IDからIDを安全に抽出する。
+ * Safely extract a spreadsheet ID from a Google Sheets URL or raw ID.
  *
  * @param {*} value
  * @returns {string|null}
@@ -5222,8 +5222,8 @@ function extractSpreadsheetId_(value) {
 }
 
 /**
- * 正式な一括入力用スプシIDをScriptPropertiesだけから返す。
- * configのSTUDENT_SHEET_URLは表示欄であり、紐づけには使用しない。
+ * Read the canonical bulk input spreadsheet ID only from ScriptProperties.
+ * STUDENT_SHEET_URL in config is for display only. It cannot change the binding.
  *
  * @returns {string}
  */
@@ -5239,8 +5239,8 @@ function getStudentSheetId_() {
 }
 
 /**
- * バウンドスプレッドシートのメニュー実行であることを確認する。
- * Webアプリからの google.script.run 直接呼び出しは、副作用より前に拒否する。
+ * Confirm that the call came from the bound spreadsheet menu.
+ * Reject direct google.script.run calls from the web app before any side effects.
  *
  * @returns {GoogleAppsScript.Spreadsheet.Spreadsheet}
  */
@@ -5254,7 +5254,7 @@ function getSpreadsheetMenuContainer_() {
 }
 
 /**
- * 一括入力用シートのヘッダーを検証し、空セルだけを安全に補修する。
+ * Validate the bulk input headers and repair only empty cells.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @param {boolean} repair
@@ -5271,9 +5271,9 @@ function ensureStudentSheetHeaders_(sheet, repair) {
 }
 
 /**
- * 一括入力用スプレッドシートを開き、対象シートとヘッダーを検証する。
+ * Open the bulk input spreadsheet and validate the target sheet and headers.
  *
- * 正式IDから取得したURLをconfigの表示欄へ必ず再出力する。
+ * Always refresh the display URL in config from the canonical ID.
  *
  * @param {{repairHeaders?:boolean}=} options
  * @returns {{id:string,spreadsheet:GoogleAppsScript.Spreadsheet.Spreadsheet,sheet:GoogleAppsScript.Spreadsheet.Sheet,repairedHeaders:boolean,headerLanguage:string}}
@@ -5298,7 +5298,7 @@ function getStudentSheetContext_(options) {
 }
 
 /**
- * 新規作成した一括入力用スプシを正式ID、表示URLの順に保存する。
+ * For a new bulk input spreadsheet, save its canonical ID first, then its display URL.
  *
  * @param {string} id
  * @param {string} url
@@ -5312,7 +5312,7 @@ function saveStudentSheetReference_(id, url) {
 }
 
 /**
- * ScriptPropertiesの正式IDを検証し、configの表示URLを修復する。
+ * Validate the canonical ID in ScriptProperties and repair the display URL in config.
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} configSheet
  * @param {Array<Object>=} configRows
@@ -5399,7 +5399,7 @@ function createStudentSheetFromMenu() {
       lock = null;
     }
 
-    // 入力規則の更新も同じスクリプトロックを使うため、参照保存後に解放してから更新する。
+    // Save the reference and release the script lock before updating validation rules, which need the same lock.
     const dropdownResult = updateStudentSheetDropdowns_();
     result.dropdownUpdated = !!dropdownResult.success;
     result.warning = dropdownResult.success ? '' : t('server.listsFailed');
@@ -5413,7 +5413,7 @@ function createStudentSheetFromMenu() {
 }
 
 /**
- * 正式IDがない場合だけ呼ぶ一括入力用スプレッドシート作成の内部実装。
+ * Create the bulk input spreadsheet only when no canonical ID exists.
  *
  * @returns {{success:boolean,alreadyExists:boolean,id:string,url:string,dropdownUpdated:boolean,warning:string}}
  */
@@ -5422,14 +5422,14 @@ function createStudentSheet_() {
     throw new Error('一括入力用スプシはすでに正式IDで紐づけられています。');
   }
   const ss = SpreadsheetApp.create('Hemisphere Bulk Input');
-  // コンテナスプシと同じ親フォルダに移動
+  // Move to the same parent folder as the bound spreadsheet
   const containerFile = DriveApp.getFileById(getAppSpreadsheet_().getId());
   const parentFolder = containerFile.getParents().next();
   DriveApp.getFileById(ss.getId()).moveTo(parentFolder);
   const sheet = ss.getActiveSheet();
   sheet.setName(STUDENT_SHEET_NAME);
 
-  // ヘッダー設定
+  // Set up headers
   sheet.getRange(1, 1, 1, STUDENT_SHEET_HEADERS.length)
     .setValues([STUDENT_SHEET_HEADERS])
     .setFontWeight('bold')
@@ -5461,8 +5461,8 @@ function createStudentSheet_() {
 }
 
 /**
- * メニューから「入力規則を更新」を呼び出すためのラッパー。
- * 結果をtoastで表示する。
+ * Menu wrapper for updating data validation rules.
+ * Show the result in a toast.
  */
 function updateStudentSheetDropdownsFromMenu() {
   const t = menuTranslator_();
@@ -5479,12 +5479,12 @@ function updateStudentSheetDropdownsFromMenu() {
 
 
 // ============================================================
-//  一括入力用スプレッドシート連携
+//  Bulk input spreadsheet integration
 // ============================================================
 
 /**
- *一括入力用スプレッドシートの B列・F列・G列に、
- * config シートの画像名一覧を使ったプルダウン入力規則をセットする。
+ *Set up dropdown validation in columns B, F and G of the bulk input sheet
+ * using the list of image names from config.
  *
  * @param {{ __actor: string }} payload
  * @returns {{ success: boolean, error?: string }}
@@ -5494,7 +5494,7 @@ function updateStudentSheetDropdowns(payload) {
   return updateStudentSheetDropdowns_(payload);
 }
 
-// ヘッダーや参照先の修復だけで終わる場合も、再認可後のシート変更を確定してから解放する。
+// Commit sheet changes after reauthorization before releasing the lock, even for header or reference repairs alone.
 function finishStudentSheetWrite_(lock, authorized) {
   try {
     if (authorized) SpreadsheetApp.flush();
@@ -5506,7 +5506,7 @@ function finishStudentSheetWrite_(lock, authorized) {
 }
 
 /**
- * 一括入力用スプレッドシートの入力規則更新の内部実装。
+ * Update data validation rules in the bulk input spreadsheet.
  *
  * @returns {{ success: boolean, error?: string }}
  */
@@ -5517,11 +5517,11 @@ function updateStudentSheetDropdowns_(payload) {
     if (payload) requireAction_('updateStudentSheetDropdowns', payload);
     else getOwnerMenuContainer_();
     authorized = true;
-    // 1. 正式IDから外部シートを開き、URLと空ヘッダーを修復する
+    // 1. Open the external sheet by canonical ID and repair the URL and blank headers
     const studentContext = getStudentSheetContext_({ repairHeaders: true });
     const studentSheet = studentContext.sheet;
 
-    // 2. config から画像フォルダIDを取得
+    // 2. Get the image folder ID from config
     const appConfig  = getAppConfig_();
     const folderUrl  = appConfig['IMAGE_DRIVE_URL'] || '';
     const folderId   = extractDriveFolderId_(folderUrl);
@@ -5529,7 +5529,7 @@ function updateStudentSheetDropdowns_(payload) {
       return { success: false, errorCode: 'IMPORT_FAILED', error: 'config シートの IMAGE_DRIVE_URL にフォルダURLが設定されていません。' };
     }
 
-    // 3. フォルダ内の画像名リストを取得
+    // 3. List image names in the folder
     const folderResult = getConfigFromFolder_(folderId, { rootFolderId: folderId, lockAlreadyHeld: true });
     if (folderResult.error) return { success: false, errorCode: 'IMPORT_FAILED', error: 'IMPORT_FAILED' };
 
@@ -5541,16 +5541,16 @@ function updateStudentSheetDropdowns_(payload) {
       return { success: false, errorCode: 'IMPORT_FAILED', error: 'フォルダ内に画像が見つかりません。' };
     }
 
-    // 4. 入力規則を作成
+    // 4. Create the validation rule
     const rule = SpreadsheetApp.newDataValidation()
       .requireValueInList(imageNames, true)
       .build();
 
-    // 5. B列 / F列 / G列 の 2行目以降に適用（最低100行確保）
+    // 5. Apply it to columns B, F and G from row 2 onward, ensuring at least 100 rows
     const applyRows = Math.max(studentSheet.getMaxRows() - 1, 100);
-    studentSheet.getRange(2, 2, applyRows, 1).setDataValidation(rule); // B列
-    studentSheet.getRange(2, 6, applyRows, 1).setDataValidation(rule); // F列
-    studentSheet.getRange(2, 7, applyRows, 1).setDataValidation(rule); // G列
+    studentSheet.getRange(2, 2, applyRows, 1).setDataValidation(rule); // Column B
+    studentSheet.getRange(2, 6, applyRows, 1).setDataValidation(rule); // Column F
+    studentSheet.getRange(2, 7, applyRows, 1).setDataValidation(rule); // Column G
 
     return { success: true };
 
@@ -5564,8 +5564,8 @@ function updateStudentSheetDropdowns_(payload) {
 
 
 /**
- * 一括入力用スプレッドシートの未処理行を info に一括追記する。
- * H列は「済」「done」のどちらも完了とみなし、追記分だけ見出しに合わせて更新する。
+ * Append unprocessed bulk input rows to info in one batch.
+ * Accept both the Japanese completion marker and "done" in column H. Mark only appended rows in the header language.
  *
  * @param {{ __actor: string }} payload
  * @returns {{ success: boolean, count: number, error?: string }}
@@ -5576,7 +5576,7 @@ function bulkImportStudentSheet(payload) {
 }
 
 /**
- * スプレッドシートメニューから一括入力データを取り込む。
+ * Import bulk input data from the spreadsheet menu.
  */
 function bulkImportStudentSheetFromMenu() {
   const t = menuTranslator_();
@@ -5596,7 +5596,7 @@ function bulkImportStudentSheetFromMenu() {
 }
 
 /**
- * 旧UI呼び出し名との互換用。管理者限定。
+ * Administrator-only compatibility wrapper for the legacy UI function name.
  *
  * @param {{ __actor: string }} payload
  * @returns {{ success: boolean, count: number, error?: string }}
@@ -5607,7 +5607,7 @@ function importDataFromStudentSheet(payload) {
 }
 
 /**
- * 一括入力用スプレッドシート取り込みの内部実装。
+ * Import data from the bulk input spreadsheet.
  *
  * @returns {{ success: boolean, count: number, error?: string }}
  */
@@ -5618,11 +5618,11 @@ function importDataFromStudentSheet_(action, payload) {
     if (action) requireAction_(action, payload);
     else getOwnerMenuContainer_();
     authorized = true;
-    // 1. 正式IDから外部シートを開き、URLと空ヘッダーを修復する
+    // 1. Open the external sheet by canonical ID and repair the URL and blank headers
     const studentContext = getStudentSheetContext_({ repairHeaders: true });
     const studentSheet = studentContext.sheet;
 
-    // 2. config から画像名→IDのマッピング辞書を作成
+    // 2. Build a map from image names to IDs using config
     const appConfig  = getAppConfig_();
     const folderUrl  = appConfig['IMAGE_DRIVE_URL'] || '';
     const folderId   = extractDriveFolderId_(folderUrl);
@@ -5655,7 +5655,7 @@ function importDataFromStudentSheet_(action, payload) {
     const lastRow = studentSheet.getLastRow();
     if (lastRow <= 1) return { success: true, count: 0 };
 
-    // 3. A〜H列を一括取得
+    // 3. Read columns A through H in bulk
     const data = studentSheet.getRange(2, 1, lastRow - 1, 8).getValues();
 
     const now        = new Date();
@@ -5663,19 +5663,19 @@ function importDataFromStudentSheet_(action, payload) {
     const targetRows = [];
     const skippedRows = [];
 
-    // 4. フィルタリング＆info行配列の構築
+    // 4. Filter entries and build the array of info rows
     data.forEach(function(row, i) {
-      const sceneName = String(row[1] || '').trim(); // B列: 対象シーン
-      const status    = String(row[7] || '').trim(); // H列: 状態
+      const sceneName = String(row[1] || '').trim(); // Column B holds the target scene
+      const status    = String(row[7] || '').trim(); // Column H holds the status
 
       if (!sceneName || status === '済' || status.toLowerCase() === 'done') return;
 
       const sceneId   = resolveUniqueImageId(sceneName);
-      const label     = String(row[2] || '').trim();              // C列: ラベル
-      const desc      = String(row[3] || '').trim();              // D列: 説明
-      const linkUrl   = normalizeLinkUrl_(row[4]);                // E列: リンクURL
-      const photoName = String(row[5] || '').trim();              // F列: 写真
-      const jumpName  = String(row[6] || '').trim();              // G列: ジャンプ先
+      const label     = String(row[2] || '').trim();              // Column C holds the label
+      const desc      = String(row[3] || '').trim();              // Column D holds the description
+      const linkUrl   = normalizeLinkUrl_(row[4]);                // Column E holds the link URL
+      const photoName = String(row[5] || '').trim();              // Column F holds the photo
+      const jumpName  = String(row[6] || '').trim();              // Column G holds the jump destination
       const photoId   = photoName ? resolveUniqueImageId(photoName) : '';
       const jumpId    = jumpName  ? resolveUniqueImageId(jumpName) : '';
 
@@ -5717,7 +5717,7 @@ function importDataFromStudentSheet_(action, payload) {
       };
     }
 
-    // 5. 追加行がある場合だけ info の補修と追記を行う。
+    // 5. Repair and append to info only when there are rows to add.
     const ss = getAppSpreadsheet_();
     let infoSheet = ss.getSheetByName(INFO_SHEET_NAME);
     if (!infoSheet) {
@@ -5729,7 +5729,7 @@ function importDataFromStudentSheet_(action, payload) {
     const insertRow = infoSheet.getLastRow() + 1;
     infoSheet.getRange(insertRow, 1, infoRows.length, INFO_HEADERS.length).setValues(infoRows);
 
-    // 6. 既存の完了セルや未処理の式は書き戻さない。
+    // 6. Leave existing completion markers and unprocessed formulas untouched.
     const done = studentContext.headerLanguage === 'en' ? 'done' : '済';
     writeSelectedRows_(studentSheet, 8, targetRows, () => done);
 

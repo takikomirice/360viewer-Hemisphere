@@ -1,11 +1,11 @@
-// 旧版からの切替は非公開の親メニューだけで実行する。既存の作品には所有者を推定しない。
+// Migrate legacy tours only from the private parent menu. Leave ownership of existing work unspecified.
 function legacySettings_(ss) {
   const names = ['EDIT_KEY', 'EDIT_URL'];
   const config = ss.getSheetByName(CONFIG_SHEET_NAME);
   const rows = [];
   const lastRow = config && config.getLastRow();
   if (lastRow) {
-    // ヘッダーがない旧シートの先頭や重複行も対象。値・説明・他の数式は読み直して転記しない。
+    // Include the first row of legacy sheets without headers and any duplicate rows. Avoid copying values, descriptions or other formulas back.
     const range = config.getRange(1, 1, lastRow, 1);
     range.getValues().forEach(function(row, i) {
       if (names.includes(String(row[0]).trim())) rows.push(i + 1);
@@ -22,7 +22,7 @@ function removeLegacySettings_(ss) {
   keys.forEach(key => props.deleteProperty(key));
 }
 
-// 切替前には登録・作品への権限付与が起こり得ない。途中に持ち込まれた行は上書きも採用もしない。
+// Registration and grants on existing work are impossible before migration. Leave unexpected rows untouched and ignore them.
 function pendingMemberIssues_(ss, requireHeaders) {
   const issues = [];
   for (const name of ['members', 'groups', 'hotspotOwners']) {
@@ -40,7 +40,7 @@ function pendingMemberIssues_(ss, requireHeaders) {
   return issues;
 }
 
-/** ロック内で準備を済ませた親だけを扱う。切替は実際に保存された内容の再検査後、最後に行う。 */
+/** Process only a parent prepared under the lock. Switch over last, after rechecking the persisted data. */
 function initializeMemberSheets_(ss, source) {
   createMemberRoster_(ss);
   const owners = ss.getSheetByName('hotspotOwners') || ss.insertSheet('hotspotOwners');
@@ -85,7 +85,7 @@ function migrationMessage_(summary, t) {
   return [t('server.migrationSummary', summary), ...issues].join('\n');
 }
 
-/** 読取専用。シート、メール、設置記録、キーの値は返さない。 */
+/** Read-only check. Omit sheets, email addresses, installation records and key values from the result. */
 function inspectMemberMigration_() {
   const t = menuTranslator_();
   try {
@@ -100,7 +100,7 @@ function inspectMemberMigration_() {
   }
 }
 
-/** UIでの明示確認は毎回ロックの前。中断後も同じ親・スクリプト・設置者だけが再開できる。 */
+/** Always request explicit UI confirmation before locking. Only the same parent, script and installer can resume. */
 function migrateMembers_() {
   const t = menuTranslator_();
   let summary;
