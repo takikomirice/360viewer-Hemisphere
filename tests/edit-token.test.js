@@ -463,9 +463,10 @@ test('language preferences and a next-day visit preserve the actor, roster selec
 
 test('both guides and the page use the keyless edit entrance', () => {
   const forbidden = /EDIT_KEY|EDIT_URL|editKey=|__EDIT_TOKEN__|refreshEditToken/;
-  for (const name of [readmePath, path.join(rootDir, 'README.en.md')]) {
+  for (const name of [readmePath, path.join(rootDir, 'README.ja.md')]) {
     const text = fs.readFileSync(name, 'utf8');
-    assert.match(text, /\?mode=edit/);
+    assert.match(text, /\/exec\?mode=edit\b/);
+    assert.match(text, /\/exec\?mode=public\b/);
     assert.doesNotMatch(text, forbidden);
   }
   const index = fs.readFileSync(indexPath, 'utf8');
@@ -479,4 +480,24 @@ test('both guides and the page use the keyless edit entrance', () => {
       assert.doesNotMatch(text, forbidden);
     }
   }
+});
+
+test('both guides link to each other and distinguish the base installation from the optional pack', () => {
+  const links = '[English](README.md) | [日本語](README.ja.md)';
+  for (const name of ['README.md', 'README.ja.md']) {
+    const text = fs.readFileSync(path.join(rootDir, name), 'utf8');
+    assert.ok(text.split(/\r?\n/).slice(0, 4).includes(links), name);
+    const setup = text.split(/^## /m)[1];
+    for (const file of ['Code.js', 'app.html', 'index.html', 'styles.html',
+      'delivery-lab.html', 'progressive-client.html', 'appsscript.json', 'Ja.js']) {
+      assert.ok(setup.includes('](' + file + ')'), name + ' setup missing link to ' + file);
+    }
+    assert.match(setup, /Code\.js.*Code\.gs/);
+    assert.match(setup, /Ja\.js.*Ja\.gs/);
+    assert.match(setup, /Hemisphere → Set up or update/);
+    assert.match(setup, /IMAGE_DRIVE_URL[\s\S]+WEB_APP_URL/);
+    assert.match(text, /--pack=none/);
+    assert.match(text, /--pack=ja/);
+  }
+  assert.match(fs.readFileSync(path.join(rootDir, 'README.en.md'), 'utf8'), /\[English\]\(README\.md\)/);
 });

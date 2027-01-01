@@ -10,8 +10,8 @@ const app = fs.readFileSync(path.join(rootDir, 'app.html'), 'utf8');
 const code = fs.readFileSync(path.join(rootDir, 'Code.js'), 'utf8');
 const index = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
 const styles = fs.readFileSync(path.join(rootDir, 'styles.html'), 'utf8');
-const readmeJa = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
-const readmeEn = fs.readFileSync(path.join(rootDir, 'README.en.md'), 'utf8');
+const readmeJa = fs.readFileSync(path.join(rootDir, 'README.ja.md'), 'utf8');
+const readmeEn = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
 
 const EXPECTED_SHAPES = ['circle', 'square', 'diamond'];
 const EXPECTED_COLORS = ['blue', 'cyan', 'teal', 'green', 'lime', 'yellow', 'orange', 'red', 'pink', 'purple', 'gray', 'white'];
@@ -888,7 +888,7 @@ test('Japanese and English documentation list thirteen selectable icons and vide
   assert.match(readmeEn, /preview marker[\s\S]*pointer or touch position/);
   assert.match(readmeEn, /`audio` is available as a normal new selection/);
   assert.match(readmeEn, /audio attachments remain independent/i);
-  assert.match(readmeEn, /Change settings[^\n]*name, type, and north correction/i);
+  assert.match(readmeEn, /Scene settings[^\n]*Name[^\n]*Type[^\n]*North offset/i);
   assert.match(readmeEn, /image extensions[^\n]*hidden/i);
   assert.doesNotMatch(readmeEn, /right-click an image[^\n]*"Rename"/i);
   assert.match(readmeEn, /jump mode[^\n]*label field[^\n]*disabled/i);

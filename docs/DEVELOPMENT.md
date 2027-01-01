@@ -9,10 +9,11 @@
 | サーバー本体、本人・名簿・Classroom | `src/server/` の `main.js`、`access.js`、`members.js`、`classroom.js` | `Code.js` |
 | 設置・移行・所有者・スポット保存 | `src/server/` の `setup.js`、`migration.js`、`ownership.js`、`hotspots.js` | 同じ `Code.js` |
 | ツアー表示・編集・メンバー管理 | `src/client/app.html`、`src/client/edit.js`、`src/client/members.js` | `app.html` |
+| 英語・日本語の画面とメニュー | [辞書原本](localization/README.md) `src/i18n/`、`src/server/i18n.js`、`src/client/i18n.js` | `Code.js`、`app.html`、任意の `Ja.js` |
 | ページ構造とスタイル | `index.html`、`styles.html` | 左記と同じ |
 | マニフェストと配信診断 | `appsscript.json`、`delivery-lab.html`、`progressive-client.html` | 左記と同じ |
 
-`npm run build:app` は `scripts/build-app.js` の順序に従い、原本の `// @include` と `// @section` を展開する。音声コードは `scripts/sync-audio-vendor.js` が固定バージョンの依存から生成する。直下の `Code.js` と `app.html` は生成物なので、必ず原本を直し、再生成した差分も同じ変更に含める。配布対象は表の7本だけ。ローカルでの検証は GAS に送信しない。
+`npm run build:app` は `scripts/build-app.js` の順序に従い、原本の `// @include` と `// @section` を展開する。音声コードは `scripts/sync-audio-vendor.js` が固定バージョンの依存から生成する。直下の `Code.js` と `app.html` は生成物なので、必ず原本を直し、再生成した差分も同じ変更に含める。英語のみは基本の7本、日本語対応は `Ja.js`（GAS 上は `Ja.gs`）を加えた8本。生成時には両構成に必要なファイルが揃うので、英語のみの配布には7本を別のフォルダへコピーする。ローカルでの検証は GAS に送信しない。
 
 ## 権限表
 
@@ -25,12 +26,12 @@
 | 原画像・2D案内図・並び順・初期位置・共有設定・素材フォルダ・一括入力 | 可 | 不可 | 不可 |
 | 担当クラス読取・名簿・班・停止・再開・範囲変更 | 可 | 不可 | 不可 |
 
-- 新規設置は非公開の親シートの「設定 → 初期設定・更新」で本人・実行者・所有者を照合し、設置者、親、スクリプトを紐付ける。既存は[移行手順](member-migration.md)を使う。訪問やコピーでは管理者にならない。
+- 新規設置は非公開の親シートの「Hemisphere → Set up or update」（日本語は「初期設定・更新」）で本人・実行者・所有者を照合し、設置者、親、スクリプトを紐付ける。既存は[移行手順](member-migration.md)を使う。訪問やコピーでは管理者にならない。
 - `doGet` は通常の編集入口だけで本人を確認する。公開・埋め込み・QR・診断画面に名簿や Classroom の読取を加えない。`resolveActor_()` は `Session.getActiveUser()` と最新の名簿を照合し、`getEffectiveUser()` は設置者との整合確認に使う。`canEdit`・`canManage` は表示用、`actorKey` は本人切替検知用。保存時はロック内で `requireAction_` と対象の権限を再確認する。個人・班のどちらかが停止中なら既存タブでも保存不可。
 - `hotspotOwners` と `members` を照合し、`self` は本人の作品、`all` は作者を特定できる編集者の作品を許可する。`group` は本人の作品に加え、作成時の班と作者・操作者の現所属が同じ有効な班の作品を許可する。管理者作成・移行前・一括取込・作者不明・ID重複は管理者のみ。作者は移動・更新で変えない。`info` の14列に名簿や所有者情報を足さない。
 
 - `updateMember` と `updateGroup` の停止・再開は設定変更とは別に送る。`disabled` と所属・範囲や班名を同時に送ると、サーバーは書き込む前に `ROSTER_CHANGED` で拒否する。
-- 転校・退会時は原則として個人を停止する。保持期限などにより[名簿から削除](../README.md#転校時の停止と名簿からの削除)した場合、`members` に対応する行がない作品は管理者だけが変更できる。`hotspotOwners` の作者IDを付け替えない。同じメールの再登録でも `commitMemberImport` は新しい `memberId` を発行する。
+- 転校・退会時は原則として個人を停止する。保持期限などにより[名簿から削除](../README.ja.md#転校時の停止と名簿からの削除)した場合、`members` に対応する行がない作品は管理者だけが変更できる。`hotspotOwners` の作者IDを付け替えない。同じメールの再登録でも `commitMemberImport` は新しい `memberId` を発行する。
 
 ## 拒否時の処理
 
@@ -83,9 +84,9 @@ npx playwright test tests/browser/edit-access.spec.js tests/browser/members.spec
 
 学校での本人識別、Google の承認、旧デプロイの停止、旧経路・停止後の保存拒否は未検証。[隔離環境の確認手順](codex-gas-workflow.md)に従い、本人識別が未確認なら学校導入不可、移行が未確認なら本番切替不可とする。
 
-## 英語化への引継ぎ
+## 表示文言を変更する場合
 
-[英語化計画](superpowers/plans/2026-12-31-hemisphere-english-first-i18n.md)の翻訳一覧 `docs/localization/coverage.md` を作る際は、次の原本から本文・属性・状態通知・件数表現を拾う。
+[配布と翻訳の手引き](localization/README.md)と[表示・保存の一覧](localization/coverage.md)を確認する。メンバー管理を変更するときは次の原本の本文・属性・状態通知・件数表現を照合する。
 
 | 原本と表示箇所 | 翻訳する固定文言・変数 |
 |---|---|

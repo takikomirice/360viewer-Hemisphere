@@ -418,9 +418,11 @@ test('server, schema, deployment filters, and README notices describe managed op
   ]);
   assert.match(claspIgnore, /node_modules\/\*\*/);
 
-  const notices = read('README.md');
-  assert.match(notices, /Mediabunny 1\.50\.8/);
-  assert.match(notices, /Mediabunny MP3 Encoder 1\.50\.8/);
-  assert.match(notices, /LAME 3\.100/);
-  assert.match(notices, /LGPL/);
+  for (const guide of ['README.md', 'README.ja.md']) {
+    const notices = read(guide);
+    assert.match(notices, /Mediabunny 1\.50\.8/);
+    assert.match(notices, /Mediabunny MP3 Encoder 1\.50\.8/);
+    assert.match(notices, /LAME 3\.100/);
+    assert.match(notices, /LGPL/);
+  }
 });
