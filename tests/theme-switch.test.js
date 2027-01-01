@@ -2,13 +2,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
+const { clientBindings } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const index = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
 const styles = fs.readFileSync(path.join(rootDir, 'styles.html'), 'utf8');
 const app = fs.readFileSync(path.join(rootDir, 'app.html'), 'utf8');
 
-function getFunctionBody(source, functionName) {
+function getFunctionSource(source, functionName) {
   const functionIndex = source.indexOf(`function ${functionName}(`);
   assert.notEqual(functionIndex, -1, `${functionName} should exist`);
   const braceIndex = source.indexOf('{', functionIndex);
@@ -18,7 +20,7 @@ function getFunctionBody(source, functionName) {
   for (let index = braceIndex; index < source.length; index += 1) {
     if (source[index] === '{') depth += 1;
     if (source[index] === '}') depth -= 1;
-    if (depth === 0) return source.slice(braceIndex + 1, index);
+    if (depth === 0) return source.slice(functionIndex, index + 1);
   }
 
   throw new Error(`${functionName} body is not closed`);
@@ -58,10 +60,10 @@ test('one theme button serves both public and editing modes', () => {
 });
 
 test('one shared client theme state applies, persists, and synchronizes the shared button', () => {
-  const normalizeTheme = getFunctionBody(app, 'normalizeTheme');
-  const applyTheme = getFunctionBody(app, 'applyTheme');
-  const syncControls = getFunctionBody(app, 'syncThemeToggleButton');
-  const toggleTheme = getFunctionBody(app, 'toggleTheme');
+  const normalizeTheme = getFunctionSource(app, 'normalizeTheme');
+  const applyTheme = getFunctionSource(app, 'applyTheme');
+  const syncControls = getFunctionSource(app, 'syncThemeToggleButton');
+  const toggleTheme = getFunctionSource(app, 'toggleTheme');
 
   assert.match(normalizeTheme, /light/);
   assert.match(normalizeTheme, /dark/);
@@ -70,9 +72,27 @@ test('one shared client theme state applies, persists, and synchronizes the shar
   assert.match(applyTheme, /try\s*\{/);
   assert.match(applyTheme, /syncThemeToggleButton/);
   assert.match(syncControls, /toolbar-theme-toggle/);
-  assert.match(syncControls, /aria-label/);
-  assert.match(syncControls, /title/);
-  assert.match(syncControls, /aria-pressed/);
+  const button = {
+    getAttribute(name) { return this[name]; },
+    setAttribute(name, value) { this[name] = value; }
+  };
+  const context = {
+    ...clientBindings('en', selector => selector.includes('[data-i18n-bound]') && 'data-i18n-bound' in button ? [button] : []),
+    document: { getElementById: id => id === 'toolbar-theme-toggle' && button }
+  };
+  vm.runInNewContext(normalizeTheme + '\n' + syncControls, context);
+  for (const [theme, en, ja] of [
+    ['dark', 'Switch to light theme', 'ライトテーマに切り替える'],
+    ['light', 'Switch to dark theme', 'ダークテーマに切り替える']
+  ]) {
+    context.syncThemeToggleButton(theme);
+    for (const [language, label] of [['en', en], ['ja', ja]]) {
+      context.I18n.setLanguage(language);
+      assert.equal(button.title, label);
+      assert.equal(button['aria-label'], label);
+      assert.equal(button['aria-pressed'], String(theme === 'dark'));
+    }
+  }
   assert.match(toggleTheme, /applyTheme/);
 });
 

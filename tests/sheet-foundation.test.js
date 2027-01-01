@@ -5,6 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { cloneCell, createSheet } = require('./helpers/sheet');
 const { createSession } = require('./helpers/access-fixtures');
+const { installMenuPack } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const codePath = path.join(rootDir, 'Code.js');
@@ -573,7 +574,8 @@ function driveParentIds(item) {
 function getFunctionBody(source, functionName) {
   const start = source.indexOf(`function ${functionName}(`);
   assert.notEqual(start, -1, `${functionName} should exist`);
-  const bodyStart = source.indexOf('{', start);
+  // buildMenu_ destructures its bundle in the parameter list.
+  const bodyStart = source.indexOf('{', source.indexOf(')', start));
   let depth = 0;
   for (let i = bodyStart; i < source.length; i++) {
     if (source[i] === '{') depth++;
@@ -1054,6 +1056,7 @@ test('student sheet creation is menu-only, reuses an official existing sheet, an
   });
 
   const beforeRows = JSON.stringify(studentSheet.__rows);
+  installMenuPack(context, 'ja');
   const result = context.createStudentSheetFromMenu();
 
   assert.equal(result.success, true);
@@ -1073,6 +1076,7 @@ test('student sheet creation refuses to replace an invalid official ID', () => {
     scriptProperties: { STUDENT_SHEET_ID: 'missingOfficialStudentSheet123456' }
   });
 
+  installMenuPack(context, 'ja');
   const result = context.createStudentSheetFromMenu();
 
   assert.equal(result.success, false);
@@ -1269,6 +1273,7 @@ test('bulk import reuses its existing script lock while synchronizing scenes', (
     rejectNestedLock: true
   });
 
+  installMenuPack(context, 'ja');
   const result = context.bulkImportStudentSheetFromMenu();
 
   assert.equal(result.success, true);
@@ -1299,7 +1304,11 @@ for (const method of ['updateStudentSheetDropdowns', 'bulkImportStudentSheet']) 
     };
     assert.throws(() => context[method]({ __actor: 'other-actor' }), /ACCOUNT_CHANGED/);
     assert.deepEqual(flushes, []);
-    assert.throws(() => context[method]({ __actor: 'owner-actor' }), /simulated flush failure/);
+    assert.throws(() => context[method]({ __actor: 'owner-actor' }), error => {
+      assert.equal(error.message, 'IMPORT_FAILED');
+      assert.doesNotMatch(String(error), /simulated flush failure/);
+      return true;
+    });
     assert.deepEqual(flushes, [[true, student.getUrl()]]);
     assert.equal(lock.hasLock(), false);
   });
@@ -1420,6 +1429,7 @@ test('setup leaves scenes data and formulas unchanged when a formula row would n
   const sheet = createSheet('scenes', sparseRows);
   const context = loadCode({ sheets: { scenes: sheet } });
   const beforeDataRegion = JSON.stringify(sheet.__rows.slice(0, 11));
+  installMenuPack(context, 'ja');
 
   context.setupSheets();
 
@@ -1492,17 +1502,28 @@ test('setup fails closed without changing scenes data when formulas cannot be re
     ['formula-file', { value: '', formula: '=A3' }, 'root', '360', false, 1, '', '', '', '']
   ]);
   const originalGetRange = sheet.getRange.bind(sheet);
+  let failedRead = false;
   sheet.getRange = function(row, col, numRows, numCols) {
     const range = originalGetRange(row, col, numRows, numCols);
     if (row === 2 && col === 1) {
-      range.getFormulas = function() { throw new Error('formulas unavailable'); };
+      range.getFormulas = function() {
+        failedRead = true;
+        throw new Error('formulas unavailable');
+      };
     }
     return range;
   };
   const context = loadCode({ sheets: { scenes: sheet } });
   const before = JSON.stringify(sheet.__rows);
 
-  assert.throws(() => context.setupSheets(), /数式|formulas unavailable/);
+  assert.throws(() => context.setupSheets(), error => {
+    assert.equal(error.message, 'Setup was interrupted. Check the config, info and scenes headers and formulas, then verify the saved data before continuing.');
+    assert.doesNotMatch(String(error), /formulas unavailable/);
+    return true;
+  });
+  assert.equal(failedRead, true);
+  assert.equal(context.LockService.getScriptLock().hasLock(), false);
+  assert.doesNotMatch(JSON.stringify(context.__alerts), /formulas unavailable/);
 
   assert.equal(JSON.stringify(sheet.__rows), before);
   assert.equal(sheet.__clearContentCalls.length, 0);
@@ -1521,6 +1542,7 @@ test('setup does not compact scenes when id-less real data or duplicate file IDs
     ['valid-file', 'Valid.jpg', 'root', '360', false, 1, '', '', '', '']
   ]);
   const orphanContext = loadCode({ sheets: { scenes: orphanSheet } });
+  installMenuPack(orphanContext, 'ja');
   const orphanBefore = JSON.stringify(orphanSheet.__rows);
 
   orphanContext.setupSheets();
@@ -1536,6 +1558,7 @@ test('setup does not compact scenes when id-less real data or duplicate file IDs
     ['duplicate-file', 'Second.jpg', 'root', '360', false, 2, '', '', '', '']
   ]);
   const duplicateContext = loadCode({ sheets: { scenes: duplicateSheet } });
+  installMenuPack(duplicateContext, 'ja');
   const duplicateBefore = JSON.stringify(duplicateSheet.__rows);
 
   duplicateContext.setupSheets();
@@ -3659,7 +3682,15 @@ for (const [action, changes] of [
       };
       const result = context[action]({ ...changes, __actor: 'owner-actor' });
       assert.equal(result.success, !fail);
-      if (fail) assert.match(result.error, /simulated flush failure/);
+      if (fail) {
+        assert.equal(result.errorCode, 'SAVE_FAILED');
+        assert.equal(result.error, {
+          setHomeScene: 'ホームシーンを更新できませんでした。',
+          updateSceneSettings: 'シーン設定を更新できませんでした。',
+          reorderScenes: 'シーンの並び順を保存できませんでした。'
+        }[action]);
+        assert.doesNotMatch(JSON.stringify(result), /simulated flush failure/);
+      }
       assert.ok(scenes.__setValuesCalls.length > 0);
       assert.deepEqual(flushes.at(-1), [true, scenes.__setValuesCalls.length]);
       assert.equal(lock.hasLock(), false);
@@ -3782,13 +3813,14 @@ test('folder sync has no path to explicit deletion, info mutation, recursion, or
 
 test('onOpen remains menu-only and editing API action guards remain in place', () => {
   const code = fs.readFileSync(codePath, 'utf8');
-  const onOpenBody = getFunctionBody(code, 'onOpen');
+  const onOpenBody = getFunctionBody(code, 'onOpen') + getFunctionBody(code, 'buildMenu_');
 
   assert.doesNotMatch(onOpenBody, /getConfigFromFolder_|extractHeadingFromBlob_|migrateLegacyNorthOffsets_|setupSheets\(/);
-  assert.match(onOpenBody, /createMenu\(['"]設定['"]\)/);
+  assert.match(onOpenBody, /buildMenu_\(/);
+  assert.match(onOpenBody, /createMenu\(MENU_NAME\)/);
   assert.doesNotMatch(onOpenBody, /addSubMenu\(/);
-  assert.match(onOpenBody, /初期設定・更新/);
-  assert.match(onOpenBody, /一括入力データを取り込む/);
+  assert.match(onOpenBody, /'server\.setup'/);
+  assert.match(onOpenBody, /'server\.import'/);
   assert.match(code, /function bulkImportStudentSheetFromMenu\(\)[\s\S]*?importDataFromStudentSheet_\(\)/);
   assert.doesNotMatch(code, /function createStudentSheet\(/);
   assert.match(code, /function createStudentSheet_\(/);
@@ -3802,29 +3834,34 @@ test('onOpen remains menu-only and editing API action guards remain in place', (
   }
 });
 
-test('onOpen builds the exact flat Settings menu with two separators', () => {
-  const context = loadCode();
+test('onOpen builds one flat Hemisphere menu and offers a language switch only with a pack', () => {
+  for (const [pack, language] of [[false, null], [true, null], [true, 'ja']]) {
+    const context = loadCode();
+    if (pack) installMenuPack(context, language);
+    context.onOpen();
 
-  context.onOpen();
-
-  assert.equal(context.__menus.length, 1);
-  const root = context.__menus[0];
-  assert.equal(root.label, '設定');
-  assert.equal(root.submenus.length, 0);
-  assert.deepEqual(Array.from(root.items, (item) => item.separator
-    ? ['separator']
-    : [item.label, item.functionName]), [
-    ['初期設定・更新', 'setupSheets'],
-    ['separator'],
-    ['移行前の点検（読取のみ）', 'inspectMemberMigration_'],
-    ['既存ツアーを移行・再開', 'migrateMembers_'],
-    ['separator'],
-    ['一括入力用スプシを作成', 'createStudentSheetFromMenu'],
-    ['一括入力用スプシを更新', 'updateStudentSheetDropdownsFromMenu'],
-    ['一括入力データを取り込む', 'bulkImportStudentSheetFromMenu']
-  ]);
-  assert.equal(root.addedToUi, true);
-  assert.equal(context.__spreadsheet.getSheetByName('scenes'), null);
+    assert.equal(context.__menus.length, 1);
+    const root = context.__menus[0];
+    assert.equal(root.label, 'Hemisphere');
+    assert.equal(root.submenus.length, 0);
+    const ja = language === 'ja';
+    const expected = [
+      [ja ? '初期設定・更新' : 'Set up or update', 'setupSheets'],
+      ['separator'],
+      [ja ? '移行前の点検（読取のみ）' : 'Inspect before migration (read only)', 'inspectMemberMigration_'],
+      [ja ? '既存ツアーを移行・再開' : 'Migrate an existing tour or resume migration', 'migrateMembers_'],
+      ['separator'],
+      [ja ? '一括入力用スプシを作成' : 'Create a bulk input spreadsheet', 'createStudentSheetFromMenu'],
+      [ja ? '一括入力用スプシを更新' : 'Refresh bulk input dropdowns', 'updateStudentSheetDropdownsFromMenu'],
+      [ja ? '一括入力データを取り込む' : 'Import bulk input rows', 'bulkImportStudentSheetFromMenu']
+    ];
+    if (pack) expected.push(['separator'], ja
+      ? ['English に切り替える', 'useEnglishMenu_']
+      : ['Switch to 日本語', 'useJapaneseMenu_']);
+    assert.deepEqual(root.items.map(item => item.separator ? ['separator'] : [item.label, item.functionName]), expected);
+    assert.equal(root.addedToUi, true);
+    assert.equal(context.__spreadsheet.getSheetByName('scenes'), null);
+  }
 });
 
 function reviewSceneRow(fileId, displayName, parentFolderId, options = {}) {

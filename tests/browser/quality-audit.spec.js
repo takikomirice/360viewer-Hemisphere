@@ -218,6 +218,62 @@ test('editing a marker by keyboard offers a cancellable delete and sends only a 
   await expect(marker).toHaveCount(0);
 });
 
+for (const [method, style, ja, en] of [
+  ['deleteHotspot', 'warning', 'ホットスポットを削除しました。 古い添付ファイルの整理に失敗しました。',
+    'Hotspot deleted. Some old attachments could not be removed.'],
+  ['deleteImageFile', 'warning', '写真を削除しました。 関連データの一部を削除できませんでした。',
+    'Photo deleted. Some related data could not be deleted.'],
+  ['updateSceneSettings', 'error', '設定は保存しましたが、キャッシュ更新に失敗しました。',
+    'Settings saved, but the cache could not be refreshed.'],
+  ['uploadImageToDrive', 'error', '1 件アップロード完了 （1 件は後処理が部分成功）',
+    'Uploaded 1 file. 1 file was saved but not fully processed.']
+]) {
+  test(`${method} localizes partial success without exposing server warnings`, async ({ page }) => {
+    await openJapaneseTour(page, '/?mode=edit&sceneType=360');
+    await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');
+    await page.locator('#mode-toggle').click();
+    await page.evaluate(method => {
+      const response = { success: true, partialSuccess: true, warning: 'private-warning-73' };
+      __HARNESS_BEHAVIOR__[method] = { response };
+      const image = allImages.find(i => i.type === '2D');
+      if (method === 'deleteHotspot') {
+        hotspotContextTarget = { id: 'cleanup-test', fileId: currentFileId, label: '確認対象' };
+        onHotspotDeleteClick();
+      } else if (method === 'deleteImageFile') {
+        requestSceneDelete(image);
+      } else if (method === 'updateSceneSettings') {
+        response.scene = { ...image, name: 'Edited' };
+        openSceneSettingsModal(image);
+      } else {
+        response.file = { ...image, id: 'upload-test', name: 'fixture.png' };
+      }
+    }, method);
+    if (method === 'uploadImageToDrive') {
+      await page.locator('#scene-list-toggle').click();
+      await page.locator('#upload-btn').click();
+      await page.locator('#upload-file-input').setInputFiles({
+        name: 'fixture.png', mimeType: 'image/png', buffer: Buffer.from('fixture')
+      });
+      await page.locator('#upload-confirm-btn').click();
+    } else if (method === 'updateSceneSettings') {
+      await expect(page.locator('#scene-settings-save-btn')).toBeEnabled();
+      await page.locator('#scene-settings-name').fill('Edited');
+      await page.locator('#scene-settings-save-btn').click();
+    } else {
+      await page.getByRole('alertdialog').getByRole('button', { name: '削除する', exact: true }).click();
+    }
+    const toast = page.locator('#toast-msg');
+    await expect(toast).toHaveText(ja);
+    await expect(toast).toBeVisible();
+    await expect(page.locator('#toast')).toHaveClass(new RegExp(style));
+    await expect(page.locator('body')).not.toContainText('private-warning-73');
+    await page.evaluate(() => I18n.setLanguage('en'));
+    await expect(toast).toHaveText(en);
+    await expect(page.locator('body')).not.toContainText('private-warning-73');
+    expect(await page.evaluate(method => __HARNESS_CALLS__.filter(c => c.method === method).length, method)).toBe(1);
+  });
+}
+
 test('scene deletion requires edit mode and its confirmation can be cancelled on a narrow screen', async ({ page }) => {
   await openJapaneseTour(page, '/?mode=edit&sceneType=360');
   await page.waitForFunction(() => document.body.dataset.harnessReady === 'true');

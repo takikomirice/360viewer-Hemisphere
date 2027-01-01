@@ -113,7 +113,8 @@ function installMarkerHelpers(context) {
   const sources = helperNames
     .filter((name) => code.includes(`function ${name}(`))
     .map(getFunctionSource);
-  vm.runInContext(sources.join('\n'), context);
+  const validationError = code.match(/^class RpcValidationError_ extends Error \{\}/m)[0];
+  vm.runInContext([validationError, getFunctionSource('rpcErrorText_'), ...sources].join('\n'), context);
 }
 
 test('server separates selectable marker icons from supported legacy values', () => {
@@ -362,7 +363,12 @@ test('single images save info and quizzes but only folders allow jump destinatio
 
   context.extractDriveFolderId_ = () => 'root';
   const folder = { ...jump, fileId: 'scene-a' };
-  assert.match(context.updateHotspot({ ...folder, jumpSceneId: 'other' }, 'jump-id').error, /未登録の移動先/);
+  const rejected = context.updateHotspot({ ...folder, jumpSceneId: 'other' }, 'jump-id');
+  assert.equal(lookups.at(-1), 'other');
+  assert.equal(rejected.success, false);
+  assert.equal(rejected.errorCode, 'SAVE_FAILED');
+  assert.equal(rejected.error, 'ホットスポットの変更を保存できませんでした。');
+  assert.doesNotMatch(JSON.stringify(rejected), /未登録の移動先/);
   assert.equal(writes.length, 2);
   assert.equal(context.updateHotspot(folder, 'jump-id').success, true);
   assert.equal(lookups.at(-1), 'garden');

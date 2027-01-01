@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const { createI18n, japaneseText } = require('./helpers/i18n');
+const { createI18n, clientBindings, japaneseText } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const app = fs.readFileSync(path.join(rootDir, 'app.html'), 'utf8');
@@ -81,13 +81,17 @@ function selectOptionValues(selectId) {
 }
 
 function selectOptgroups(selectId) {
+  const i18n = createI18n();
+  const en = createI18n('en');
   const match = index.match(new RegExp(`<select id="${selectId}"[\\s\\S]*?<\\/select>`));
   assert.ok(match, `${selectId} should exist`);
   return Array.from(match[0].matchAll(/<optgroup([^>]*)>([\s\S]*?)<\/optgroup>/g), (group) => {
-    const label = group[1].match(/label="([^"]+)"/);
+    const label = group[1].match(/\sdata-i18n-aria-label="([^"]+)"/);
+    assert.ok(label, 'each optgroup must provide a translatable label');
+    assert.equal(group[1].match(/\slabel="([^"]+)"/)[1], en.t(label[1]));
     const id = group[1].match(/id="([^"]+)"/);
     return {
-      label: label ? label[1] : '',
+      label: i18n.t(label[1]),
       id: id ? id[1] : '',
       hidden: /(?:^|\s)hidden(?:\s|$|=)/.test(group[1]),
       values: Array.from(group[2].matchAll(/<option value="([^"]+)"/g), (option) => option[1])
@@ -110,12 +114,16 @@ test('client marker catalogs match the server selectable and supported values', 
 });
 
 test('client marker catalogs expose the exact Japanese labels and no star entry', () => {
-  assert.deepEqual(readVarObject('MARKER_SHAPE_LABELS'), {
+  const i18n = createI18n();
+  function labels(name) {
+    return Object.fromEntries(Object.entries(readVarObject(name)).map(([key, id]) => [key, i18n.t(id)]));
+  }
+  assert.deepEqual(labels('MARKER_SHAPE_LABELS'), {
     circle: '丸',
     square: '四角',
     diamond: '菱形'
   });
-  assert.deepEqual(readVarObject('MARKER_COLOR_LABELS'), {
+  assert.deepEqual(labels('MARKER_COLOR_LABELS'), {
     blue: '青',
     cyan: '水色',
     teal: '青緑',
@@ -129,7 +137,7 @@ test('client marker catalogs expose the exact Japanese labels and no star entry'
     gray: '灰',
     white: '白'
   });
-  assert.deepEqual(readVarObject('MARKER_ICON_LABELS'), {
+  assert.deepEqual(labels('MARKER_ICON_LABELS'), {
     info: '情報',
     photo: '写真',
     link: 'リンク',
@@ -1161,7 +1169,7 @@ test('closing the hotspot popup always restores its save control state', () => {
   };
   const title = { textContent: '', setAttribute() {} };
   const context = {
-    I18n: createI18n(),
+    ...clientBindings(),
     hotspotSaveUiRequestId: 12,
     pendingPitch: 1,
     pendingYaw: 2,

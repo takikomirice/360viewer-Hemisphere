@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const { createI18n, japaneseText } = require('./helpers/i18n');
+const { clientBindings, japaneseText } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const appPath = path.join(rootDir, 'app.html');
@@ -30,9 +30,7 @@ function getFunctionSource(source, functionName) {
 test('scene context menu exposes settings, upload and both ordering operations without independent rename', () => {
   const index = read(indexPath);
   const app = read(appPath);
-  const menuStart = index.indexOf('<div id="scene-context-menu"');
-  const menuEnd = index.indexOf('</div>', menuStart);
-  const menu = index.slice(menuStart, menuEnd);
+  const menu = index.match(/<div[^>]*id="scene-context-menu"[\s\S]*?<\/div>/)[0];
   const actions = Array.from(menu.matchAll(/data-action="([^"]+)"/g), (match) => match[1]);
 
   assert.deepEqual(actions, ['settings', 'set-home', 'properties', 'upload', 'move-back', 'move-forward', 'delete']);
@@ -168,7 +166,7 @@ test('modal closes from Escape or backdrop, preserves errors, and disables north
   assert.match(sync, /manualInput\.disabled\s*=\s*is2D\s*\|\|/);
   const note = { setAttribute() {} };
   vm.runInNewContext(sync + '\nsyncSceneSettingsControls()', {
-    I18n: createI18n(), getSceneSettingsRadioValue: () => '2D',
+    ...clientBindings(), getSceneSettingsRadioValue: () => '2D',
     document: { getElementById: id => id === 'scene-settings-note' ? note : {} }
   });
   assert.match(note.textContent, /2D画像では北方向補正を使用しません/);
@@ -234,7 +232,7 @@ test('upload home checkbox is root-only and its authenticated payload includes s
   const help = { setAttribute() {} };
   const checkbox = { checked: true };
   vm.runInNewContext(syncUpload + '\nsyncUploadHomeOption()', {
-    I18n: createI18n(), folderStack: [{}],
+    ...clientBindings(), folderStack: [{}],
     document: { getElementById: id => id === 'upload-home-help' ? help : checkbox }
   });
   assert.match(help.textContent, /サブフォルダ/);

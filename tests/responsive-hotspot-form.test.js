@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const { createI18n, japaneseAttribute, japaneseText } = require('./helpers/i18n');
+const { createI18n, clientBindings, japaneseAttribute, japaneseText } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const app = fs.readFileSync(path.join(rootDir, 'app.html'), 'utf8');
@@ -56,7 +56,7 @@ test('new hotspot drafts use a dedicated state separate from existing marker mov
 });
 
 test('hotspot popup is split into fixed header, scrollable content, and fixed footer', () => {
-  const popupStart = index.indexOf('<div id="hotspot-popup"');
+  const popupStart = index.search(/<div[^>]*id="hotspot-popup"/);
   const popupEnd = index.indexOf('<div id="toast"', popupStart);
   assert.ok(popupStart >= 0 && popupEnd > popupStart);
   const popup = index.slice(popupStart, popupEnd);
@@ -285,7 +285,7 @@ test('hotspot photo select is ordered upload, none, existing and retains a manag
   const select = { appendChild(option) { options.push(option); } };
   const state = {};
   vm.runInNewContext(build + "\nbuildPhotoSelect('managed')", {
-    I18n: createI18n(), HOTSPOT_PHOTO_UPLOAD_OPTION: 'upload', hotspotPhotoUploadState: state,
+    ...clientBindings(), HOTSPOT_PHOTO_UPLOAD_OPTION: 'upload', hotspotPhotoUploadState: state,
     allImages: [{ id: 'scene', name: '玄関' }, { type: 'folder', id: 'folder' }],
     getSceneDisplayName: img => img.name,
     disposeHotspotPhotoUploadState() {}, renderHotspotPhotoUploadState() {},
@@ -365,9 +365,8 @@ test('hotspot photo data is sent only with CRUD save and server-normalized hotsp
 
 test('hotspot delete surfaces attachment cleanup partial success as a warning', () => {
   const remove = getFunctionSource(app, 'onHotspotDeleteClick');
-  assert.match(remove, /result\.partialSuccess/);
-  assert.match(remove, /result\.warning/);
-  assert.match(remove, /result\.partialSuccess[\s\S]*?'warning'/);
+  assert.doesNotMatch(remove, /result\.warning/);
+  assert.match(remove, /if \(result\.partialSuccess\) \{\s*showToast\(\s*\(\) => I18n\.t\('edit\.deleted'\) \+ ' ' \+ I18n\.t\('edit\.cleanupWarning'\),\s*'warning'/);
 });
 
 test('hotspot photo styles stay responsive and theme-aware with touch-sized actions', () => {
