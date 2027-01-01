@@ -138,7 +138,8 @@ for (const pack of ['none', 'ja']) {
       syncSceneActionButtons();
     });
     await expect(page.locator('#gyro-toggle-btn')).toBeVisible();
-    for (const width of [409, 412, 414, 420, 375]) {
+    // Check either side of the breakpoints for the badge, globe, title and full-size tools.
+    for (const width of [409, 412, 414, 420, 440, 441, 453, 500, 501, 590, 591, 600, 620, 621, 375]) {
       await page.setViewportSize({width, height:700});
       if (width === 375) await page.locator('#mode-toggle').click();
       await expect(page.locator('#mode-label')).toHaveText(width === 375 ? 'Editing' : 'Viewing');

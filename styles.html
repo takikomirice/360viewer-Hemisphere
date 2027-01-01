@@ -2443,6 +2443,12 @@
       .access-notice, .access-warning { white-space: normal; }
       .access-notice { max-width: calc(100vw - 32px); }
     }
+    /* Keep the badge compact until the title and eight full-size controls fit together. */
+    @media (max-width: 620px) {
+      #mode-badge { padding: 5px 3px; }
+      #mode-label:lang(en) { font-family: "Segoe UI", sans-serif; }
+      #mode-badge .dot { display: none; }
+    }
     @media (max-width: 590px) {
       .topbar-title { display: none; }
       .topbar-left { padding: 0 8px; }
@@ -2475,16 +2481,12 @@
           line-height: 14px;
           pointer-events: none;
         }
-        & .dot { display: none; }
       }
     }
     @media (max-width: 440px) {
       #tour-header { gap: 4px; }
       .topbar-left { padding: 0 4px; }
       body:not(.public-view, .preview-mode, .is-fullscreen) .topbar-left { padding: 0; }
-      #mode-badge { padding: 5px 3px; }
-      #mode-label:lang(en) { font-family: "Segoe UI", sans-serif; }
-      #mode-badge .dot { display: none; }
     }
     /* 2段になるときは4個分の幅に収め、左の追加・取消用の場所を残す。 */
     @media (max-width: 408px) {
