@@ -34,6 +34,7 @@ function buildServer(source) {
     'access.js': source('server/access.js'),
     'members.js': source('server/members.js'),
     'classroom.js': source('server/classroom.js'),
+    'i18n.js': source('i18n/format.js') + '\n' + source('server/i18n.js'),
     'setup.js': source('server/setup.js'),
     'migration.js': source('server/migration.js'),
     'ownership.js': source('server/ownership.js'),
@@ -47,6 +48,7 @@ function buildClient(source) {
   if (prefix.trim()) throw new Error('Unexpected content before first @section in edit.js');
   return assemble(source('client/app.html'), {
     'audio-vendor': buildAudioVendorRegion(),
+    'i18n.js': source('i18n/format.js') + '\n' + source('client/i18n.js'),
     'edit.js:state': state,
     'edit.js:access': access,
     'edit.js:mode': mode,

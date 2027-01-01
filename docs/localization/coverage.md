@@ -98,3 +98,11 @@ RPC は既存の `success` と `error` を維持。F が必要な応答に `erro
 | R1・R2・Z | 同一 SHA の独立監査、主担当が再現と統合、元担当が修正 | [実装計画](../superpowers/plans/2026-12-31-hemisphere-english-first-i18n.md)の合格条件と未確認の区別 |
 
 D・E の共同箇所では `buildSceneSidebar` の表示名と移動を D、管理者の並べ替えと操作ボタンを E が担当する。メニューの開閉と言語選択は主担当、取込操作は E。既存テストの期待する権限・副作用・保存値・画面操作を変えない。
+
+### 工程Iで接続した呼び出し方
+
+- `window.__I18N__` は GAS で検査と絞り込みを済ませた初期値。`I18n.language` は現在のコード、`I18n.hasPack` は有効なパックの有無。GAS は `getI18nBundle_('server')` でメニュー用の英語と任意パックを一度に取得できる。共通の `formatI18nMessage_(text, params)` が件数と名前付き変数を展開する。
+- 本文に `data-i18n="common.cancel"`、属性に `data-i18n-title`、`data-i18n-aria-label`、`data-i18n-placeholder`、`data-i18n-alt` を指定する。編集専用の親には `data-i18n-scope="edit"`、管理専用の親には `data-i18n-scope="manage"` を設定し、対応する辞書がない画面での更新を除外する。本文の反映先は子要素を持たないラベルを使う。動的な更新は `I18n.bind(node, () => I18n.t('common.close'), 'title')` の形で渡す。バインドは初回も評価される。通知は `showToast(() => I18n.t('common.error'), 'error')` で表示中も言語に追従する。
+- 閲覧中はヘッダー左の地球アイコン（`#language-trigger`）、管理者は編集時の「その他の操作」（`#bulk-input-trigger`）からも同じ `#language-select` を開く。管理者では読み上げ名を区別する。パックがないときは地球の絵だけが残る。
+- `tests/browser/harness-server.js` は指定なし、または `pack=none` で7本、`pack=ja` で8本を再現する。実際の `doGet` を使うテストは GAS 側に Ja.js を読み込んでテンプレートを渡す。日本語で開始する試験では最初のナビゲーションより前に `localStorage` の `hemisphere.language` を `ja` に設定する。初回英語、設定復元、保存拒否の試験では一律に設定しない。
+- 画面が受け取る固定コードは上の表に従う。認証以外の失敗は `CONFIG_UNAVAILABLE`、`IMAGE_UNAVAILABLE`、`ATTACHMENT_UNAVAILABLE`、`SCENE_UNAVAILABLE`、`SAVE_FAILED`、`IMPORT_FAILED` を操作ごとの辞書に対応させる。部分成功は警告と区別する。読み取り専用の案内は `view.readOnly`、編集終了は `edit.accessLost` を入口にする。新しいコードに対応していない場合も既知の操作の案内か一般的なエラーを表示する。

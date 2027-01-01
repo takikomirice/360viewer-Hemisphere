@@ -144,6 +144,7 @@ function acquireLock_() {
 // @include access.js
 // @include members.js
 // @include classroom.js
+// @include i18n.js
 
 // 空文字を返す式は空欄ではない。未知の見出しとして補修対象から外す。
 function readSheetHeaders_(sheet, width) {
@@ -2457,6 +2458,7 @@ function doGet(e) {
   template.initialMode = mode === 'public' || mode === 'internal' || mode === 'edit' ? mode : '';
   template.editAccess = mode === 'edit' && !diagnostic && params.editKey === undefined &&
     params.__editToken === undefined ? getEditAccess_() : null;
+  if (!diagnostic) template.i18nJson = getI18nJson_(webLanguageScope_(template.editAccess));
 
   const output = template.evaluate()
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')

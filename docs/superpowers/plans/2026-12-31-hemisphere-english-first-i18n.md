@@ -105,13 +105,13 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 
 ### I　共通処理を接続
 
-- [ ] 新規 `tests/i18n-server.test.js` と `tests/i18n-client.test.js` に、パックなし・一部欠落・重複・例外、保存拒否、無効な編集URL、`</script>` と `$&` を含む訳、同一変数の反復を用意。`node --test tests/i18n-server.test.js tests/i18n-client.test.js` で失敗を確認する。
-- [ ] `Code.js` に `getMessages_(scope, language)` と `getI18nJson_(scope)` を追加。英語原本のIDで絞り、`typeof hemisphereLanguagePack_ === 'function'` のときだけ読む。独自パックの欠落はそのIDだけ英語。不正な構造・重複・変数不一致・実行例外はパック全体を無効化する。構文エラーは配布前の検査で止める。
-- [ ] `doGet(e)` ではサーバーが判定した `canEdit` と `canManage` に従って辞書を選ぶ。公開・内部・編集不可の画面は `common + view`、編集可能な場合は `edit` を加える。管理専用IDは `canManage` の場合だけ含める。`server` の文言は含めない。権限判定、`getConfig`、共有キャッシュに言語分岐や追加のシート読み出しを入れない。
-- [ ] `index.html` の `lang` 初期値を `en` にし、`{en, pack}` を初期HTMLへ埋め込む。JSON化後に `< > &` と U+2028、U+2029 をUnicodeエスケープする。`tests/browser/harness-server.js` は同じ構造をテスト用テンプレートに関数置換で渡し、認証済み・未認証、7本・8本の両構成を再現する。
-- [ ] `app.html` のベンダー領域外で `I18n.init(bundle)`、`t(id, params)`、`apply(root)`、`bind(element, render, prop)`、`setLanguage(code)` を実装する。初期描画前に保存言語を解決。英語の件数は1だけ `one`、0・2は `other`。名前付き変数を1回の置換で展開し、値に含まれる波括弧やドル記号を再解釈しない。
-- [ ] 静的ラベルは `data-i18n` と専用の子要素へ `textContent` で反映。属性は `title`、`aria-label`、`placeholder`、`alt` に限定。動的表示は `WeakMap` で要素と更新関数を対応付け、切替時に生存する対象だけを再評価。`document.documentElement.lang` とページタイトルも更新し、同言語の再選択は何もしない。設定項目の共通DOMとCSSはこの工程で接続する。
-- [ ] 7本で初回英語・切替項目なし、8本で日本語選択後に再読込して復元、パック撤去後に英語起動を確認する。変更イベント1回でハンドラー増加、画面再読込、追加RPC、写真再読込がいずれも0件。
+- [x] 新規 `tests/i18n-server.test.js` と `tests/i18n-client.test.js` に、パックなし・一部欠落・重複・例外、保存拒否、無効な編集URL、`</script>` と `$&` を含む訳、同一変数の反復を用意。`node --test tests/i18n-server.test.js tests/i18n-client.test.js` で失敗を確認する。
+- [x] `Code.js` に `getMessages_(scope, language)` と `getI18nJson_(scope)` を追加。英語原本のIDで絞り、`typeof hemisphereLanguagePack_ === 'function'` のときだけ読む。独自パックの欠落はそのIDだけ英語。不正な構造・重複・変数不一致・実行例外はパック全体を無効化する。構文エラーは配布前の検査で止める。
+- [x] `doGet(e)` ではサーバーが判定した `canEdit` と `canManage` に従って辞書を選ぶ。公開・内部・編集不可の画面は `common + view`、編集可能な場合は `edit` を加える。管理専用IDは `canManage` の場合だけ含める。`server` の文言は含めない。権限判定、`getConfig`、共有キャッシュに言語分岐や追加のシート読み出しを入れない。
+- [x] `index.html` の `lang` 初期値を `en` にし、`{en, pack}` を初期HTMLへ埋め込む。JSON化後に `< > &` と U+2028、U+2029 をUnicodeエスケープする。`tests/browser/harness-server.js` は同じ構造をテスト用テンプレートに関数置換で渡し、認証済み・未認証、7本・8本の両構成を再現する。
+- [x] `app.html` のベンダー領域外で `I18n.init(bundle)`、`t(id, params)`、`apply(root)`、`bind(element, render, prop)`、`setLanguage(code)` を実装する。初期描画前に保存言語を解決。英語の件数は1だけ `one`、0・2は `other`。名前付き変数を1回の置換で展開し、値に含まれる波括弧やドル記号を再解釈しない。
+- [x] 静的ラベルは `data-i18n` と専用の子要素へ `textContent` で反映。属性は `title`、`aria-label`、`placeholder`、`alt` に限定。動的表示は `WeakMap` で要素と更新関数を対応付け、切替時に生存する対象だけを再評価。`document.documentElement.lang` とページタイトルも更新し、同言語の再選択は何もしない。設定項目の共通DOMとCSSはこの工程で接続する。
+- [x] 7本で初回英語・切替項目なし、8本で日本語選択後に再読込して復元、パック撤去後に英語起動を確認する。変更イベント1回でハンドラー増加、画面再読込、追加RPC、写真再読込がいずれも0件。
 
 ### D　閲覧・共有
 
@@ -189,3 +189,4 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 - C　Orca hem-lang-c（GPT-6.3 Astra high、実行時一致）、de76453 → 9e369e2。変更前に配布の異常を見逃す4件と許可リスト1件、仮 Ja.js が対象外となることを確認。修正後は合成コピーで clasp status の7本・8本を照合、Node 643件成功。主担当が差分と統合後の配布・音声16件を確認。実物での復旧を含む検証は L で再実施する。
 - A　Orca hem-lang-a（GPT-6.3 Astra high、実行時一致）、de76453 → 5211310。辞書の新規25件と組立2件で変更前失敗。担当の全Node 663件成功。主担当が原本から再生成し、組立・辞書28件、連続生成一致、構文、A・C統合後のNode 668件と生成した Ja.js で7本・8本の照合に成功。音声・画像配信コードは差分なし。PowerShellの npm.ps1 が区切りを除去する環境では npm.cmd で --pack を渡す。L1 で案内する。
 - B　Orca hem-lang-b（GPT-6.3 Astra xhigh、実行時一致）、de76453 → 9c656fb。認証9件とシート13件の失敗を再現。新規英語と既存日本語の互換性、再取込と自動再送なし、固定コードによる判定を修正。担当は関連257件・全Node 669件・ブラウザ70件、主担当は統合後の関連257件と全Node 699件が成功。B の2項目目は実画面の訳と名簿選択を I・E 結合後に確認する。
+- I　主担当が bcb7401 に共通の辞書抽出、初期HTML、Web切替、GASとWebで共有する変数展開、試験用のパック指定を接続。追加のNode 10件・画面3件で変更前の失敗を確認後、全Node 709件、関連画面41件が成功。管理者の読み上げ名の重複を追加で再現して解消し、切替3件を2回、全Node 709件を再確認。B の2項目目と D〜G の翻訳範囲は結合待ち。

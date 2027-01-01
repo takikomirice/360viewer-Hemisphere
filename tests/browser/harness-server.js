@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const vm = require('node:vm');
 const { extractAppVendorSource, locateVendorRegion } = require('../../scripts/sync-audio-vendor');
 
 const rootDir = path.resolve(__dirname, '..', '..');
@@ -700,6 +701,17 @@ function browserHarnessReady(options) {
   });
 }
 
+// Run the same scope and serialization code as doGet. A supplied template already
+// contains the result of the authenticated deployment's decision.
+function harnessI18n(access, withPack) {
+  const gas = vm.createContext({});
+  vm.runInContext(readSource('Code.js'), gas);
+  if (withPack && fs.existsSync(path.join(rootDir, 'Ja.js'))) {
+    vm.runInContext(readSource('Ja.js'), gas);
+  }
+  return gas.getI18nJson_(gas.webLanguageScope_(access));
+}
+
 function renderPage(requestUrl, template) {
   const url = new URL(requestUrl, `http://${host}:${port}`);
   const options = {
@@ -731,9 +743,12 @@ function renderPage(requestUrl, template) {
     /\s*<script[^>]+pannellum@2\.5\.6[^>]*><\/script>\s*/,
     '\n'
   );
-  html = html.replace('<?!= include("styles") ?>', readSource('styles.html'));
-  html = html.replace(/<\?!=\s*initialMode\s*\?>/g, options.mode);
-  html = html.replace('<?!= JSON.stringify(editAccess) ?>', JSON.stringify(template ? template.editAccess : editAccess));
+  const access = template ? template.editAccess : editAccess;
+  html = html.replace('<?!= include("styles") ?>', () => readSource('styles.html'));
+  html = html.replace(/<\?!=\s*initialMode\s*\?>/g, () => options.mode);
+  html = html.replace('<?!= JSON.stringify(editAccess) ?>', () => JSON.stringify(access));
+  html = html.replace('<?!= i18nJson ?>', () =>
+    template?.i18nJson ?? harnessI18n(access, url.searchParams.get('pack') === 'ja'));
 
   const bootstrap = [
     '<style>',
@@ -745,7 +760,7 @@ function renderPage(requestUrl, template) {
     stripAudioVendorBundle(readSource('app.html')),
     `<script>(${browserHarnessReady.toString()})(${JSON.stringify(options)});</script>`
   ].join('\n');
-  html = html.replace('<?!= include("app") ?>', bootstrap);
+  html = html.replace('<?!= include("app") ?>', () => bootstrap);
   return html;
 }
 

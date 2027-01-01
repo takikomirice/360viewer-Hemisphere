@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <script>
+    window.__I18N__ = <?!= i18nJson ?>;
     (function () {
       var storageKey = 'hemisphereTheme';
       var theme = '';
@@ -33,7 +34,7 @@
 <!-- ローディング画面 -->
 <div id="loading">
   <div class="loading-ring"></div>
-  <p>360° 画像を読み込んでいます...</p>
+  <p data-i18n="common.loading"></p>
 </div>
 
 <!-- Pannellum ビューアコンテナ -->
@@ -55,11 +56,13 @@
   <div id="tour-header">
     <div class="topbar-left tour-glass">
       <!-- アイコン: globe -->
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="10"/>
-        <line x1="2" y1="12" x2="22" y2="12"/>
-        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-      </svg>
+      <button id="language-trigger" type="button" popovertarget="language-menu" data-i18n-aria-label="common.more" data-i18n-title="common.more">
+        <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="2" y1="12" x2="22" y2="12"/>
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+        </svg>
+      </button>
       <span class="topbar-title">Hemisphere</span>
       <!-- 状態バッジ -->
       <div id="mode-badge" role="status" aria-live="polite" aria-label="閲覧中">
@@ -72,10 +75,10 @@
       <div id="tour-actions" role="group" aria-label="表示操作">
         <div id="topbar">
           <div id="bulk-input-group">
-            <button id="bulk-input-trigger" type="button" aria-label="その他の操作" title="その他の操作" aria-haspopup="true" aria-expanded="false" aria-controls="bulk-input-dropdown">
+            <button id="bulk-input-trigger" type="button" data-i18n-aria-label="common.more" data-i18n-title="common.more" aria-label="More actions" title="More actions" aria-haspopup="true" aria-expanded="false" aria-controls="bulk-input-dropdown">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
             </button>
-            <div id="bulk-input-dropdown" role="menu" aria-label="その他の操作">
+            <div id="bulk-input-dropdown" role="menu" data-i18n-aria-label="common.more" aria-label="More actions">
               <button type="button" id="members-open" class="bulk-input-item" role="menuitem" hidden aria-haspopup="dialog" aria-controls="members-panel" onclick="openMembersPanel()">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 4a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v2"/></svg>
                 <span>メンバー管理</span>
@@ -171,6 +174,18 @@
         <svg class="expand-icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
       </button>
     </div>
+  </div>
+  <div id="language-menu" popover="auto">
+    <label id="language-control">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <span data-i18n="common.language"></span>
+      <select id="language-select" data-i18n-aria-label="common.language">
+        <option value="en" lang="en">English</option>
+        <option value="ja" lang="ja">日本語</option>
+      </select>
+    </label>
   </div>
   <div id="view-only-notice" class="access-notice" role="status">
     <strong>閲覧専用</strong>

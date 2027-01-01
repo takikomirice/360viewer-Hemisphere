@@ -223,6 +223,49 @@
     }
     .topbar-title { font: 700 15px/1 "Segoe UI", sans-serif; letter-spacing: -.45px; }
     .topbar-left svg { width: 21px; height: 21px; color: var(--tour-blue); }
+    #language-trigger {
+      display: grid;
+      place-items: center;
+      width: 37px;
+      height: 38px;
+      margin-inline: -8px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      cursor: pointer;
+    }
+    #language-trigger svg { display: block; }
+    #language-menu {
+      position: fixed;
+      inset: calc(var(--tour-top) + 50px) auto auto var(--tour-left);
+      margin: 0;
+      padding: 0;
+      border: 1px solid var(--theme-border);
+      border-radius: 12px;
+      background: var(--theme-surface);
+      color: var(--theme-text);
+      box-shadow: 0 4px 16px #0002;
+      pointer-events: auto;
+    }
+    #language-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    #language-control svg { width: 17px; height: 17px; }
+    #language-select {
+      margin-inline-start: auto;
+      padding: 7px 6px;
+      font: inherit;
+      background: var(--theme-surface);
+      color: var(--theme-text);
+      border: 1px solid var(--theme-border);
+      border-radius: 6px;
+    }
 
     .topbar-right button:not(.bulk-input-item) {
       flex: none;

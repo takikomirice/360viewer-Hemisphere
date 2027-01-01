@@ -6,6 +6,111 @@ Mediabunny was loaded twice. This will likely cause Mediabunny not to work corre
 </script>
 AUDIO_VENDOR_BUNDLE_END
 
+<script>
+// @i18n-start
+// Shared between the Sheets UI and the browser. Values are never parsed as templates.
+function formatI18nMessage_(message, params) {
+  if (!message) return '';
+  const values = params || {};
+  const text = typeof message === 'string' ? message : message[values.count === 1 ? 'one' : 'other'];
+  return text.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, function (token, name) {
+    return Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : token;
+  });
+}
+
+var I18n = (function () {
+  'use strict';
+  const storageKey = 'hemisphere.language';
+  const attributes = ['title', 'aria-label', 'placeholder', 'alt'];
+  const staticFields = [['data-i18n', 'textContent']].concat(
+    attributes.map(name => ['data-i18n-' + name, name])
+  );
+  const selector = staticFields.map(([key]) => '[' + key + ']').join(',') + ',[data-i18n-bound]';
+  const bindings = new WeakMap();
+  let english, pack, language;
+
+  function t(id, params) {
+    if (!Object.prototype.hasOwnProperty.call(english, id)) return '';
+    const message = language === 'ja' && pack.messages[id] || english[id];
+    return formatI18nMessage_(message, params);
+  }
+
+  function write(element, prop, value) {
+    if (value == null) return;
+    if (prop === 'textContent') {
+      if (element.textContent !== value) element.textContent = value;
+    } else if (element.getAttribute(prop) !== value) {
+      element.setAttribute(prop, value);
+    }
+  }
+
+  function bind(element, render, prop = 'textContent') {
+    if (prop !== 'textContent' && !attributes.includes(prop)) throw new Error('Unsupported translation target');
+    let fields = bindings.get(element);
+    if (!fields) {
+      fields = new Map();
+      bindings.set(element, fields);
+      element.setAttribute('data-i18n-bound', '');
+    }
+    fields.set(prop, render);
+    write(element, prop, render());
+  }
+
+  function applyElement(element) {
+    if (!english['edit.preview'] && element.closest('[data-i18n-scope="edit"]')) return;
+    if (!english['edit.manage.members'] && element.closest('[data-i18n-scope="manage"]')) return;
+    const dynamic = bindings.get(element);
+    for (const [attribute, prop] of staticFields) {
+      const id = element.getAttribute(attribute);
+      if (id && !dynamic?.has(prop) && Object.prototype.hasOwnProperty.call(english, id)) {
+        write(element, prop, t(id));
+      }
+    }
+    if (dynamic) {
+      for (const [prop, render] of dynamic) write(element, prop, render());
+    }
+  }
+
+  function apply(root = document) {
+    if (root.matches?.(selector)) applyElement(root);
+    root.querySelectorAll(selector).forEach(applyElement);
+  }
+
+  function refresh() {
+    document.documentElement.lang = language;
+    document.title = t('common.title');
+    apply();
+    const select = document.getElementById?.('language-select');
+    if (select) select.value = language;
+  }
+
+  function init(bundle) {
+    english = bundle.en;
+    pack = bundle.pack;
+    language = 'en';
+    try {
+      if (pack && window.localStorage.getItem(storageKey) === 'ja') language = 'ja';
+    } catch (_) { /* Embedded viewers may not have storage access. */ }
+    refresh();
+  }
+
+  function setLanguage(code) {
+    if (code === language || (code !== 'en' && !(code === 'ja' && pack))) return;
+    language = code;
+    try { window.localStorage.setItem(storageKey, code); } catch (_) { /* Keep the in-page choice. */ }
+    refresh();
+  }
+
+  return {
+    init, t, apply, bind, setLanguage,
+    get language() { return language; },
+    get hasPack() { return !!pack; }
+  };
+}());
+I18n.init(window.__I18N__);
+// @i18n-end
+</script>
+
 <!-- HEMISPHERE_AUDIO_EDITOR_START -->
 <script>
 (function (global) {
@@ -2066,6 +2171,7 @@ window.addEventListener('load', function () {
   document.getElementById('hotspot-context-menu').addEventListener('mousedown', function (evt) { evt.stopPropagation(); });
   document.addEventListener('click', onDocumentClickForContextMenus);
   document.addEventListener('keydown', onGlobalKeyDown);
+  initLanguageMenu();
   var bulkInputTrigger = document.getElementById('bulk-input-trigger');
   if (bulkInputTrigger) bulkInputTrigger.addEventListener('click', function (evt) { evt.stopPropagation(); toggleBulkInputDropdown(); });
   document.getElementById('bulk-input-dropdown').addEventListener('click', onBulkInputDropdownClick);
@@ -3562,10 +3668,36 @@ function toggleToolbar(button) {
   button.focus({ preventScroll: true });
 }
 
+function initLanguageMenu() {
+  const trigger = document.getElementById('language-trigger');
+  if (!I18n.hasPack) {
+    trigger.replaceWith(trigger.querySelector('svg'));
+    document.getElementById('language-menu').remove();
+    return;
+  }
+  // Owners also have a separate "More actions" button for roster and bulk operations.
+  if (canManage) {
+    trigger.setAttribute('data-i18n-title', 'common.language');
+    trigger.setAttribute('data-i18n-aria-label', 'common.language');
+    I18n.apply(trigger);
+  }
+  const select = document.getElementById('language-select');
+  select.addEventListener('change', () => I18n.setLanguage(select.value));
+}
+
+// Keep a single select (and change handler) even when the owner menu opens.
+function placeLanguageControl(inOwnerMenu) {
+  const control = document.getElementById('language-control');
+  if (!control) return;
+  const menu = document.getElementById(inOwnerMenu ? 'bulk-input-dropdown' : 'language-menu');
+  if (menu !== control.parentElement) menu.prepend(control);
+}
+
 function closeBulkInputDropdown() {
   var group = document.getElementById('bulk-input-group');
   var trigger = document.getElementById('bulk-input-trigger');
   if (group) group.classList.remove('open');
+  placeLanguageControl(false);
   if (trigger) trigger.setAttribute('aria-expanded', 'false');
 }
 
@@ -3576,6 +3708,7 @@ function toggleBulkInputDropdown() {
   var trigger = document.getElementById('bulk-input-trigger');
   if (!group || !trigger) return;
   var isOpen = group.classList.toggle('open');
+  placeLanguageControl(isOpen);
   if (isOpen) cancelHotspotMove('一括入力メニューを開いたため移動をキャンセルしました。', { silent: true });
   trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
 }
@@ -3597,6 +3730,7 @@ function onGlobalKeyDown(evt) {
   if (activeJumpTooltip && (evt.key.startsWith('Arrow') || /^[wasd=+_-]$/i.test(evt.key) ||
       evt.keyCode === 187 || evt.key === 'Control' || evt.key === 'Shift')) hideJumpTooltip();
   if (evt.key !== 'Escape') return;
+  if (document.getElementById('language-menu')?.matches(':popover-open')) return;
   var audioEditorDialog = document.getElementById('hotspot-audio-editor-dialog');
   var audioHelpDialog = audioEditorDialog && audioEditorDialog.querySelector('[data-hae-help-dialog]');
   if (audioHelpDialog && audioHelpDialog.open) return;
@@ -8905,7 +9039,7 @@ function showToast(message, type) {
   var msg   = document.getElementById('toast-msg');
 
   toast.className = type === 'success' ? 'success' : (type === 'warning' ? 'warning' : 'error');
-  msg.textContent = message;
+  I18n.bind(msg, typeof message === 'function' ? message : () => message);
 
   if (type === 'success') {
     icon.innerHTML = '<polyline points="20 6 9 17 4 12"/>';
@@ -10505,6 +10639,7 @@ function reloadImportedScene() {
 }
 
 function onBulkInputDropdownClick(evt) {
+  if (evt.target.closest('#language-control')) return;
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('bulk-input-action')) {
     closeBulkInputDropdown();
     return false;
