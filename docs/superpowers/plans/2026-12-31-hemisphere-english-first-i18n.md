@@ -200,3 +200,4 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 - Kの途中経過　主担当が移動マーカーの読み上げ名の回帰4件を再現。作者ラベルを優先し、なければ行き先の写真名を使用する従来の「を開く」を復元した。吹き出しには現在の写真名と「へ」を使用する。特殊文字を含む作者ラベルとラベルなしの両方を日英で検査し、閲覧15件と既存の移動4件、全Node 739件、辞書検査と配布物の再生成一致を確認した。Kの最終判定は修正後の全回帰と性能測定を待つ。
 - L1　Orca hem-lang-l1（GPT-6.3 Astra high、実行時一致）、963e53f → 23cdae8。参照先の変更で README.ja.md がない失敗を確認後、更新した5試験の91件、全Node 740件、切替の画面44件、メニュー・シート・配布43件が成功。主担当も5試験、日英の本文のリンクから選んだ7本→8本→7本のローカル照合、保存済み日本語から英語への復帰、画像と手順を確認。読み上げ名と吹き出しの違いを追記し、編集画像の説明を実際の音声選択ボタンに合わせた。
 - L1　GitHub About の元の説明は “Embeddable 360° panorama viewer for Google Sites, built with Google Apps Script and Pannellum.”。監査用の案は “Create and share interactive 360° tours and 2D maps with photos, audio, and quizzes. Built with Google Apps Script and Pannellum.”。主担当が再取得して元の説明、Website 空欄、Topics 7件を確認。About はZまで変更しない。
+- Kの途中経過　シーン設定の保存失敗時に、従来の日本語「保存に失敗」が見つからない5件目の失敗を再現。入力保持の案内を残し、辞書と Ja.js を更新した。既存の検査を変更せず、上の4件を含む関連ブラウザ7件、README統合後の全Node 740件、構文・音声・辞書・差分が成功。
