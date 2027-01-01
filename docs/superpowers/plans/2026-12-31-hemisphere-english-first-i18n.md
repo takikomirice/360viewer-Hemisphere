@@ -99,9 +99,9 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 
 ### C　配布ファイルを検証
 
-- [ ] 新規 `tests/verify-gas-source.test.js` で一時ディレクトリを使い、`node --test tests/verify-gas-source.test.js` を実行する。英語版に残った日本語パック、日本語版の欠落・内容違い、既存7本のいずれかの欠落を失敗にする。
-- [ ] `scripts/verify-gas-source.js` に `--pack=none` と `--pack=ja` を追加。対象は `Code.js`、`index.html`、`styles.html`、`app.html`、`appsscript.json`、`delivery-lab.html`、`progressive-client.html` と、指定時の `Ja.js`。引数省略時は参照側のパック有無を基準にし、旧7本の参照元も試験する。
-- [ ] `.claspignore` の実際の配布対象をローカルで確認。辞書原本、生成スクリプト、試験、モックが混入する場合だけ除外規則を直す。実プロジェクトに送信せず、7本・8本の両方を照合する。C では仮のパックを使い、L で生成された実物を検証する。UI刷新単独での7本構成は変えない。
+- [x] 新規 `tests/verify-gas-source.test.js` で一時ディレクトリを使い、`node --test tests/verify-gas-source.test.js` を実行する。英語版に残った日本語パック、日本語版の欠落・内容違い、既存7本のいずれかの欠落を失敗にする。
+- [x] `scripts/verify-gas-source.js` に `--pack=none` と `--pack=ja` を追加。対象は `Code.js`、`index.html`、`styles.html`、`app.html`、`appsscript.json`、`delivery-lab.html`、`progressive-client.html` と、指定時の `Ja.js`。引数省略時は参照側のパック有無を基準にし、旧7本の参照元も試験する。
+- [x] `.claspignore` の実際の配布対象をローカルで確認。辞書原本、生成スクリプト、試験、モックが混入する場合だけ除外規則を直す。実プロジェクトに送信せず、7本・8本の両方を照合する。C では仮のパックを使い、L で生成された実物を検証する。UI刷新単独での7本構成は変えない。
 
 ### I　共通処理を接続
 
@@ -186,3 +186,4 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 - 2027-01-01　主担当は grampus の Orca 予約 run 62（Codex GPT-6.3 Astra、xhigh 指定）。前計画の工程Zのプッシュ完了を含む `4203ebd` が origin と一致。前計画の実装・検証・二者監査記録、別担当の不在、指定予約の無効化を確認。学校の本人識別、Classroom の実承認、旧デプロイ停止、旧経路・停止後の保存拒否、実機・学校回線などは未確認のまま引き継いだ。
 - 工程0　[棚卸しと担当範囲](../../localization/coverage.md)に基準 SHA、権限、辞書と保存の境界、担当関数と切替入口を記載。[検証記録](../../reviews/english-first-i18n.md)に架空ツアーの測定条件と5回の実測値を記録。基準版には音声ファイルを読み込んで編集・添付する機能がある。マイクから直接録音する機能は見つからず、実機録音は未確認とする。
 - 工程0　npm ci 後に Node 638件、音声ベンダーと生成物、通常ブラウザ671件、別枠の撮影10件が成功。変更前の初期HTMLは685,338バイト、5回の起動中央値189.3ミリ秒、写真1件、RPC 2件。依存関係検査の警告は中・高各1件。
+- C　Orca hem-lang-c（GPT-6.3 Astra high、実行時一致）、de76453 → 9e369e2。変更前に配布の異常を見逃す4件と許可リスト1件、仮 Ja.js が対象外となることを確認。修正後は合成コピーで clasp status の7本・8本を照合、Node 643件成功。主担当が差分と統合後の配布・音声16件を確認。実物での復旧を含む検証は L で再実施する。
