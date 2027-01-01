@@ -186,8 +186,8 @@ function readSheetFormat_(sheet, english, japanese, name) {
   const width = sheet.getLastColumn();
   const current = width ? readSheetHeaders_(sheet, Math.min(width, english.length)) : [];
   const headers = width ? matchSheetHeaders_(current, english, japanese, true) : english;
-  if (!headers || width > english.length) throw new Error(name + 'シートのヘッダーが想定と異なります。');
-  return { current, headers };
+  if (!headers) throw new Error(name + 'シートのヘッダーが想定と異なります。');
+  return { current, headers, hasExtraColumns: width > english.length };
 }
 
 function configSheetFormat_(sheet) {
@@ -234,15 +234,44 @@ function readConfigRows_(sheet) {
   });
 }
 
+// D列以降に利用者のメモや式がある場合は既存キーを動かさない。
+// 補修・移行で残す行を元の位置に戻し、削除分はA:Cだけ空にし、新規キーは末尾に置く。
+function alignConfigRows_(existing, rows) {
+  const byKey = new Map();
+  const aligned = existing.map(function(row) {
+    const key = String(row.cells[0]);
+    if (!key) return row.cells; // 設定キーのない説明やメモの行も、そのまま残す。
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(row);
+    return ['', '', ''];
+  });
+  for (const cells of rows) {
+    const key = String(cells[0]);
+    if (!key) continue;
+    const candidates = byKey.get(key);
+    if (!candidates || !candidates.length) {
+      aligned.push(cells);
+      continue;
+    }
+    // 重複キーのうち、補修で選ばれた値を持つ元の行を優先する。
+    const index = candidates.findIndex(row => row.cells[1] === cells[1]);
+    const [original] = candidates.splice(Math.max(index, 0), 1);
+    aligned[original.rowNumber - 2] = cells;
+  }
+  return aligned;
+}
+
 /**
  * config のデータ行を一括で置き換える。
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @param {Array<Array<*>>} rows
  * @param {Object=} format 同じ補修処理で確認済みの見出し情報
+ * @param {Array<Object>=} existing 同じ補修処理で読み込んだ行
  */
-function writeConfigRows_(sheet, rows, format) {
+function writeConfigRows_(sheet, rows, format, existing) {
   const layout = format || configSheetFormat_(sheet);
+  if (layout.hasExtraColumns) rows = alignConfigRows_(existing || readConfigRows_(sheet), rows);
   const previousLastRow = sheet.getLastRow();
   fillSheetHeaders_(sheet, layout.current, layout.headers);
   sheet.getRange(1, 1, 1, CONFIG_HEADERS.length)
@@ -263,7 +292,7 @@ function writeConfigRows_(sheet, rows, format) {
 }
 
 /**
- * config の基本項目を指定順に1行ずつ配置し、その他の有効行を後ろへ保持する。
+ * config の基本項目を指定順に補修する。追加列があれば既存行を動かさず不足項目を末尾に加える。
  *
  * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
  * @returns {{ addedKeys:Array<string>, removedDuplicateKeys:Array<string> }}
@@ -306,7 +335,7 @@ function repairConfigSheet_(sheet) {
     })
     .map(function(row) { return row.cells.slice(0, CONFIG_HEADERS.length); });
 
-  writeConfigRows_(sheet, primaryRows.concat(otherRows), format);
+  writeConfigRows_(sheet, primaryRows.concat(otherRows), format, existingRows);
   return { addedKeys: addedKeys, removedDuplicateKeys: removedDuplicateKeys };
 }
 
@@ -3373,19 +3402,31 @@ function captureHotspotFolderConfigState_(sheet) {
 
 function restoreHotspotFolderConfigState_(sheet, savedState) {
   const keys = getHotspotFolderConfigKeys_();
-  const keepRows = readConfigRows_(sheet).filter(function(row) {
-    return keys.indexOf(row.key) === -1;
-  }).map(function(row) {
-    return row.cells.slice(0, CONFIG_HEADERS.length);
-  });
+  const format = configSheetFormat_(sheet);
+  const current = readConfigRows_(sheet);
   const savedRows = savedState && Array.isArray(savedState.rows)
     ? savedState.rows.slice().sort(function(a, b) { return Number(a.index) - Number(b.index); })
     : [];
+  if (format.hasExtraColumns) {
+    // 退避した位置で復旧する。中断中に別の設定が入った場合は上書きしない。
+    for (const entry of savedRows) {
+      const row = current[entry.index];
+      if (row && !keys.includes(row.key) && row.cells.some(cell => cell !== '')) {
+        throw new Error('configシートの復旧先に別の設定があります。');
+      }
+    }
+    current.filter(row => keys.includes(row.key))
+      .forEach(row => sheet.getRange(row.rowNumber, 1, 1, CONFIG_HEADERS.length).clearContent());
+    savedRows.forEach(entry => sheet.getRange(entry.index + 2, 1, 1, CONFIG_HEADERS.length)
+      .setValues([entry.cells.slice(0, CONFIG_HEADERS.length)]));
+    return;
+  }
+  const keepRows = current.filter(row => !keys.includes(row.key)).map(row => row.cells);
   savedRows.forEach(function(entry) {
     const index = Math.max(0, Math.min(keepRows.length, Number(entry.index) || 0));
     keepRows.splice(index, 0, entry.cells.slice(0, CONFIG_HEADERS.length));
   });
-  writeConfigRows_(sheet, keepRows);
+  writeConfigRows_(sheet, keepRows, format);
 }
 
 function hotspotFolderConfigStateMatches_(sheet, savedState) {
@@ -5618,7 +5659,7 @@ function importDataFromStudentSheet_(action, payload) {
       const sceneName = String(row[1] || '').trim(); // B列: 対象シーン
       const status    = String(row[7] || '').trim(); // H列: 状態
 
-      if (!sceneName || status === '済' || status === 'done') return;
+      if (!sceneName || status === '済' || status.toLowerCase() === 'done') return;
 
       const sceneId   = resolveUniqueImageId(sceneName);
       const label     = String(row[2] || '').trim();              // C列: ラベル
