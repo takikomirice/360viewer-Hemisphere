@@ -7190,10 +7190,8 @@ function bindHotspotInteractions(container, args) {
   container.tabIndex = 0;
   container.setAttribute('role', 'button');
   I18n.bind(container, () => {
-    if (args.jumpSceneId) {
-      return I18n.t('view.jumpTo', { name: getJumpSceneDisplayName(args.jumpSceneId, args.label) });
-    }
-    return I18n.t('view.openHotspot', { name: args.label || I18n.t('common.hotspot') });
+    const name = args.label || (args.jumpSceneId && getJumpSceneDisplayName(args.jumpSceneId));
+    return I18n.t('view.openHotspot', { name: name || I18n.t('common.hotspot') });
   }, 'aria-label');
   var hold, touchStart, ignoreHoldClick;
   function showActions(evt) {

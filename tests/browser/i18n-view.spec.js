@@ -78,11 +78,16 @@ test('2D jump tooltip and quiz keep the map and the authored answer open', async
     window.originalMap = document.getElementById('flat-map-img');
     render2DHotspots([
       { id: 'jump', jumpSceneId: 'fixture-scene-360', yaw: 22, pitch: 52 },
+      { id: 'named', jumpSceneId: 'fixture-scene-360', label: '出口 $& {name}', yaw: 83, pitch: 30 },
       { id: 'quiz', label: 'view.next', description: '日本語の問題|<答え> $& {name}', markerIcon: 'quiz', yaw: 60, pitch: 50 }
     ]);
   });
   await page.locator('[data-hotspot-id="jump"]').focus();
+  await expect(page.getByRole('tooltip')).toHaveText('Go to 体育館パノラマ');
+  await page.locator('[data-hotspot-id="named"]').focus();
   await roundTrip(page, async ja => {
+    await expect(page.locator('[data-hotspot-id="named"]')).toHaveAccessibleName(ja ? '出口 $& {name}を開く' : 'Open 出口 $& {name}');
+    await expect(page.locator('[data-hotspot-id="jump"]')).toHaveAccessibleName(ja ? '体育館パノラマを開く' : 'Open 体育館パノラマ');
     await expect(page.getByRole('tooltip')).toHaveText(ja ? '体育館パノラマ へ' : 'Go to 体育館パノラマ');
     await expect(page.locator('[data-hotspot-id="quiz"]')).toHaveAccessibleName(ja ? 'view.nextを開く' : 'Open view.next');
   });
