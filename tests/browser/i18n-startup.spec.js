@@ -14,49 +14,42 @@ test('English needs no pack, Japanese survives reload, and removing the pack res
   await page.setViewportSize({width:320, height:568});
   await open(page, 'mode=public&pack=none');
   const root = page.locator('html');
-  const select = page.locator('#language-select');
   const trigger = page.locator('#language-trigger');
   await expect(root).toHaveAttribute('lang','en');
-  await expect(select).toHaveCount(0);
   await expect(trigger).toHaveCount(0);
-  const bar = page.locator('.topbar-right');
-  const width = (await bar.boundingBox()).width;
   await open(page, 'mode=public&pack=ja');
   await expect(root).toHaveAttribute('lang','en');
-  expect((await bar.boundingBox()).width).toBe(width);
+  await expect(page.locator('.topbar-right #language-trigger')).toHaveAccessibleName('Switch to 日本語');
+  await expect(page.locator('#language-menu, #language-select')).toHaveCount(0);
   // Account for the ordinary delayed prefetch before measuring a switch.
   await expect.poll(() => page.evaluate(() => __HARNESS_CALLS__
     .filter(c => c.method === 'loadHotspots' && c.completedAt).map(c => c.args[0])))
     .toEqual(['fixture-scene-360', 'fixture-scene-2d']);
-  await trigger.click({timeout:3000});
-  await expect(select).toHaveAccessibleName('Language');
   const loaded = await page.evaluate(() => {
     window.pageMarker = 1;
     return [__HARNESS_CALLS__.length, __HARNESS_IMAGE_REQUESTS__.length, __HARNESS_VIEWER_CREATIONS__.length];
   });
-  const result = await select.evaluate(el => {
+  const result = await trigger.evaluate(el => {
     const add = EventTarget.prototype.addEventListener;
     let listeners = 0;
     EventTarget.prototype.addEventListener = function(...args) { listeners++; return add.apply(this, args); };
     try {
-      el.value = 'ja';
-      el.dispatchEvent(new Event('change', {bubbles:true}));
+      el.click();
       return [listeners, localStorage.getItem('hemisphere.language')];
     } finally { EventTarget.prototype.addEventListener = add; }
   });
   expect(result).toEqual([0,'ja']);
-  await expect(trigger).toHaveAccessibleName('その他の操作');
-  await expect(select).toHaveAccessibleName('言語');
+  await expect(trigger).toHaveAccessibleName('English に切り替える');
   await expect(root).toHaveAttribute('lang','ja');
   await expect(page).toHaveTitle(/ビューア/);
   expect(await page.evaluate(() => [window.pageMarker, __HARNESS_CALLS__.length,
     __HARNESS_IMAGE_REQUESTS__.length, __HARNESS_VIEWER_CREATIONS__.length])).toEqual([1,...loaded]);
   await page.reload();
   await expect(root).toHaveAttribute('lang','ja');
-  await expect(select).toHaveValue('ja');
+  await expect(trigger).toHaveAccessibleName('English に切り替える');
   await open(page, 'mode=public&pack=none');
   await expect(root).toHaveAttribute('lang','en');
-  await expect(select).toHaveCount(0);
+  await expect(trigger).toHaveCount(0);
   expect(await page.evaluate(() => __HARNESS_ERRORS__)).toEqual([]);
 });
 
@@ -81,42 +74,33 @@ test('embedded storage denial keeps language local and text-only updates preserv
   expect(result).toEqual(['キャンセル',null,'原文',true,1,true,'ja',[]]);
 });
 
-test('the owner menu and preview use a single language control with no duplicate handlers', async ({page}) => {
-  await open(page,'mode=edit&pack=ja');
-  await page.locator('#mode-toggle').click();
-  await expect(page.getByRole('button',{ name:'More actions', exact:true })).toHaveCount(1);
-  for (const code of ['ja','en']) {
-    await page.locator('#bulk-input-trigger').click();
-    await page.locator('#bulk-input-dropdown #language-select').selectOption(code,{timeout:3000});
-    await expect(page.locator('html')).toHaveAttribute('lang',code);
-    await page.locator('#bulk-input-trigger').click();
-  }
-  await page.locator('#mode-toggle').click();
-  await page.locator('#language-trigger').click();
-  await page.locator('#language-select').selectOption('ja');
-  await expect(page.locator('html')).toHaveAttribute('lang','ja');
-  await expect(page.locator('#language-select')).toHaveCount(1);
-  expect(await page.evaluate(() => __HARNESS_ERRORS__)).toEqual([]);
-});
-
-test('keyboard opening More actions closes the language popover before moving its control', async ({page}) => {
+test('the same toolbar button cycles with Enter, Space and a click across editing and preview', async ({page}) => {
   await open(page, 'mode=edit&pack=ja');
-  await page.locator('#mode-toggle').click();
-  const globe = page.locator('#language-trigger');
+  const trigger = page.locator('.topbar-right #language-trigger');
   const more = page.locator('#bulk-input-trigger');
-  await globe.press('Enter');
-  await expect(page.locator('#language-menu')).toBeVisible();
+  await page.locator('#mode-toggle').click();
   await more.press('Enter');
-  await expect(page.locator('#bulk-input-dropdown #language-select')).toBeVisible();
-  expect.soft(await page.locator('#language-menu').isVisible()).toBe(false);
+  await expect(page.locator('#bulk-input-dropdown')).toBeVisible();
+  await expect(page.locator('#bulk-input-dropdown #language-trigger, #language-select')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await expect(more).toBeFocused();
-  await globe.press('Enter');
-  await expect(page.locator('#language-menu #language-select')).toBeVisible();
+  await trigger.press('Enter', {timeout:3000});
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+  await expect(trigger).toBeFocused();
+  await trigger.press('Space');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await page.locator('#mode-toggle').click();
+  await trigger.click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+  await page.locator('#toolbar-toggle').click();
+  await expect(trigger).toBeHidden();
+  await page.locator('#toolbar-toggle').click();
+  await expect(trigger).toBeVisible();
+  expect(await page.evaluate(() => __HARNESS_ERRORS__)).toEqual([]);
 });
 
-test('a declined edit entry keeps the globe centered when the mode badge is hidden', async ({page}) => {
+test('a declined edit entry keeps the language icon centered when the mode badge is hidden', async ({page}) => {
   await page.setViewportSize({width:360, height:640});
   await open(page, 'mode=edit&role=viewer&pack=ja');
   await expect(page.locator('#mode-badge')).toBeHidden();
@@ -125,7 +109,6 @@ test('a declined edit entry keeps the globe centered when the mode badge is hidd
   const icon = await trigger.locator('svg').boundingBox();
   expect(icon.y + icon.height / 2).toBeCloseTo(button.y + button.height / 2, 0);
   await trigger.click();
-  await page.locator('#language-select').selectOption('ja');
   await expect(page.locator('#edit-access-warning')).toContainText('閲覧専用');
 });
 
@@ -139,19 +122,19 @@ for (const pack of ['none', 'ja']) {
     });
     await expect(page.locator('#gyro-toggle-btn')).toBeVisible();
     // Check either side of the breakpoints for the badge, globe, title and full-size tools.
-    for (const width of [409, 412, 414, 420, 440, 441, 453, 500, 501, 590, 591, 600, 620, 621, 375]) {
+    for (const width of [409, 412, 414, 420, 440, 441, 453, 500, 501, 590, 591, 600, 620, 621, 630, 631, 660, 661, 375]) {
       await page.setViewportSize({width, height:700});
       if (width === 375) await page.locator('#mode-toggle').click();
       await expect(page.locator('#mode-label')).toHaveText(width === 375 ? 'Editing' : 'Viewing');
       const controls = await page.locator('.topbar-right button:visible').evaluateAll(buttons =>
         buttons.map(button => button.getBoundingClientRect().y));
-      expect(controls.length).toBe(width === 375 ? 7 : 8);
+      expect(controls.length).toBe((width === 375 ? 7 : 8) + (pack === 'ja' ? 1 : 0));
       expect.soft(new Set(controls).size, 'width ' + width).toBe(1);
     }
   });
 }
 
-test('narrow editing keeps the language globe, current mode and toolbar usable together', async ({page}) => {
+test('narrow editing keeps the language icon, current mode and toolbar usable together', async ({page}) => {
   await page.setViewportSize({width:430, height:810});
   await open(page, 'mode=edit&pack=ja');
   await page.evaluate(() => {
@@ -166,12 +149,10 @@ test('narrow editing keeps the language globe, current mode and toolbar usable t
     for (const code of ['ja', 'en']) {
       await expect(trigger.locator('svg')).toBeVisible();
       await trigger.click();
-      await page.locator('#language-select').selectOption(code);
-      await page.keyboard.press('Escape');
       await expect(page.locator('html')).toHaveAttribute('lang', code);
       const label = await page.locator('#mode-label').boundingBox();
       const icon = await trigger.locator('svg').boundingBox();
-      expect(icon.y + icon.height <= label.y || icon.x + icon.width <= label.x).toBe(true);
+      expect(label.x + label.width).toBeLessThanOrEqual(icon.x);
       const actions = page.locator('.topbar-right button:visible');
       const rows = await actions.evaluateAll(buttons =>
         new Set(buttons.map(btn => btn.getBoundingClientRect().y)).size);

@@ -80,8 +80,6 @@ var I18n = (function () {
     document.documentElement.lang = language;
     document.title = t('common.title');
     apply();
-    const select = document.getElementById?.('language-select');
-    if (select) select.value = language;
   }
 
   function init(bundle) {
@@ -2225,7 +2223,13 @@ window.addEventListener('load', function () {
   document.getElementById('hotspot-context-menu').addEventListener('mousedown', function (evt) { evt.stopPropagation(); });
   document.addEventListener('click', onDocumentClickForContextMenus);
   document.addEventListener('keydown', onGlobalKeyDown);
-  initLanguageMenu();
+  const languageTrigger = document.getElementById('language-trigger');
+  if (I18n.hasPack) {
+    languageTrigger.hidden = false;
+    languageTrigger.addEventListener('click', () => I18n.setLanguage(I18n.language === 'en' ? 'ja' : 'en'));
+  } else {
+    languageTrigger.remove();
+  }
   var bulkInputTrigger = document.getElementById('bulk-input-trigger');
   if (bulkInputTrigger) bulkInputTrigger.addEventListener('click', function (evt) { evt.stopPropagation(); toggleBulkInputDropdown(); });
   document.getElementById('bulk-input-dropdown').addEventListener('click', onBulkInputDropdownClick);
@@ -3723,38 +3727,10 @@ function toggleToolbar(button) {
   button.focus({ preventScroll: true });
 }
 
-function initLanguageMenu() {
-  const trigger = document.getElementById('language-trigger');
-  if (!I18n.hasPack) {
-    trigger.replaceWith(trigger.querySelector('svg'));
-    document.getElementById('language-menu').remove();
-    return;
-  }
-  // Owners also have a separate "More actions" button for roster and bulk operations.
-  if (canManage) {
-    trigger.setAttribute('data-i18n-title', 'common.language');
-    trigger.setAttribute('data-i18n-aria-label', 'common.language');
-    I18n.apply(trigger);
-  }
-  const select = document.getElementById('language-select');
-  select.addEventListener('change', () => I18n.setLanguage(select.value));
-}
-
-// Keep a single select (and change handler) even when the owner menu opens.
-function placeLanguageControl(inOwnerMenu) {
-  const control = document.getElementById('language-control');
-  if (!control) return;
-  // A keyboard click on More actions doesn't light-dismiss the globe's popover.
-  if (inOwnerMenu) document.getElementById('language-menu').hidePopover?.();
-  const menu = document.getElementById(inOwnerMenu ? 'bulk-input-dropdown' : 'language-menu');
-  if (menu !== control.parentElement) menu.prepend(control);
-}
-
 function closeBulkInputDropdown() {
   var group = document.getElementById('bulk-input-group');
   var trigger = document.getElementById('bulk-input-trigger');
   if (group) group.classList.remove('open');
-  placeLanguageControl(false);
   if (trigger) trigger.setAttribute('aria-expanded', 'false');
 }
 
@@ -3765,7 +3741,6 @@ function toggleBulkInputDropdown() {
   var trigger = document.getElementById('bulk-input-trigger');
   if (!group || !trigger) return;
   var isOpen = group.classList.toggle('open');
-  placeLanguageControl(isOpen);
   if (isOpen) cancelHotspotMove('', { silent: true });
   trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
 }
@@ -3787,7 +3762,6 @@ function onGlobalKeyDown(evt) {
   if (activeJumpTooltip && (evt.key.startsWith('Arrow') || /^[wasd=+_-]$/i.test(evt.key) ||
       evt.keyCode === 187 || evt.key === 'Control' || evt.key === 'Shift')) hideJumpTooltip();
   if (evt.key !== 'Escape') return;
-  if (document.getElementById('language-menu')?.matches(':popover-open')) return;
   var audioEditorDialog = document.getElementById('hotspot-audio-editor-dialog');
   var audioHelpDialog = audioEditorDialog && audioEditorDialog.querySelector('[data-hae-help-dialog]');
   if (audioHelpDialog && audioHelpDialog.open) return;
@@ -10760,7 +10734,6 @@ function reloadImportedScene() {
 }
 
 function onBulkInputDropdownClick(evt) {
-  if (evt.target.closest('#language-control')) return;
   if (typeof guardHotspotFormOperation === 'function' && !guardHotspotFormOperation('bulk-input-action')) {
     closeBulkInputDropdown();
     return false;

@@ -23,7 +23,7 @@ Use a new, isolated test project with sample images and test accounts. **School 
 5. **Deploy → New deployment → Web app** in Apps Script. Execute as the installer (**Me**) and restrict access to the approved audience. The supplied `ANYONE_ANONYMOUS` setting allows anonymous visitors. Deploy and paste the HTTPS address ending in `/exec` into `WEB_APP_URL` in `config`, without query parameters.
 6. **Open the tour.** Append `?mode=public` to view it or `?mode=edit` to open the editor directly while signed in as the installer. Check [editor access](#register-and-suspend-editors) before distributing links. If the deployment cannot identify visitors, allow public viewing only.
 
-Both interfaces start in English, even on a Japanese device. With the pack, open the **globe at the top left → Language → 日本語** on the web. In Sheets choose **Hemisphere → Switch to 日本語** separately. [Language settings and pack removal](#languages-and-updates)
+Both interfaces start in English, even on a Japanese device. With the pack installed, press the **文/A** button next to the theme button at the top right to switch between English and Japanese. In Sheets choose **Hemisphere → Switch to 日本語** separately. [Language settings and pack removal](#languages-and-updates)
 
 **Contents** · [Explore](#explore-the-tour) · [Edit and preview](#edit-and-preview) · [Share](#share-and-embed) · [Editors](#register-and-suspend-editors) · [Updates](#languages-and-updates) · [Photos and audio](#photos-and-audio) · [Bulk input](#bulk-input) · [Sheets](#spreadsheet-reference) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Licenses](#licenses)
 
@@ -113,7 +113,7 @@ Deleting the roster entry leaves the work, attachments and backups intact. Apply
 
 ## Languages and updates
 
-The web preference is local to your browser (`hemisphere.language`). If an embed blocks storage, your choice lasts only for that page. The spreadsheet menu uses a separate per-user setting in Apps Script. During editing, the installer can also access **Language** under **More actions**. Switch back with **English** on the web and **Hemisphere → English に切り替える** in Sheets.
+The web preference is local to your browser (`hemisphere.language`). If an embed blocks storage, your choice lasts only for that page. The spreadsheet menu uses a separate per-user setting in Apps Script. To return to English, press **文/A** again in the viewer, editor or preview. In Sheets, choose **Hemisphere → English に切り替える**.
 
 Only the interface changes. Tour names, labels, descriptions, links, quiz questions and answers, photos, file names and recordings stay as the author supplied them. For a bilingual tour, write both versions yourself. Switching languages leaves the view, drafts, playback and shared cells intact.
 

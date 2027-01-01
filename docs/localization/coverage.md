@@ -21,7 +21,7 @@
 
 | 場所 | ID・変数 | 出力先 | 担当関数・担当 |
 |---|---|---|---|
-| ページとその他の操作 | `common.title`, `common.more`, `common.language` | title、html の lang、#bulk-input-trigger の title と aria-label、#bulk-input-dropdown | I の `I18n.init`、`setLanguage`、`toggleBulkInputDropdown` |
+| ページとその他の操作 | `common.title`, `common.more`, `common.language` | title、html の lang、#language-trigger と #bulk-input-trigger の title と aria-label、#bulk-input-dropdown | I の `I18n.init`、`setLanguage`、`toggleBulkInputDropdown` |
 | 共通操作と通知 | `common.cancel`, `common.close`, `common.save`, `common.saving`, `common.loading`, `common.retry`, `common.error` | ボタンのラベルと読み上げ名、#toast-msg | I の `showToast`、各呼出元 |
 | 閲覧状態、閲覧専用 | `view.viewing`, `view.readOnly` | #mode-label、#mode-badge、#view-only-notice | D、E の `updateAccessNotice`、`toggleMode` |
 | テーマ・操作ヒント | `view.themeLight`, `view.themeDark`, `view.mobileHint`, `view.expand`, `view.collapse` | title、aria-label、トースト | D の `syncThemeToggleButton`、`maybeShowMobilePublicHint`、`toggleToolbar` |
@@ -80,7 +80,7 @@ RPC は既存の `success` と `error` を維持。F が必要な応答に `erro
 
 - A の英語は GAS 内の `getEnglishMessages_()` が返す `[id, text]` の配列。日本語も `hemisphereLanguagePack_().messages` に同じ形式で格納する。ID はドット区切り（例 `edit.manage.members`）。変数は `{name}`、件数は `{count}` と `one` / `other` の組で指定する。公式辞書は全件対応。独自パックの欠落だけは対象 ID を英語で補う。
 - I の `getMessages_(scope, language)` と `getI18nJson_(scope)` は `view`、`edit`、`manage`、`server` を区別する。公開部分は編集・管理の場合も使える。Web の初期値は `{en, pack}`。en は ID から文面への対応表。pack は null または language、label、messages（同じ形の対応表）。サーバー専用の文面は初期値に含めない。
-- `I18n.init(bundle)` は最初の描画前に保存言語を選ぶ。初回は英語。両言語があるときだけ「その他」に地球アイコンと English / 日本語を置く。変更は `I18n.setLanguage('ja')` または `I18n.setLanguage('en')`。Web は `hemisphere.language`、シートは利用者別のプロパティに保存し、両者を同期しない。Web の保存失敗時はページ内だけで保持する。
+- `I18n.init(bundle)` は最初の描画前に保存言語を選ぶ。初回は英語。両言語があるときだけ右上の操作バーに言語ボタンを置く。変更は `I18n.setLanguage('ja')` または `I18n.setLanguage('en')`。Web は `hemisphere.language`、シートは利用者別のプロパティに保存し、両者を同期しない。Web の保存失敗時はページ内だけで保持する。
 - `I18n.t(id, params)` は文字列を返す。`I18n.apply(root)` は本文と許可属性を反映する。動的な表示は `I18n.bind(element, render, prop)` で更新関数を登録する。既定は textContent。同じ要素の同じ出力先は上書きする。切替で保存・通信・写真再取得・ビューア生成を行わない。
 - ブラウザ試験はローカルの `renderPage` で `pack=none` と `pack=ja` を区別する。端末言語とは独立して保存値を設定し、別途、保存値なしの初回も調べる。権限は従来の mode、role とサーバーが決めた編集情報を使う。試験用パラメーターは共有 URL に含めない。
 
@@ -103,6 +103,6 @@ D・E の共同箇所では `buildSceneSidebar` の表示名と移動を D、管
 
 - `window.__I18N__` は GAS で検査と絞り込みを済ませた初期値。`I18n.language` は現在のコード、`I18n.hasPack` は有効なパックの有無。GAS は `getI18nBundle_('server')` でメニュー用の英語と任意パックを一度に取得できる。共通の `formatI18nMessage_(text, params)` が件数と名前付き変数を展開する。
 - 本文に `data-i18n="common.cancel"`、属性に `data-i18n-title`、`data-i18n-aria-label`、`data-i18n-placeholder`、`data-i18n-alt` を指定する。編集専用の親には `data-i18n-scope="edit"`、管理専用の親には `data-i18n-scope="manage"` を設定し、対応する辞書がない画面での更新を除外する。本文の反映先は子要素を持たないラベルを使う。動的な更新は `I18n.bind(node, () => I18n.t('common.close'), 'title')` の形で渡す。バインドは初回も評価される。通知は `showToast(() => I18n.t('common.error'), 'error')` で表示中も言語に追従する。
-- 閲覧中はヘッダー左の地球アイコン（`#language-trigger`）、管理者は編集時の「その他の操作」（`#bulk-input-trigger`）からも同じ `#language-select` を開く。管理者では読み上げ名を区別する。パックがないときは地球の絵だけが残る。
+- 閲覧・編集・プレビュー共通の言語ボタン（`#language-trigger`）を右上のテーマ切替の隣に置く。押すたびに英語と日本語が切り替わり、title と aria-label で次の言語を案内する。パックがないときはボタンを除去する。
 - `tests/browser/harness-server.js` は指定なし、または `pack=none` で7本、`pack=ja` で8本を再現する。実際の `doGet` を使うテストは GAS 側に Ja.js を読み込んでテンプレートを渡す。日本語で開始する試験では最初のナビゲーションより前に `localStorage` の `hemisphere.language` を `ja` に設定する。初回英語、設定復元、保存拒否の試験では一律に設定しない。
 - 画面が受け取る固定コードは上の表に従う。認証以外の失敗は `CONFIG_UNAVAILABLE`、`IMAGE_UNAVAILABLE`、`ATTACHMENT_UNAVAILABLE`、`SCENE_UNAVAILABLE`、`SAVE_FAILED`、`IMPORT_FAILED` を操作ごとの辞書に対応させる。部分成功は警告と区別する。読み取り専用の案内は `view.readOnly`、編集終了は `edit.accessLost` を入口にする。新しいコードに対応していない場合も既知の操作の案内か一般的なエラーを表示する。

@@ -1207,7 +1207,7 @@ for (const mode of ['public', 'internal', 'initial', 'edit', 'preview', 'single'
     await expect(page.locator('#tour-header .tour-glass:not(.topbar-left)')).toHaveCount(1);
     const toolbar = page.locator('.topbar-right');
     const editing = mode === 'edit' || mode === 'single';
-    const expected = ['toolbar-theme-toggle', 'quality-toggle-btn', 'toolbar-toggle'];
+    const expected = ['language-trigger', 'toolbar-theme-toggle', 'quality-toggle-btn', 'toolbar-toggle'];
     if (mode !== 'single') expected.push('btn-home');
     if (!readOnly) expected.push('embed-btn', 'mode-toggle');
     if (editing) expected.push('bulk-input-trigger');
@@ -1227,10 +1227,11 @@ for (const mode of ['public', 'internal', 'initial', 'edit', 'preview', 'single'
       expect(buttons.map(b => b.id).sort(), String(width)).toEqual(expected.sort());
       const glass = await toolbar.evaluate(el => el.getBoundingClientRect().toJSON());
       assertInsideViewport({ ...glass, visible: true }, { width, height }, 'toolbar');
-      for (const selector of ['.topbar-left', '#edit-banner']) {
-        const other = await page.locator(selector).evaluate(el => el.getBoundingClientRect().toJSON());
-        expect(overlapArea(glass, other), width + ' ' + selector).toBe(0);
-      }
+      const [badge, add] = await page.evaluate(() => ['.topbar-left', '#edit-banner']
+        .map(selector => document.querySelector(selector).getBoundingClientRect().toJSON()));
+      expect(overlapArea(glass, badge), width + ' badge').toBe(0);
+      expect(overlapArea(glass, add), width + ' add').toBe(0);
+      expect(overlapArea(badge, add), width + ' badge and add').toBe(0);
       const toggle = buttons.find(b => b.id === 'toolbar-toggle');
       expect(toggle.right).toBe(Math.max(...buttons.map(b => b.right)));
       expect(toggle.width).toBe(toggle.height);

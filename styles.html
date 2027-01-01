@@ -203,6 +203,7 @@
       display: flex;
       align-items: center;
     }
+    #language-trigger[hidden],
     #viewer-tools button[hidden],
     #tour-actions[hidden],
     body[data-app-mode="public"] #topbar,
@@ -223,50 +224,6 @@
     }
     .topbar-title { font: 700 15px/1 "Segoe UI", sans-serif; letter-spacing: -.45px; }
     .topbar-left svg { width: 21px; height: 21px; color: var(--tour-blue); }
-    #language-trigger {
-      display: grid;
-      place-items: center;
-      width: 37px;
-      height: 38px;
-      margin-inline: -8px;
-      padding: 0;
-      border: 0;
-      border-radius: 50%;
-      background: transparent;
-      cursor: pointer;
-    }
-    #language-trigger svg { display: block; }
-    #language-menu {
-      position: fixed;
-      inset: calc(var(--tour-top) + 50px) auto auto var(--tour-left);
-      margin: 0;
-      padding: 0;
-      border: 1px solid var(--theme-border);
-      border-radius: 12px;
-      background: var(--theme-surface);
-      color: var(--theme-text);
-      box-shadow: 0 4px 16px #0002;
-      pointer-events: auto;
-    }
-    #language-control {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 12px;
-      font-size: 13px;
-      font-weight: 500;
-    }
-    #language-control svg { width: 17px; height: 17px; }
-    #language-select {
-      margin-inline-start: auto;
-      padding: 7px 6px;
-      font: inherit;
-      background: var(--theme-surface);
-      color: var(--theme-text);
-      border: 1px solid var(--theme-border);
-      border-radius: 6px;
-    }
-
     .topbar-right button:not(.bulk-input-item) {
       flex: none;
       display: flex;
@@ -2443,45 +2400,30 @@
       .access-notice, .access-warning { white-space: normal; }
       .access-notice { max-width: calc(100vw - 32px); }
     }
-    /* Keep the badge compact until the title and eight full-size controls fit together. */
-    @media (max-width: 620px) {
+    /* Leave room for the title and the optional language button. */
+    @media (max-width: 660px) {
       #mode-badge { padding: 5px 3px; }
       #mode-label:lang(en) { font-family: "Segoe UI", sans-serif; }
       #mode-badge .dot { display: none; }
     }
-    @media (max-width: 590px) {
+    @media (max-width: 630px) {
       .topbar-title { display: none; }
       .topbar-left { padding: 0 8px; }
       .topbar-right { --tool-size: 40px; }
     }
     @media (max-width: 500px) {
       body:not(.public-view, .preview-mode, .is-fullscreen) .topbar-left > svg { display: none; }
-      /* Put the mode below the globe and keep the whole pill clickable. */
-      body:not(.public-view, .preview-mode, .is-fullscreen) .topbar-left:has(#language-trigger) {
-        display: grid;
-        border-radius: 14px;
-        padding: 0;
-        gap: 0;
-        min-width: 44px;
-        & #language-trigger {
-          grid-area: 1 / 1;
-          width: 100%;
-          margin: 0;
-          align-items: start;
-          padding-top: 2px;
-          border-radius: inherit;
-        }
-        & #language-trigger svg { width: 17px; height: 17px; }
-        & #mode-badge {
-          grid-area: 1 / 1;
-          align-self: end;
-          justify-content: center;
-          padding: 1px 3px;
-          margin-bottom: 2px;
-          line-height: 14px;
-          pointer-events: none;
-        }
+      /* Keep the controls together. Only the logo or mode badge can move below them. */
+      #tour-header:has(#language-trigger) {
+        flex-flow: row-reverse wrap;
+        gap: 2px;
+        left: max(6px, var(--app-safe-left));
+        right: max(6px, var(--app-safe-right));
       }
+      #tour-header:has(#language-trigger) .topbar-right { order: -1; }
+      #tour-header:has(#language-trigger) #mode-badge { padding-inline: 1px; }
+      /* A wrapped badge must leave the add button at the left edge free. */
+      .edit-mode-active #tour-header:has(#language-trigger) .topbar-left { margin-inline: auto; }
     }
     @media (max-width: 440px) {
       #tour-header { gap: 4px; }
@@ -2491,6 +2433,9 @@
     /* 2段になるときは4個分の幅に収め、左の追加・取消用の場所を残す。 */
     @media (max-width: 408px) {
       body:not(.preview-mode, .topbar-hidden-view, .is-fullscreen) #tour-actions:has(#gyro-toggle-btn.visible) { max-width: 164px; }
+    }
+    @media (max-width: 385px) {
+      .preview-mode:not(.is-fullscreen) #tour-actions:has(#language-trigger):has(#gyro-toggle-btn.visible) { max-width: 164px; }
     }
     @media (max-width: 374px) {
       .edit-mode-active #tour-actions,

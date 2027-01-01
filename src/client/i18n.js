@@ -60,8 +60,6 @@ var I18n = (function () {
     document.documentElement.lang = language;
     document.title = t('common.title');
     apply();
-    const select = document.getElementById?.('language-select');
-    if (select) select.value = language;
   }
 
   function init(bundle) {

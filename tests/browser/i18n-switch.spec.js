@@ -7,8 +7,8 @@ test.beforeAll(async () => { server = await startHarnessServer(); });
 test.afterAll(async () => { await server?.close(); });
 
 const labels = {
-  en: { more: 'More actions', language: 'Language', cancel: 'Cancel', close: 'Close', save: 'Save' },
-  ja: { more: 'その他の操作', language: '言語', cancel: 'キャンセル', close: '閉じる', save: '保存' }
+  en: { more: 'More actions', language: 'Switch to 日本語', cancel: 'Cancel', close: 'Close', save: 'Save' },
+  ja: { more: 'その他の操作', language: 'English に切り替える', cancel: 'キャンセル', close: '閉じる', save: '保存' }
 };
 
 function unavailableBindings() {
@@ -48,36 +48,29 @@ test('an English-only tour ignores a saved Japanese preference', async ({ page }
   await expect(page.locator('body')).toHaveAttribute('data-harness-ready', 'true');
   expect(await page.evaluate(() => localStorage.getItem('hemisphere.language'))).toBe('ja');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(page.locator('#language-select')).toHaveCount(0);
+  await expect(page.locator('#language-trigger')).toHaveCount(0);
 });
 
 for (const mode of ['public', 'edit&role=editor', 'edit']) {
-  test(mode + ' menu switches visible text, title and accessible names together', async ({ page }) => {
+  test(mode + ' toolbar switches visible text, title and accessible names together', async ({ page }) => {
     await openTour(page, '/?mode=' + mode, { pack: 'ja', language: 'ja' });
     await expect(page.locator('body')).toHaveAttribute('data-harness-ready', 'true');
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
     const owner = mode === 'edit';
     if (owner) await page.locator('#mode-toggle').click();
-    const trigger = page.locator(owner ? '#bulk-input-trigger' : '#language-trigger');
-    await trigger.click();
-    const select = page.locator('#language-select');
-    await expect(select).toHaveValue('ja');
-    await expect(page.locator('#scene-place')).toHaveText('中庭パノラマ');
+    const trigger = page.locator('.topbar-right #language-trigger');
+    await expect(trigger).toBeVisible();
     for (const code of ['ja', 'en', 'ja']) {
-      if (code !== await select.inputValue()) await select.selectOption(code);
       const { more, language } = labels[code];
       await expect(page.locator('html')).toHaveAttribute('lang', code);
-      await expect(page.getByRole('button', { name: more, exact: true })).toBeVisible();
-      await expect(trigger).toHaveAttribute('title', more);
-      await expect(trigger).toHaveAccessibleName(more);
-      await expect(page.locator('#language-control span')).toHaveText(language);
-      await expect(page.locator('#language-control span')).toBeVisible();
+      await expect(trigger).toHaveAttribute('title', language);
+      await expect(trigger).toHaveAccessibleName(language);
       await expect(page.locator('#scene-place')).toHaveText('中庭パノラマ');
-      await expect(page.getByRole('combobox', { name: language, exact: true })).toBeVisible();
-      await expect(select).toHaveValue(code);
       expect(await page.evaluate(unavailableBindings)).toEqual([]);
-      if (owner) await expect(page.getByRole('menu', { name: more, exact: true })).toBeVisible();
+      if (owner) await expect(page.getByRole('button', { name: more, exact: true })).toBeVisible();
+      await trigger.click();
     }
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     expect(await page.evaluate(() => __HARNESS_ERRORS__)).toEqual([]);
   });
 }

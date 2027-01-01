@@ -10,7 +10,7 @@ Save and reopen the spreadsheet. For the web app, update the existing deployment
 
 | Interface | Select Japanese | Select English | Saved for |
 | --- | --- | --- | --- |
-| Web | Globe at top left → Language → 日本語 | 地球アイコン → 言語 → English | Browser storage (`hemisphere.language`), or this page only if blocked |
+| Web | Press **文/A** at the top right | 右上の **文/A** をもう一度押す | Browser storage (`hemisphere.language`), or this page only if blocked |
 | Sheets | Hemisphere → Switch to 日本語 | Hemisphere → English に切り替える | Current user in Apps Script User Properties |
 
 Choices are independent. Neither one changes shared cells, tour content, access or links. New `config`, `info` and bulk input sheets use English headers. Keep existing Japanese sheets, column order and tab names, including `シート1`. Both `done` and `済` mark imported rows. Test older code against copies first. Never attach an incompatible version to new data.
