@@ -329,7 +329,7 @@ Hemisphere Hotspot
 - `npm ci` と `npm run check` を実行します。ローカル画面は `npm run preview:ui` で起動し、`http://127.0.0.1:4173/?mode=public&pack=ja` または `pack=none` で開きます。パック指定はローカル試験専用です。ブラウザ試験前にプレビューを終了します。
 - [開発と試験](docs/DEVELOPMENT.md)・[clasp](https://github.com/google/clasp) を使う [GAS 更新手順](docs/codex-gas-workflow.md)・[画像配信の比較](docs/google-progressive-delivery.md)・[計測手順](docs/image-delivery-profile.md)
 
-[v3.0.0 の変更内容](docs/releases/v3.0.0.md)と[過去のリリース](https://github.com/takikomirice/360viewer-Hemisphere/releases)は各版の記録です。メンバー方式への更新には[既存ツアーの移行手順](docs/member-migration.md)を使ってください。
+[v4.0.0 の変更内容](docs/releases/v4.0.0.md#日本語)、[v3.0.0 の変更内容](docs/releases/v3.0.0.md)、[リリース一覧](https://github.com/takikomirice/360viewer-Hemisphere/releases)を参照できます。メンバー方式への更新には[既存ツアーの移行手順](docs/member-migration.md)を使ってください。
 
 ## ライセンス
 

@@ -326,7 +326,7 @@ If your account changes, your identity becomes unavailable or your access is sus
 - Run `npm ci` and `npm run check`. For the local harness run `npm run preview:ui`, then open `http://127.0.0.1:4173/?mode=public&pack=ja` or use `pack=none`. Stop the preview before browser tests. These pack parameters are for local tests only.
 - See [development and tests](docs/DEVELOPMENT.md), the [GAS workflow](docs/codex-gas-workflow.md) for [clasp](https://github.com/google/clasp), [delivery comparisons](docs/google-progressive-delivery.md) and [profiling](docs/image-delivery-profile.md).
 
-The [v3.0.0 notes](docs/releases/v3.0.0.md) and [GitHub Releases](https://github.com/takikomirice/360viewer-Hemisphere/releases) describe earlier versions. Use the [migration guide](docs/member-migration.md) to switch existing tours to membership-based editing.
+See [what changed in v4.0.0](docs/releases/v4.0.0.md), the [v3.0.0 notes](docs/releases/v3.0.0.md) and [all releases](https://github.com/takikomirice/360viewer-Hemisphere/releases). Use the [migration guide](docs/member-migration.md) to switch existing tours to membership-based editing.
 
 ## Licenses
 
