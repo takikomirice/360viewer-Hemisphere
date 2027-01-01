@@ -98,3 +98,32 @@ test('the owner menu and preview use a single language control with no duplicate
   await expect(page.locator('#language-select')).toHaveCount(1);
   expect(await page.evaluate(() => __HARNESS_ERRORS__)).toEqual([]);
 });
+
+test('narrow editing keeps the language globe, current mode and toolbar usable together', async ({page}) => {
+  await page.setViewportSize({width:430, height:810});
+  await open(page, 'mode=edit&pack=ja');
+  await page.evaluate(() => {
+    window.DeviceOrientationEvent = function () {};
+    viewer.isOrientationSupported = () => true;
+    syncSceneActionButtons();
+  });
+  const trigger = page.locator('#language-trigger');
+  for (const width of [430, 390]) {
+    if (width === 390) await page.locator('#mode-toggle').click();
+    await page.setViewportSize({width, height:810});
+    for (const code of ['ja', 'en']) {
+      await expect(trigger.locator('svg')).toBeVisible();
+      await trigger.click();
+      await page.locator('#language-select').selectOption(code);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('html')).toHaveAttribute('lang', code);
+      const label = await page.locator('#mode-label').boundingBox();
+      const icon = await trigger.locator('svg').boundingBox();
+      expect(icon.y + icon.height <= label.y || icon.x + icon.width <= label.x).toBe(true);
+      const actions = page.locator('.topbar-right button:visible');
+      const rows = await actions.evaluateAll(buttons =>
+        new Set(buttons.map(btn => btn.getBoundingClientRect().y)).size);
+      expect(rows, width + ' ' + code).toBe(1);
+    }
+  }
+});

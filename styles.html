@@ -2425,7 +2425,33 @@
       .topbar-right { --tool-size: 40px; }
     }
     @media (max-width: 500px) {
-      body:not(.public-view, .preview-mode, .is-fullscreen) .topbar-left svg { display: none; }
+      body:not(.public-view, .preview-mode, .is-fullscreen) .topbar-left > svg { display: none; }
+      /* Put the mode below the globe and keep the whole pill clickable. */
+      body[data-app-mode="edit"]:not(.preview-mode, .is-fullscreen) .topbar-left:has(#language-trigger) {
+        display: grid;
+        padding: 0;
+        gap: 0;
+        min-width: 44px;
+        & #language-trigger {
+          grid-area: 1 / 1;
+          width: 100%;
+          margin: 0;
+          align-items: start;
+          padding-top: 2px;
+          border-radius: inherit;
+        }
+        & #language-trigger svg { width: 17px; height: 17px; }
+        & #mode-badge {
+          grid-area: 1 / 1;
+          align-self: end;
+          justify-content: center;
+          padding: 1px 5px;
+          margin-bottom: 2px;
+          line-height: 14px;
+          pointer-events: none;
+        }
+        & .dot { display: none; }
+      }
     }
     @media (max-width: 440px) {
       #tour-header { gap: 4px; }
