@@ -63,9 +63,9 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 
 ### 0　基準と契約を固定
 
-- [ ] `Code.js`、`index.html`、`app.html`、`styles.html` と `tests/browser/harness-server.js` を棚卸しする。`docs/localization/coverage.md` に表示箇所、辞書ID、変数、出力先、保存値かどうか、担当関数を記録する。日本語比較、英語直書き、CSSの `content`、動的な属性も拾う。
-- [ ] `npm ci` 後に `node --test "tests/*.test.js"`、`npm run vendor:check`、`npm run test:browser` を実行。既存の失敗と環境依存を記録する。固定の架空ツアーで変更前のHTMLサイズ、起動時間、写真取得数、GAS呼出数を記録する。
-- [ ] 基準SHA、閲覧と編集の権限表、ID一覧、言語切替の入口、各担当の編集範囲を共有する。翻訳を理由に既存データやテストの期待動作を変えない。
+- [x] `Code.js`、`index.html`、`app.html`、`styles.html` と `tests/browser/harness-server.js` を棚卸しする。`docs/localization/coverage.md` に表示箇所、辞書ID、変数、出力先、保存値かどうか、担当関数を記録する。日本語比較、英語直書き、CSSの `content`、動的な属性も拾う。
+- [x] `npm ci` 後に `node --test "tests/*.test.js"`、`npm run vendor:check`、`npm run test:browser` を実行。既存の失敗と環境依存を記録する。固定の架空ツアーで変更前のHTMLサイズ、起動時間、写真取得数、GAS呼出数を記録する。
+- [x] 基準SHA、閲覧と編集の権限表、ID一覧、言語切替の入口、各担当の編集範囲を共有する。翻訳を理由に既存データやテストの期待動作を変えない。
 
 ### A　英語原本と任意パックの生成
 
@@ -180,3 +180,9 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 - [ ] `docs/reviews/english-first-i18n.md` に開始・検証SHA、工程別の実担当と推論強度、変更理由、試験結果、サイズ差、残る未確認事項をまとめる。データ破損、権限漏れ、二重保存、英語のみで起動不能、公式辞書漏れがあれば未完了とする。
 - [ ] 監査後、主担当が `takikomirice/360viewer-Hemisphere` の GitHub About の Description を L1 の英文に更新する。直前に控えた値から変更がないか照合し、Website・Topics は維持する。更新後に再取得して表示を確認する。権限不足や他の変更との競合で反映できない場合は未完了のまま、理由と反映予定の英文を報告する。
 - [ ] この計画書の検証済み項目だけにチェックを付け、今回の変更だけを作業ブランチにコミット・プッシュする。ブランチ、SHA、試験、監査、日英READMEと画像の変更、About の反映結果、未確認事項を報告する。本番配布はこの計画に含めない。
+
+## 実行記録
+
+- 2027-01-01　主担当は grampus の Orca 予約 run 62（Codex GPT-6.3 Astra、xhigh 指定）。前計画の工程Zのプッシュ完了を含む `4203ebd` が origin と一致。前計画の実装・検証・二者監査記録、別担当の不在、指定予約の無効化を確認。学校の本人識別、Classroom の実承認、旧デプロイ停止、旧経路・停止後の保存拒否、実機・学校回線などは未確認のまま引き継いだ。
+- 工程0　[棚卸しと担当範囲](../../localization/coverage.md)に基準 SHA、権限、辞書と保存の境界、担当関数と切替入口を記載。[検証記録](../../reviews/english-first-i18n.md)に架空ツアーの測定条件と5回の実測値を記録。基準版には音声ファイルを読み込んで編集・添付する機能がある。マイクから直接録音する機能は見つからず、実機録音は未確認とする。
+- 工程0　npm ci 後に Node 638件、音声ベンダーと生成物、通常ブラウザ671件、別枠の撮影10件が成功。変更前の初期HTMLは685,338バイト、5回の起動中央値189.3ミリ秒、写真1件、RPC 2件。依存関係検査の警告は中・高各1件。
