@@ -2882,7 +2882,8 @@ function buildSceneSidebar(images) {
           : '') +
         '<img class="scene-thumbnail" alt="" draggable="false" decoding="async">' +
         '<button type="button" class="scene-item-name"></button>';
-      I18n.bind(item.querySelector('.scene-item-name'), () => getSceneDisplayName(img) || I18n.t('view.untitled'));
+      const sceneName = () => getSceneDisplayName(img) || I18n.t('view.untitled');
+      I18n.bind(item.querySelector('.scene-item-name'), sceneName);
       item.querySelector('.scene-thumbnail').dataset.fileId = img.id;
       if (canManage) {
         var menuButton = document.createElement('button');
@@ -2890,7 +2891,7 @@ function buildSceneSidebar(images) {
         menuButton.className = 'scene-menu-button';
         menuButton.textContent = '⋯';
         menuButton.dataset.i18nScope = 'manage';
-        I18n.bind(menuButton, () => I18n.t('edit.manage.sceneActions', { name: getSceneDisplayName(img) }), 'aria-label');
+        I18n.bind(menuButton, () => I18n.t('edit.manage.sceneActions', { name: sceneName() }), 'aria-label');
         menuButton.setAttribute('aria-haspopup', 'true');
         menuButton.addEventListener('click', function (evt) { openSceneContextMenu(evt, img); });
         item.appendChild(menuButton);
