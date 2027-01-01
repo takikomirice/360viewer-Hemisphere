@@ -6,7 +6,7 @@ var canEdit         = !!(appMode === 'edit' && actorKey && window.__EDIT_ACCESS_
 var canManage       = canEdit && window.__EDIT_ACCESS__.canManage === true;
 var editableHotspotIds = new Set();
 // @section access
-function endEditAccess(rejectedWrite) {
+function endEditAccess(rejectedWrite, code) {
   if (!canEdit) return;
   var drafting = isHotspotFormSessionActive() || hotspotMoveState.active || sceneSettingsOriginal;
   // 送信中のフォームを閉じて別の下書きを開くと、保存ボタンの要求IDは解除される。
@@ -29,16 +29,21 @@ function endEditAccess(rejectedWrite) {
     '#scene-settings-name, #scene-settings-north-value, #upload-file-input').forEach(function (field) {
     field.value = '';
   });
-  document.getElementById('upload-status').textContent = '';
+  bindEditText(document.getElementById('upload-status'), '');
   window.dispatchEvent(new Event('edit-access-lost'));
-  var message = '編集権限を確認できないため閲覧専用に切り替えました。' +
-    (completedUploadCount ? '写真は' + completedUploadCount + '枚保存済みです。アップロードを中断しました。'
-      : rejectedWrite ? 'この操作は保存できませんでした。' : '') +
-    (drafting && !draftPending ? '下書きは未保存です。入力内容を破棄しました。' : '') +
-    (pendingEditWrites || completedUploadCount
-      ? 'Google アカウントを確認し、再読み込みして送信済みの保存結果を確認してください。'
-      : 'Google アカウントを確認して再読み込みしてください。');
-  document.getElementById('edit-access-warning').textContent = message;
+  const uploaded = completedUploadCount;
+  const verifyResult = pendingEditWrites || uploaded;
+  const reason = {
+    IDENTITY_UNAVAILABLE: 'edit.identity', ACCOUNT_CHANGED: 'edit.accountChanged',
+    EDIT_FORBIDDEN: 'edit.forbidden', OWNER_ONLY: 'edit.ownerOnly'
+  }[code];
+  const message = () => [
+    I18n.t('edit.accessLost'), reason && I18n.t(reason),
+    uploaded ? I18n.t('edit.manage.uploaded', { count: uploaded }) : rejectedWrite && I18n.t('edit.notSaved'),
+    drafting && !draftPending && I18n.t('edit.draftDiscarded'),
+    I18n.t(verifyResult ? 'edit.checkResult' : 'edit.reload')
+  ].filter(Boolean).join(' ');
+  I18n.bind(document.getElementById('edit-access-warning'), message);
   updateAccessNotice();
   showToast(message, 'error');
 }
@@ -61,16 +66,12 @@ function runEditRequest(method, payload, extraArgs) {
     var code = String(raw || '').trim().replace(/^(?:(?:ScriptError|Exception|Error):\s*)+/, '');
     if (code === 'CLASSROOM_UNAVAILABLE' || code === 'ROSTER_CHANGED') throw denied(code);
     if (['IDENTITY_UNAVAILABLE', 'ACCOUNT_CHANGED', 'EDIT_FORBIDDEN', 'OWNER_ONLY'].includes(code)) {
-      endEditAccess(writing);
+      endEditAccess(writing, code);
       throw denied(code);
     }
-    if (code !== 'ACCESS_CHECK_FAILED' && code !== 'HOTSPOT_UNAVAILABLE') return;
-    var failure = denied(code);
-    failure.guidance = code === 'ACCESS_CHECK_FAILED'
-      ? '編集権限を一時的に確認できませんでした。少し待ってからもう一度操作すると、権限を再確認します。'
-      : 'このスポットは現在編集できません。対象のスポットと編集範囲を確認してください。';
-    if (writing) failure.guidance = '保存できませんでした。' + failure.guidance;
-    throw failure;
+    if (code === 'ACCESS_CHECK_FAILED' || code === 'HOTSPOT_UNAVAILABLE') {
+      throw Object.assign(denied(code), { writing });
+    }
   }
   return new Promise(function (resolve, reject) {
     var runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
@@ -87,17 +88,37 @@ function runEditRequest(method, payload, extraArgs) {
 // 写真の読込中なども含む画面の待機状態とは分け、並べ替え・削除・名簿を含む送信済みの書き込みだけを数える。
 var pendingEditWrites = 0;
 
-function showEditRequestFailure(error, fallback) {
-  if (canEdit) showToast((error && error.guidance) || fallback || '通信エラーが発生しました。再度お試しください。', 'error');
+function bindEditText(node, id, prop) {
+  I18n.bind(node, () => id ? I18n.t(id) : '', prop);
+}
+
+function bindEditButton(button, id) {
+  bindEditText(button, id, 'title');
+  bindEditText(button, id, 'aria-label');
+}
+
+// Only errors normalized by checkAccess can describe a retry or a target-specific denial.
+function editRequestGuidance(error) {
+  const code = error?.code;
+  if (code !== 'ACCESS_CHECK_FAILED' && code !== 'HOTSPOT_UNAVAILABLE') return null;
+  return () => [
+    error.writing && I18n.t('edit.notSaved'),
+    I18n.t(code === 'ACCESS_CHECK_FAILED' ? 'edit.accessCheckFailed' : 'edit.hotspotUnavailable')
+  ].filter(Boolean).join(' ');
+}
+
+function showEditRequestFailure(error, fallback = 'edit.connectionError') {
+  if (canEdit) showToast(editRequestGuidance(error) || (() => I18n.t(fallback)), 'error');
 }
 
 function getHotspotEditFailureMessage(error, formClosed) {
-  var draft = formClosed ? '' : '入力内容は保持しています。';
-  if (error && error.guidance) return error.guidance + draft;
+  var draft = formClosed ? '' : I18n.t('edit.draftKept');
+  const guidance = editRequestGuidance(error);
+  if (guidance) return [guidance(), draft].filter(Boolean).join(' ');
   if (['IDENTITY_UNAVAILABLE', 'ACCOUNT_CHANGED', 'EDIT_FORBIDDEN', 'OWNER_ONLY'].includes(error && error.code)) {
-    return '編集権限を確認できませんでした。Google アカウントを確認して再読み込みしてください。';
+    return I18n.t('edit.accessLost') + ' ' + I18n.t('edit.reload');
   }
-  return '通信エラーなどで保存結果が不明です。' + draft + '再送前に編集権限と保存結果を確認してください。';
+  return [I18n.t('edit.unknownResult'), draft, I18n.t('edit.beforeRetry')].filter(Boolean).join(' ');
 }
 
 function canEditHotspot(target) {
@@ -187,7 +208,7 @@ function toggleMode(options) {
     return exitFullscreenBeforeEdit_().then(function (exited) {
       editModeFullscreenExitPending = false;
       if (!exited || isEditMode) {
-        if (!exited) showToast('全画面表示を終了できないため、編集モードへ切り替えられませんでした。', 'error');
+        if (!exited) showToast(() => I18n.t('edit.exitFullscreen'), 'error');
         return false;
       }
       var nextOptions = Object.assign({}, opts, { fullscreenExitCompleted: true });
@@ -215,8 +236,10 @@ function toggleMode(options) {
   editBanner.setAttribute('aria-pressed', 'false');
   var panoramaEl = document.getElementById('panorama');
 
-  toggle.title = isEditMode ? 'プレビュー' : '編集に戻る';
-  toggle.setAttribute('aria-label', toggle.title);
+  bindEditButton(toggle, isEditMode ? 'edit.preview' : 'edit.return');
+  const modeId = isEditMode ? 'edit.editing' : 'view.viewing';
+  bindEditText(modeLabel, modeId);
+  bindEditText(badge, modeId, 'aria-label');
   if (is2DMode) {
     var flatImg = document.getElementById('flat-map-img');
     if (flatImg) flatImg.style.cursor = isEditMode ? 'crosshair' : 'default';
@@ -231,8 +254,6 @@ function toggleMode(options) {
     if (canManage && bulkInputGroup) bulkInputGroup.style.display = 'flex';
     if (canManage && uploadBtn) uploadBtn.style.display = 'block';
     badge.classList.add('edit-active');
-    modeLabel.textContent = '編集中';
-    badge.setAttribute('aria-label', '編集中');
     editBanner.classList.add('visible');
     panoramaEl.style.cursor = 'crosshair';
     if (viewer) viewer.stopAutoRotate();
@@ -244,8 +265,6 @@ function toggleMode(options) {
     if (bulkInputGroup) bulkInputGroup.style.display = 'none';
     if (uploadBtn) uploadBtn.style.display = 'none';
     badge.classList.remove('edit-active');
-    modeLabel.textContent = '閲覧中';
-    badge.setAttribute('aria-label', '閲覧中');
     editBanner.classList.remove('visible');
     panoramaEl.style.cursor = 'grab';
     closePopup({ silent: true });
