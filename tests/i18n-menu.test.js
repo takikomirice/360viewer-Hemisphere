@@ -135,6 +135,15 @@ for (const kind of ['absent', 'invalid', 'unreadable preference']) {
   });
 }
 
+test('English setup errors point to the exact read-only inspection menu item', () => {
+  const { gas, menus } = legacyApp('en');
+  gas.onOpen();
+  const [inspect] = menus.get('Hemisphere').find(([, action]) => action === 'inspectMemberMigration_');
+  assert.equal(inspect, 'Inspect before migration (read only)');
+  assert.throws(() => gas.setupSheets(), error =>
+    error.message.startsWith('MIGRATION_REQUIRED:') && error.message.includes(inspect));
+});
+
 for (const language of ['en', 'ja']) {
   const ja = language === 'ja';
   test(language + ' setup reports repairs and member guidance without exposing config values', () => {
@@ -145,6 +154,7 @@ for (const language of ['en', 'ja']) {
     const output = alerts.flat().join(' ');
     assert.match(output, ja ? /初期設定/ : /set[ -]?up/i);
     assert.match(output, ja ? /メンバー/ : /member/i);
+    if (!ja) assert.match(alerts.at(-1)[1], /More actions → Manage members/);
     assert.match(output, /IMAGE_DRIVE_URL/);
     assert.match(output, /NORTH_/);
     assert.doesNotMatch(output, hidden);
@@ -172,6 +182,7 @@ for (const language of ['en', 'ja']) {
     assert.equal(props.EDIT_KEY, undefined);
     assert.equal(JSON.parse(props.HEMISPHERE_INSTALLER).mode, 'members');
     assert.match(alerts.at(-1)[0], ja ? /移行完了/ : /migration complete/i);
+    if (!ja) assert.match(alerts.at(-1)[1], /More actions → Manage members/);
     assert.doesNotMatch(JSON.stringify(alerts), /secret|EDIT_KEY|@/);
     if (!ja) assert.doesNotMatch(JSON.stringify(alerts), /[ぁ-龯]/);
     assert.equal(state.validations, ja ? 4 : 0);

@@ -248,6 +248,26 @@ test('audio preparation distinguishes a temporary code from untrusted error text
   await expect(error).toContainText('try again');
 });
 
+test('scene action labels follow unnamed photo fallbacks and preserve author names', async ({ page }) => {
+  await edit(page);
+  await page.evaluate(() => {
+    const first = allImages.find(image => image.type !== 'folder');
+    first.name = first.displayName = first.driveName = '';
+    buildSceneSidebar(allImages);
+  });
+  await page.locator('#scene-list-toggle').click();
+  const photos = page.locator('#scene-list .scene-item');
+  for (const code of ['en', 'ja', 'en']) {
+    await language(page, code);
+    const names = [code === 'ja' ? '名前のない写真' : 'Untitled photo', '体育館パノラマ'];
+    await expect(photos.locator('.scene-item-name')).toHaveText(names);
+    for (const [index, name] of names.entries()) {
+      const menu = photos.nth(index).locator('.scene-menu-button');
+      expect.soft(await menu.getAttribute('aria-label')).toBe(code === 'ja' ? name + 'の操作' : 'Actions for ' + name);
+    }
+  }
+});
+
 test('scene controls, settings and properties translate in place, import reports counts without server text', async ({ page }) => {
   await edit(page);
   await page.locator('#scene-list-toggle').click();
