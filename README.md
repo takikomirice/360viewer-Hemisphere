@@ -35,7 +35,7 @@ Save the project and reopen the spreadsheet. Choose **Hemisphere → Set up or u
 
 ### 3. Deploy and open the tour
 
-In Apps Script, choose **Deploy → New deployment → Web app**. Run as **Me** and check who can access the app. The supplied `ANYONE_ANONYMOUS` setting includes anonymous visitors.
+In Apps Script, choose **Deploy → New deployment → Web app**. Run as **Me** and restrict access to the approved audience. The supplied `ANYONE_ANONYMOUS` setting includes anonymous visitors.
 
 Paste the HTTPS URL ending in `/exec` into `WEB_APP_URL` in `config`, without query parameters.
 
