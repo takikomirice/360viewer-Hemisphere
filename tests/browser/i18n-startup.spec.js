@@ -99,6 +99,19 @@ test('the owner menu and preview use a single language control with no duplicate
   expect(await page.evaluate(() => __HARNESS_ERRORS__)).toEqual([]);
 });
 
+test('a declined edit entry keeps the globe centered when the mode badge is hidden', async ({page}) => {
+  await page.setViewportSize({width:360, height:640});
+  await open(page, 'mode=edit&role=viewer&pack=ja');
+  await expect(page.locator('#mode-badge')).toBeHidden();
+  const trigger = page.locator('#language-trigger');
+  const button = await trigger.boundingBox();
+  const icon = await trigger.locator('svg').boundingBox();
+  expect(icon.y + icon.height / 2).toBeCloseTo(button.y + button.height / 2, 0);
+  await trigger.click();
+  await page.locator('#language-select').selectOption('ja');
+  await expect(page.locator('#edit-access-warning')).toContainText('閲覧専用');
+});
+
 test('narrow editing keeps the language globe, current mode and toolbar usable together', async ({page}) => {
   await page.setViewportSize({width:430, height:810});
   await open(page, 'mode=edit&pack=ja');

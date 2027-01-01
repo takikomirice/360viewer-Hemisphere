@@ -28,21 +28,21 @@
 | 写真の移動・一覧 | `view.previous`, `view.next`, `view.home`, `view.sceneList`, `view.chooseScene`, `view.sceneCount`（count） | #scene-place、#scene-sidebar、移動ボタン・一覧の読み上げ名 | D の `syncSceneNavigation`、`getSceneDisplayName`、`buildSceneSidebar`、`openSubfolder`、`refreshSceneList` |
 | 360°・2D の読み込み、空一覧、再試行 | `view.loading`, `view.empty`, `view.timeout`, `view.loadError`, `view.compatibleRetry` | #loading の本文とボタン、Pannellum の strings | D の `onConfigLoaded`、`loadSingleImageScene`、`loadScene`、`showSceneLoading`、`showSceneEmptyState`、`showLoadError`、`createPannellumViewerConfig`、`show2DView` |
 | 画質・ジャイロ・全画面 | `view.qualityHigh`, `view.qualityFast`, `view.gyroOn`, `view.gyroOff`, `view.fullscreen` | 状態ラベル、title、aria-label、許可失敗通知 | D の `updateQualityToggleBtn`、`updateGyroBtn`、`startGyro`、`updateFullscreenIcon_` |
-| マーカー・解説・ジャンプ | `view.hotspot`, `view.openHotspot`（name）、`view.jumpTo`（name） | マーカー読み上げ、#active-info-popup、ヒント | D の `bindHotspotInteractions`、`onMarkerClick`、`showJumpTooltip` |
-| 写真・拡大・音声 | `view.expandPhoto`, `view.photoOf`（name）、`view.audioError` | alt、title、aria-label、読込失敗 | D の `renderPhotoInPopup`、`openPhotoLightbox`、`loadHotspotAudioForPopup` |
-| クイズ | `view.showAnswer`, `view.backToQuestion` | #quiz-card、#quiz-flip-button、添付表示 | D の `setQuizAnswerVisible`、`renderQuizAttachments` |
+| マーカー・解説・ジャンプ | `common.hotspot`, `view.openHotspot`（name）、`view.jumpTo`（name） | マーカー読み上げ、#active-info-popup、ヒント | D の `bindHotspotInteractions`、`onMarkerClick`、`showJumpTooltip` |
+| 写真・拡大・音声 | `common.photo`, `view.expandPhoto`, `view.photoOf`（name）、`view.audioError` | alt、title、aria-label、読込失敗 | D の `renderPhotoInPopup`、`openPhotoLightbox`、`loadHotspotAudioForPopup` |
+| クイズ | `common.quiz`, `view.showAnswer`, `view.backToQuestion` | #quiz-card、#quiz-flip-button、添付表示 | D の `setQuizAnswerVisible`、`renderQuizAttachments` |
 | URL・埋め込み・QR | `view.share`, `view.copy`, `view.copied`, `view.qr`, `view.qrTooLong` | #embed-btn、共有モーダル、SVG 読み上げ、コピー結果 | D の `openShareModal`、`updateShareOutput`、`renderShareQrCode`、`copyShareOutput`、`fallbackCopy_` |
 | プレビュー・編集中 | `edit.preview`, `edit.return`, `edit.editing` | #mode-toggle、状態ラベル、失敗通知 | E の `src/client/edit.js` の `toggleMode` |
-| 編集の終了と一時的な拒否 | `edit.accessLost`, `edit.uploaded`（count）、`edit.draftKept`, `edit.draftDiscarded`, `edit.checkResult` | #edit-access-warning、フォーム警告、トースト | E の `endEditAccess`、`runEditRequest`、`getHotspotEditFailureMessage` |
-| 写真の設定・並べ替え・プロパティ | `edit.manage.sceneActions`（name）、`edit.manage.reorder`, `edit.manage.north`（degrees）、`edit.manage.shotDate` | ドラッグハンドル、メニュー、設定ダイアログ、プロパティの表、日付 | E の `saveSceneOrder`、`openSceneContextMenu`、`syncSceneSettingsControls`、`saveSceneSettings`、`requestSetHomeScene`、`renderSceneProperties`、`formatDateTime` |
+| 編集の終了と一時的な拒否 | `edit.accessLost`, `edit.manage.uploaded`（count）、`edit.draftKept`, `edit.draftDiscarded`, `edit.checkResult` | #edit-access-warning、フォーム警告、トースト | E の `endEditAccess`、`runEditRequest`、`getHotspotEditFailureMessage` |
+| 写真の設定・並べ替え・プロパティ | `edit.manage.sceneActions`（name）、`edit.manage.reorder`, `edit.manage.north`（degrees）、`edit.manage.shotDate` | ドラッグハンドル、メニュー、設定ダイアログ、プロパティの表、日付 | E の `saveSceneOrder`、`openSceneContextMenu`、`syncSceneSettingsControls`、`saveSceneSettings`、`requestSetHomeScene`、`renderSceneProperties`、D の `formatDateTime` と `common.unknownValue` |
 | 削除の確認 | `edit.deleteTitle`, `edit.deleteSpot`（name）、`edit.manage.deleteScene`（name）、`edit.manage.deletedSpots`（count） | 確認ダイアログと結果通知 | E の `openDeleteConfirmation`、`onHotspotDeleteClick`、`requestSceneDelete`。ID は確認開始時の対象を保持 |
 | 入力・リンク・クイズ作成 | `edit.add`, `edit.label`, `edit.description`, `edit.question`, `edit.answer`, `edit.jump`, `edit.busy` | #hotspot-popup のラベル、placeholder、選択肢、保存状態 | E の `openPopup`、`setPopupMode`、`selectHotspotType`、`buildJumpSceneSelect`、`onSaveClick` |
 | マーカーと位置 | `edit.shape`, `edit.color`, `edit.icon`, `edit.legacyIcon`（name）、`edit.move`, `edit.position` | 見本・選択肢の本文、読み上げ名、移動結果 | E の `setMarkerIconSelectValue`、`updateMarkerStyleSummary`、`finishHotspotDraftReposition`、`commitHotspotMove` |
-| 添付写真 | `edit.photo`, `edit.photoSize`（size）、`edit.photoError` | ファイル選択肢、処理中、容量、プレビュー、エラー | E の `buildPhotoSelect`、`processHotspotPhotoFile`、`renderHotspotPhotoUploadState` |
-| 音声編集・添付 | `edit.audio`, `edit.play`, `edit.pause`, `edit.selection`（start, end）、`edit.audioError` | #hotspot-audio-editor-dialog、ヘルプ、再生・変換状態、時間、音量、音声形式 | E の `loadFile`、`renderPlayback`、`renderLoudnessControls`、`render`、`updateSliderAria`、`renderHotspotAudioAttachmentState`、`openHotspotAudioEditor` |
+| 添付写真 | `edit.photo`, `edit.photoSize`（original, size）、`edit.photoError` | ファイル選択肢、処理中、容量、プレビュー、エラー | E の `buildPhotoSelect`、`processHotspotPhotoFile`、`renderHotspotPhotoUploadState` |
+| 音声編集・添付 | `edit.audio`, `edit.play`, `edit.stop`, `edit.paused`, `edit.resultDetails`（channels）, `edit.selection`（start, end）、`edit.audioError` | #hotspot-audio-editor-dialog、ヘルプ、再生・変換状態、時間、音量、音声形式 | E の `loadFile`、`renderPlayback`、`renderLoudnessControls`、`render`、`updateSliderAria`、`renderHotspotAudioAttachmentState`、`openHotspotAudioEditor` |
 | Drive、複数写真、一括入力 | `edit.manage.folder`, `edit.manage.upload`（current, total）、`edit.manage.imported` と `edit.manage.skipped`（count） | #drive-folder-actions、アップロード画面、処理中のメニュー、結果 | E の `openHotspotFolderInDrive`、`onUploadConfirm`、`onBulkInputDropdownClick` |
 | メンバー・班 | `edit.manage.members`, `edit.manage.editorCount`（count）、`edit.manage.group`, `edit.manage.stop`, `edit.manage.resume`, `edit.manage.scope` | #members-panel、班の placeholder、範囲・所属の選択肢、読み上げ名と結果 | E の `src/client/members.js` の `openMembersPanel`、`overview`、`groupNameError`、`settings` |
-| Classroom・メール貼付 | `edit.manage.courses`, `edit.manage.selected`（count）、`edit.manage.email`, `edit.manage.register` と除外理由ごとの件数（count） | #members-content、#members-actions、確認と除外内訳、再読込案内 | E の `courses`、`students`、`paste`、`confirmImport`、`request` |
+| Classroom・メール貼付 | `edit.manage.courses`, `edit.manage.selected`（count）、`edit.manage.email`, `edit.manage.register`（count）と除外理由ごとの件数（count） | #members-content、#members-actions、確認と除外内訳、再読込案内 | E の `courses`、`students`、`paste`、`confirmImport`、`request` |
 
 ## GAS とスプレッドシート
 
@@ -50,7 +50,7 @@
 
 | 場所 | ID・変数 | 出力・保存 | 担当関数 |
 |---|---|---|---|
-| メニュー・設置 | `server.setup`, `server.language`, `server.setupComplete` | Hemisphere 配下の項目とダイアログ。言語コードだけを User Properties に保存 | F の setup.js の `onOpen`、`setupSheets` |
+| メニュー・設置 | `server.setup`, `server.language`（language）、 `server.setupComplete` | Hemisphere 配下の項目とダイアログ。言語コードだけを User Properties に保存 | F の setup.js の `onOpen`、`setupSheets` |
 | 旧版の点検・移行 | `server.inspect`, `server.migrate`, `server.migrationSummary`（scenes, hotspots, configKeys, propertyKeys） | 件数、問題、旧経路停止とバックアップの確認、完了。文面は保存しない | F の migration.js の `migrationMessage_`、`inspectMemberMigration_`、`migrateMembers_` |
 | 一括入力 | `server.createSheet`, `server.updateLists`, `server.import`, `server.imported`, `server.skipped`（各 count） | 確認、参照先、再試行と取込結果。文面は保存しない | F の main.js の `createStudentSheetFromMenu`、`updateStudentSheetDropdownsFromMenu`、`bulkImportStudentSheetFromMenu` |
 | 共有列と説明 | 辞書対象外。CONFIG_HEADERS、INFO_HEADERS、STUDENT_SHEET_HEADERS | 新設時は英語。既存の列順・言語・値を保持。未知の並びで書込禁止 | B の `writeConfigRows_`、`repairConfigSheet_`、`hasReadableInfoSheetSchema_`、`migrateSheetIfNeeded_`、`ensureStudentSheetHeaders_`、`createStudentSheet_` |

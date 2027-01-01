@@ -2451,7 +2451,7 @@
     @media (max-width: 500px) {
       body:not(.public-view, .preview-mode, .is-fullscreen) .topbar-left > svg { display: none; }
       /* Put the mode below the globe and keep the whole pill clickable. */
-      body[data-app-mode="edit"]:not(.preview-mode, .is-fullscreen) .topbar-left:has(#language-trigger) {
+      body:not(.public-view, .preview-mode, .is-fullscreen) .topbar-left:has(#language-trigger) {
         display: grid;
         padding: 0;
         gap: 0;

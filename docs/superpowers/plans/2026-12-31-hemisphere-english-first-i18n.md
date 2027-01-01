@@ -92,7 +92,7 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 ### B　表示から独立した認証とシート処理
 
 - [x] `tests/edit-token.test.js` と `tests/hotspot-edit-session.test.js` で、言語切替・翌日の再訪でも登録は有効、本人変更・停止・通信断・書込後の失敗で自動再送0回を確認する。
-- [ ] `src/server/access.js` の `IDENTITY_UNAVAILABLE`、`ACCOUNT_CHANGED`、`EDIT_FORBIDDEN`、`OWNER_ONLY`、`CLASSROOM_UNAVAILABLE`、`ROSTER_CHANGED` を対応する表示箇所で翻訳する。言語切替で権限判定や選択中の名簿を変更しない。共有キー・6時間の期限・再発行処理は導入しない。
+- [x] `src/server/access.js` の `IDENTITY_UNAVAILABLE`、`ACCOUNT_CHANGED`、`EDIT_FORBIDDEN`、`OWNER_ONLY`、`CLASSROOM_UNAVAILABLE`、`ROSTER_CHANGED` を対応する表示箇所で翻訳する。言語切替で権限判定や選択中の名簿を変更しない。共有キー・6時間の期限・再発行処理は導入しない。
 - [x] `tests/sheet-foundation.test.js` と新規 `tests/i18n-sheets.test.js` で旧日本語、英語新規、旧列数、未知の列順、取込済みと未処理の混在を用意する。`node --test tests/edit-token.test.js tests/hotspot-edit-session.test.js tests/sheet-foundation.test.js tests/i18n-sheets.test.js` を実行する。
 - [x] `Code.js` の `CONFIG_HEADERS`、`INFO_HEADERS`、`STUDENT_SHEET_HEADERS` に対応する英日列定義を用意する。`hasReadableInfoSheetSchema_`、`migrateSheetIfNeeded_`、`ensureStudentSheetHeaders_` と各再出力箇所で既知の形式と列数を判定し、既存形式を保持。未知の並びで上書きしない。従来の列追加処理と翻訳を切り離す。
 - [x] `importDataFromStudentSheet_` ではH列の `済` と `done` を同じ完了状態として読む。新規英語シートは `done`、従来のシートは `済` を書く。2回目の取込で追加0件、既存ID・添付・完了セルに差分なしを確認する。
@@ -194,3 +194,4 @@ Webは `hemisphere.language` に `en` または `ja` だけを保存。埋め込
 - G（high、eeb3d2f）は検出器5件・画面6件が主担当の再検証でも成功。統合前の全原本検査では479件を検出。日本語パックありの右上操作の折り返しを主担当が430px・390pxで再現し、狭幅の編集入口で地球とモード表示を縦に配置。起動4件、画面幅・全画面8件、工程Iの全Node 709件が成功。Dの編集領域除外、Eの既存試験、Fの画面対応、Gの全原本と既存試験の合否はJで判定する。
 - J　主担当が共通の4項目を集約。空の写真一覧、移動取消、音声の出力形式とシートのメニュー名を照合し、翻訳漏れ検査の初回3件を解消。再生成の前後一致、辞書・構文・音声・差分、翻訳関連Node 79件、音声と切替のブラウザ61件（うち編集18件）、編集と音声のNode 38件を確認した。初期辞書は閲覧140、一般編集425、管理590項目。閲覧用に渡す日英辞書に編集用とシート用は各0件で、編集情報は null。Eの3項目目は合成IMEと録音ファイルの編集・再生・生成の範囲で確認。マイク録音機能は基準版になく、実機IMEと直接録音は未確認。
 - J　既存Nodeの初回結果は703/739。固定文面、部分実行、異常時の検査36件はGが統合結果で再確認する。Gの3項目目と全回帰は調整後に判定する。
+- J　メンバーと権限のブラウザ36件成功。Classroomの利用不可、名簿変更と権限喪失4種、同姓同名の選択・停止・再開を照合しBを完了。表示・保存一覧の代表120項目を実辞書と照合した。編集不可の狭幅で地球が中央から8.5pxずれたためモード表示のない場合を除外し、修正後の10件が成功した。
