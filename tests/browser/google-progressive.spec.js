@@ -25,7 +25,7 @@ test.beforeAll(async()=>{
   full=await uri(1024,512,'#df9033');preview=await uri(512,256,'#203b54');tile=await uri(128,128,'#df9033');
 });
 async function openLab(page,failTiles=false) {
-  const html=fs.readFileSync(path.join(root,'delivery-lab.html'),'utf8').replace("<?!= include('progressive-client'); ?>",fs.readFileSync(path.join(root,'progressive-client.html'),'utf8'));
+  const html=require('../helpers/member-app').createMemberApp().gas.getDeliveryLabHtml_();
   await page.route(buildUrl+'*',route=>{
     const extension=route.request().url().endsWith('.js')?'js':'css';
     return route.fulfill({body:assets[extension],contentType:extension==='js'?'application/javascript':'text/css'});

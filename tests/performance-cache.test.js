@@ -5,7 +5,7 @@ const test = require('node:test');
 
 const rootDir = path.resolve(__dirname, '..');
 const codePath = path.join(rootDir, 'Code.js');
-const appPath = path.join(rootDir, 'app.html');
+const appPath = path.join(rootDir, 'App.html');
 const readmePath = path.join(rootDir, 'README.ja.md');
 
 function readCode() {

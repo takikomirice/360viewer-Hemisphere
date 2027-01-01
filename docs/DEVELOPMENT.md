@@ -8,12 +8,13 @@
 |---|---|---|
 | サーバー本体、本人・名簿・Classroom | `src/server/` の `main.js`、`access.js`、`members.js`、`classroom.js` | `Code.js` |
 | 設置・移行・所有者・スポット保存 | `src/server/` の `setup.js`、`migration.js`、`ownership.js`、`hotspots.js` | 同じ `Code.js` |
-| ツアー表示・編集・メンバー管理 | `src/client/app.html`、`src/client/edit.js`、`src/client/members.js` | `app.html` |
-| 英語・日本語の画面とメニュー | [辞書原本](localization/README.md) `src/i18n/`、`src/server/i18n.js`、`src/client/i18n.js` | `Code.js`、`app.html`、任意の `Ja.js` |
-| ページ構造とスタイル | `index.html`、`styles.html` | 左記と同じ |
-| マニフェストと配信診断 | `appsscript.json`、`delivery-lab.html`、`progressive-client.html` | 左記と同じ |
+| ツアー表示・編集・メンバー管理 | `src/client/app.html`、`src/client/edit.js`、`src/client/members.js` | `App.html` |
+| 英語・日本語の画面とメニュー | [辞書原本](localization/README.md) `src/i18n/`、`src/server/i18n.js`、`src/client/i18n.js` | `Code.js`、`App.html`、任意の `Ja.js` |
+| ページ構造とスタイル | `Index.html`、`Styles.html` | 左記と同じ |
+| 配信診断 | `src/diagnostics/delivery-lab.html`、`src/diagnostics/progressive-client.js` | `Code.js` に組み込み |
+| マニフェスト | `appsscript.json` | 左記と同じ |
 
-`npm run build:app` は `scripts/build-app.js` の順序に従い、原本の `// @include` と `// @section` を展開する。音声コードは `scripts/sync-audio-vendor.js` が固定バージョンの依存から生成する。直下の `Code.js` と `app.html` は生成物なので、必ず原本を直し、再生成した差分も同じ変更に含める。英語のみは基本の7本、日本語対応は `Ja.js`（GAS 上は `Ja.gs`）を加えた8本。生成時には両構成に必要なファイルが揃うので、英語のみの配布には7本を別のフォルダへコピーする。ローカルでの検証は GAS に送信しない。
+`npm run build:app` は `scripts/build-app.js` の順序に従い、原本の `// @include` と `// @section` を展開する。音声コードは `scripts/sync-audio-vendor.js` が固定バージョンの依存から生成する。直下の `Code.js` と `App.html` は生成物なので、必ず原本を直し、再生成した差分も同じ変更に含める。英語のみは基本の5本、日本語対応は `Ja.js`（GAS 上は `Ja.gs`）を加えた6本。生成時には両構成に必要なファイルが揃うので、英語のみの配布には5本を別のフォルダへコピーする。ローカルでの検証は GAS に送信しない。
 
 ## 権限表
 
@@ -90,8 +91,8 @@ npx playwright test tests/browser/edit-access.spec.js tests/browser/members.spec
 
 | 原本と表示箇所 | 翻訳する固定文言・変数 |
 |---|---|
-| `index.html` の `#bulk-input-trigger`、`#members-open`、`#members-panel` | その他の操作、メンバー管理、見出し、閉じるボタンの `aria-label`、`title` |
-| `index.html` の `#view-only-notice`、`#edit-access-warning` と `src/client/edit.js` の `endEditAccess`、`getHotspotEditFailureMessage`、`toggleMode` | 閲覧専用、再ログイン案内、確認の一時失敗、対象の確認、下書きの保持・破棄、保存結果の確認、トースト、編集・プレビューのラベル |
+| `Index.html` の `#bulk-input-trigger`、`#members-open`、`#members-panel` | その他の操作、メンバー管理、見出し、閉じるボタンの `aria-label`、`title` |
+| `Index.html` の `#view-only-notice`、`#edit-access-warning` と `src/client/edit.js` の `endEditAccess`、`getHotspotEditFailureMessage`、`toggleMode` | 閲覧専用、再ログイン案内、確認の一時失敗、対象の確認、下書きの保持・破棄、保存結果の確認、トースト、編集・プレビューのラベル |
 | `src/client/members.js` の `openMembersPanel` 内の `overview`、`groupName`、`settings` | `#members-content` の一覧、編集者数、班名入力のヒント・読み上げ、停止・再開、所属・範囲の選択肢、完了通知 |
 | 同 `courses`、`students`、`paste` | Classroom のクラス・セクション選択、空一覧、氏名欠落、メール表示・非表示、全選択、選択人数、貼付方法と入力の読み上げ |
 | 同 `step`、`confirmImport`、`request` | `#members-actions` の取消・確定、登録人数、除外理由と件数、手動取込の注意、読込中・保存中、連携不可、再読込・結果不明の案内 |

@@ -17,7 +17,7 @@
 
 ## Web の表示箇所
 
-`index.html` が骨組み、`src/client/app.html` が以下の既定の関数の原本。`app.html` は生成物。次の表の出力はすべて表示専用で保存しない。変数は受け取った値を一度だけ文字列として埋め込む。表示を更新しても `value`、フォーカス、イベント、再生や非同期処理を作り直さない。
+`Index.html` が骨組み、`src/client/app.html` が以下の既定の関数の原本。`App.html` は生成物。次の表の出力はすべて表示専用で保存しない。変数は受け取った値を一度だけ文字列として埋め込む。表示を更新しても `value`、フォーカス、イベント、再生や非同期処理を作り直さない。
 
 | 場所 | ID・変数 | 出力先 | 担当関数・担当 |
 |---|---|---|---|
@@ -71,7 +71,7 @@ RPC は既存の `success` と `error` を維持。F が必要な応答に `erro
 ## 取りこぼしやすい箇所と除外理由
 
 - 基準版の `src/server/main.js` の4753〜4770行と5704行は旧見出しと完了状態の日本語比較。列の互換性として残す。`シート1`、`scenes` の既存列、ID、設定キー、保存日時、範囲値 self / group / all は個人設定と独立。`src/client/edit.js` の95行と `src/client/app.html` の9154行の「編集権限」の正規表現は固定コードで置き換える。
-- `styles.html` の `content` は読み込み表示などの装飾用の空文字だけ。CSS に訳文を置かない。英語直書きの Drive URL、AUTO、mono / stereo、N/A、ページタイトル、Pannellum の既定メッセージも確認する。Hemisphere、Google Drive、Wi-Fi、形式名 MP3 / M4A / WAV、単位 dB / KB、URL / QR は製品名・規格・単位として扱う。
+- `Styles.html` の `content` は読み込み表示などの装飾用の空文字だけ。CSS に訳文を置かない。英語直書きの Drive URL、AUTO、mono / stereo、N/A、ページタイトル、Pannellum の既定メッセージも確認する。Hemisphere、Google Drive、Wi-Fi、形式名 MP3 / M4A / WAV、単位 dB / KB、URL / QR は製品名・規格・単位として扱う。
 - `data-i18n` は本文専用の子に設定。属性は title、aria-label、placeholder、alt に限定。時間スライダーの aria-valuetext は音声側の時間表示処理で更新する。装飾画像の空 alt はそのまま。日本語を含むことだけでは不合格にしない。
 - ツアー名、写真・場所・ファイル名、解説、外部リンク、問題・答え・選択肢、録音素材、氏名、メール、班名、クラス名、セクション、貼付・除外内容は原文のまま。音声は基準版のファイル選択・波形編集・再生・出力・添付を確認する。基準版にマイク収録の画面はない。
 - `tests/browser/harness-server.js` の `browserHarnessBootstrap` と `fixtureScenes` は架空データ、`browserHarnessReady` は試験信号。`renderPage` は実際の初期辞書と権限を再現する。テスト専用の指定を本番 URL に加えない。外部ベンダー、配信診断、モック本文は翻訳しない。
@@ -88,7 +88,7 @@ RPC は既存の `success` と `error` を維持。F が必要な応答に `erro
 |---|---|---|
 | A | src/i18n の8本、辞書の検査・生成、build-app、package、.gitattributes、i18n-catalog | 正常・異常の両方、再生成一致、任意の Ja.js |
 | B | server/main・setup の共有セル処理、権限コードの受渡し、edit-token、hotspot-edit-session、sheet-foundation、i18n-sheets | 既知の列順と旧列数、再取込、権限剥奪・通信断で再送なし |
-| C | verify-gas-source と同試験、.claspignore と配布対象のテスト | 7本と8本が混在しないこと。実プロジェクトへの送信なし |
+| C | verify-gas-source と同試験、.claspignore と配布対象のテスト | 5本と6本が混在しないこと。実プロジェクトへの送信なし |
 | I・J | 主担当が共通処理、common 辞書、テンプレート、メニューと CSS、harness-server、生成物、競合を統合 | アクセス情報から初期辞書までの接続、範囲別検査と再生成 |
 | D | view 辞書と閲覧画面。app 原本の表示・移動・共有・解説・クイズ、対応する index と styles、i18n-view | 写真順と表示状態、URL・QR、ユーザー入力の保持 |
 | E | edit 辞書と編集画面。app 原本の編集・写真管理・入力・メディア・取込、edit.js、members.js、対応する index と styles、i18n-edit | 対象 ID、編集権限、入力、選択、再生、送信回数 |
@@ -104,5 +104,5 @@ D・E の共同箇所では `buildSceneSidebar` の表示名と移動を D、管
 - `window.__I18N__` は GAS で検査と絞り込みを済ませた初期値。`I18n.language` は現在のコード、`I18n.hasPack` は有効なパックの有無。GAS は `getI18nBundle_('server')` でメニュー用の英語と任意パックを一度に取得できる。共通の `formatI18nMessage_(text, params)` が件数と名前付き変数を展開する。
 - 本文に `data-i18n="common.cancel"`、属性に `data-i18n-title`、`data-i18n-aria-label`、`data-i18n-placeholder`、`data-i18n-alt` を指定する。編集専用の親には `data-i18n-scope="edit"`、管理専用の親には `data-i18n-scope="manage"` を設定し、対応する辞書がない画面での更新を除外する。本文の反映先は子要素を持たないラベルを使う。動的な更新は `I18n.bind(node, () => I18n.t('common.close'), 'title')` の形で渡す。バインドは初回も評価される。通知は `showToast(() => I18n.t('common.error'), 'error')` で表示中も言語に追従する。
 - 閲覧・編集・プレビュー共通の言語ボタン（`#language-trigger`）を右上のテーマ切替の隣に置く。押すたびに英語と日本語が切り替わり、title と aria-label で次の言語を案内する。パックがないときはボタンを除去する。
-- `tests/browser/harness-server.js` は指定なし、または `pack=none` で7本、`pack=ja` で8本を再現する。実際の `doGet` を使うテストは GAS 側に Ja.js を読み込んでテンプレートを渡す。日本語で開始する試験では最初のナビゲーションより前に `localStorage` の `hemisphere.language` を `ja` に設定する。初回英語、設定復元、保存拒否の試験では一律に設定しない。
+- `tests/browser/harness-server.js` は指定なし、または `pack=none` で5本、`pack=ja` で6本を再現する。実際の `doGet` を使うテストは GAS 側に Ja.js を読み込んでテンプレートを渡す。日本語で開始する試験では最初のナビゲーションより前に `localStorage` の `hemisphere.language` を `ja` に設定する。初回英語、設定復元、保存拒否の試験では一律に設定しない。
 - 画面が受け取る固定コードは上の表に従う。認証以外の失敗は `CONFIG_UNAVAILABLE`、`IMAGE_UNAVAILABLE`、`ATTACHMENT_UNAVAILABLE`、`SCENE_UNAVAILABLE`、`SAVE_FAILED`、`IMPORT_FAILED` を操作ごとの辞書に対応させる。部分成功は警告と区別する。読み取り専用の案内は `view.readOnly`、編集終了は `edit.accessLost` を入口にする。新しいコードに対応していない場合も既知の操作の案内か一般的なエラーを表示する。

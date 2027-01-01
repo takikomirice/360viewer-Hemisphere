@@ -6,10 +6,10 @@ const vm = require('node:vm');
 const { createI18n, clientBindings, japaneseText } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
-const app = fs.readFileSync(path.join(rootDir, 'app.html'), 'utf8');
+const app = fs.readFileSync(path.join(rootDir, 'App.html'), 'utf8');
 const code = fs.readFileSync(path.join(rootDir, 'Code.js'), 'utf8');
-const index = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
-const styles = fs.readFileSync(path.join(rootDir, 'styles.html'), 'utf8');
+const index = fs.readFileSync(path.join(rootDir, 'Index.html'), 'utf8');
+const styles = fs.readFileSync(path.join(rootDir, 'Styles.html'), 'utf8');
 const readmeJa = fs.readFileSync(path.join(rootDir, 'README.ja.md'), 'utf8');
 const readmeEn = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
 

@@ -6,9 +6,9 @@ const vm = require('node:vm');
 const { clientBindings, japaneseText } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
-const appPath = path.join(rootDir, 'app.html');
-const indexPath = path.join(rootDir, 'index.html');
-const stylesPath = path.join(rootDir, 'styles.html');
+const appPath = path.join(rootDir, 'App.html');
+const indexPath = path.join(rootDir, 'Index.html');
+const stylesPath = path.join(rootDir, 'Styles.html');
 
 function read(filePath) {
   return fs.readFileSync(filePath, 'utf8');

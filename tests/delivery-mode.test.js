@@ -7,7 +7,7 @@ const { createI18n } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const codePath = path.join(rootDir, 'Code.js');
-const appPath = path.join(rootDir, 'app.html');
+const appPath = path.join(rootDir, 'App.html');
 
 function readApp() {
   return fs.readFileSync(appPath, 'utf8');

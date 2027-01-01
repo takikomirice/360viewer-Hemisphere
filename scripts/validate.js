@@ -25,7 +25,7 @@ process.chdir(path.resolve(__dirname, '..'));
 run('node scripts/build-app.js --check');
 run('npm run vendor:check');
 run('node --check Code.js');
-for (const filename of ['app.html', 'index.html', 'delivery-lab.html', 'progressive-client.html']) {
+for (const filename of ['App.html', 'Index.html']) {
   checkClientScripts(filename);
 }
 run('node --test "tests/*.test.js"');

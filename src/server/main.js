@@ -2460,6 +2460,7 @@ function getOrExtractNorthOffset_(fileId, file, validatedAccess) {
 
 // @include setup.js
 // @include migration.js
+// @include delivery-lab
 
 
 // ============================================================
@@ -2471,7 +2472,9 @@ function doGet(e) {
   const params = (e && e.parameter) || {};
   const mode = String(params.mode || '');
   const diagnostic = params.deliveryLab === '1';
-  const template = HtmlService.createTemplateFromFile(diagnostic ? 'delivery-lab' : 'index');
+  const template = diagnostic
+    ? HtmlService.createTemplate(getDeliveryLabHtml_())
+    : HtmlService.createTemplateFromFile('Index');
   template.initialMode = mode === 'public' || mode === 'internal' || mode === 'edit' ? mode : '';
   template.editAccess = mode === 'edit' && !diagnostic && params.editKey === undefined &&
     params.__editToken === undefined ? getEditAccess_() : null;
@@ -2489,7 +2492,7 @@ const AUDIO_VENDOR_START_MARKER = 'AUDIO_VENDOR_BUNDLE_START';
 const AUDIO_VENDOR_END_MARKER = 'AUDIO_VENDOR_BUNDLE_END';
 
 /**
- * app.html の音声vendor領域を厳密に検証して返す。
+ * App.html の音声vendor領域を厳密に検証して返す。
  *
  * @param {string} appSource
  * @returns {{ markerStart: number, markerEnd: number, source: string }}
@@ -2545,7 +2548,7 @@ function getAudioVendorBundle(payload) {
   requireAction_('getAudioVendorBundle', payload);
   let appSource;
   try {
-    appSource = HtmlService.createHtmlOutputFromFile('app').getContent();
+    appSource = HtmlService.createHtmlOutputFromFile('App').getContent();
   } catch (_) {
     throw new Error('ATTACHMENT_UNAVAILABLE');
   }
@@ -2562,7 +2565,7 @@ function getAudioVendorBundle(payload) {
  */
 function include(filename) {
   const source = HtmlService.createHtmlOutputFromFile(filename).getContent();
-  if (filename !== 'app') return source;
+  if (filename !== 'App') return source;
 
   const region = locateAudioVendorRegion_(source);
   return source.slice(0, region.markerStart) + source.slice(region.markerEnd);

@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const sourceFiles = ['appsscript.json', 'Code.js', 'index.html', 'styles.html', 'app.html', 'delivery-lab.html', 'progressive-client.html'];
+const sourceFiles = ['appsscript.json', 'Code.js', 'Index.html', 'Styles.html', 'App.html'];
 
 function normalize(source) {
   return source.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trimEnd();
@@ -12,15 +12,19 @@ function verifyGasSource(referenceDir, downloadedDir, pack) {
   if (pack !== 'none' && pack !== 'ja') throw new Error('Expected --pack=none or --pack=ja');
 
   const files = pack === 'ja' ? [...sourceFiles, 'Ja.js'] : sourceFiles;
+  const names = new Set(fs.readdirSync(downloadedDir));
   const results = files.map((name) => {
     const reference = fs.readFileSync(path.join(referenceDir, name), 'utf8');
     const destination = path.join(downloadedDir, name);
-    if (!fs.existsSync(destination)) return { name, status: 'missing' };
+    if (!names.has(name)) return { name, status: 'missing' };
     const downloaded = fs.readFileSync(destination, 'utf8');
     return { name, status: normalize(reference) === normalize(downloaded) ? 'match' : 'different' };
   });
   if (pack === 'none' && fs.existsSync(path.join(downloadedDir, 'Ja.js'))) {
     results.push({ name: 'Ja.js', status: 'unexpected' });
+  }
+  for (const name of ['delivery-lab.html', 'progressive-client.html']) {
+    if (names.has(name)) results.push({ name, status: 'unexpected' });
   }
   return results;
 }

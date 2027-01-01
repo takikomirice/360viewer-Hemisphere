@@ -9,7 +9,7 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const catalog = new Map(['common', 'view', 'edit', 'server']
   .flatMap(section => JSON.parse(read('src/i18n/' + section + '.en.json'))));
 
-// Source inputs only. The generated app.html also contains the audio vendor,
+// Source inputs only. The generated App.html also contains the audio vendor,
 // and neither mock content nor stored sheet values are application labels.
 const attributes = ['title', 'aria-label', 'placeholder', 'alt'];
 const hasWords = text => /\p{L}/u.test(text.replace(/&(?:\w+|#\d+);/g, ''));
@@ -86,7 +86,7 @@ function inspect(file, source) {
     }
   }
 
-  if (file === 'index.html') {
+  if (file === 'Index.html') {
     const html = source.replace(/<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script>|<\?[\s\S]*?\?>/g, blank);
     for (const match of html.matchAll(/(<\/?[\w-]+\b[^>]*>)([^<]*)/g)) {
       const [, tag, text] = match;
@@ -108,7 +108,7 @@ function inspect(file, source) {
         report(match.index, 'untranslated text');
       }
     }
-  } else if (file === 'styles.html') {
+  } else if (file === 'Styles.html') {
     const css = source.replace(/\/\*[\s\S]*?\*\//g, blank);
     for (const m of css.matchAll(/\bcontent\s*:\s*(["'])(.*?)\1/g)) {
       if (hasWords(m[2])) report(m.index, 'untranslated content');
@@ -141,7 +141,7 @@ test('unknown references and missing arguments are reported at the call site', (
 });
 
 test('text and each attribute need independent, valid declarations', () => {
-  const issues = inspect('index.html', [
+  const issues = inspect('Index.html', [
     '<button data-i18n="common.typo" title="Close" aria-label="閉じる"></button>',
     '<input placeholder="Your name">',
     '<img alt="Photo">',
@@ -150,15 +150,15 @@ test('text and each attribute need independent, valid declarations', () => {
     '<span data-i18n-titel="common.close">Close</span>'
   ].join('\n'));
   assert.deepEqual(issues, [
-    'index.html:1 unknown common.typo',
-    'index.html:1 untranslated title',
-    'index.html:1 untranslated aria-label',
-    'index.html:2 untranslated placeholder',
-    'index.html:3 untranslated alt',
-    'index.html:4 unknown common.unknown',
-    'index.html:5 view.sceneCount missing count',
-    'index.html:6 unsupported data-i18n-titel',
-    'index.html:6 untranslated text'
+    'Index.html:1 unknown common.typo',
+    'Index.html:1 untranslated title',
+    'Index.html:1 untranslated aria-label',
+    'Index.html:2 untranslated placeholder',
+    'Index.html:3 untranslated alt',
+    'Index.html:4 unknown common.unknown',
+    'Index.html:5 view.sceneCount missing count',
+    'Index.html:6 unsupported data-i18n-titel',
+    'Index.html:6 untranslated text'
   ]);
 });
 
@@ -173,14 +173,14 @@ test('dynamic labels, notifications, sheet menus and CSS cannot add untranslated
     ['client.js', "label.textContent = active ? 'Open' : 'Close'"],
     ['client.js', "label.textContent = '保存'"],
     ['src/server/setup.js', "menu.addItem('Settings', 'setupSheets')"],
-    ['styles.html', ".button::after { content: 'Save'; }"]
+    ['Styles.html', ".button::after { content: 'Save'; }"]
   ]) {
     assert.equal(inspect(file, code).length, 1, code);
   }
 });
 
 test('user data, schema values, decorative images and translated controls remain valid', () => {
-  assert.deepEqual(inspect('index.html', [
+  assert.deepEqual(inspect('Index.html', [
     '<button data-i18n="common.save" data-i18n-title="common.save" title="Save"></button>',
     '<img alt=""><input data-i18n-placeholder="common.more">',
     '<span class="topbar-title">Hemisphere</span>',
@@ -197,11 +197,11 @@ test('user data, schema values, decorative images and translated controls remain
   assert.deepEqual(inspect('src/server/setup.js', "ui.addItem(t('server.setup'), 'setupSheets');"), []);
   assert.deepEqual(inspect('client.js', "el.textContent = name; // I18n.t('view.typo')"), []);
   assert.deepEqual(inspect('client.js', 'el.title = \x60${scene.name}\x60;'), []);
-  assert.deepEqual(inspect('styles.html', ".icon::before { content: ''; }"), []);
+  assert.deepEqual(inspect('Styles.html', ".icon::before { content: ''; }"), []);
 });
 
 test('Node slices resolve real body and attribute IDs and have isolated language state', () => {
-  const index = read('index.html');
+  const index = read('Index.html');
   assert.equal(japaneseAttribute(index, 'bulk-input-trigger', 'title'), 'その他の操作');
   assert.equal(japaneseAttribute(index, 'bulk-input-trigger', 'aria-label'), 'その他の操作');
   assert.equal(japaneseText('<span data-i18n="common.close">Close</span>'), '閉じる');
@@ -214,7 +214,7 @@ test('Node slices resolve real body and attribute IDs and have isolated language
 });
 
 test('application sources use registered translations at display sites', () => {
-  const files = ['index.html', 'styles.html'];
+  const files = ['Index.html', 'Styles.html'];
   for (const dir of ['src/client', 'src/server']) {
     for (const file of fs.readdirSync(path.join(root, dir))) {
       if (/\.(js|html)$/.test(file)) files.push(dir + '/' + file);

@@ -4,8 +4,8 @@ const path = require('node:path');
 const test = require('node:test');
 
 const rootDir = path.resolve(__dirname, '..');
-const appPath = path.join(rootDir, 'app.html');
-const stylesPath = path.join(rootDir, 'styles.html');
+const appPath = path.join(rootDir, 'App.html');
+const stylesPath = path.join(rootDir, 'Styles.html');
 const readmePath = path.join(rootDir, 'README.ja.md');
 
 function readApp() {

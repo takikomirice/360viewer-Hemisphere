@@ -59,7 +59,7 @@ for (const [problem, en, ja, reason] of [
     const rootDir = fixture(t);
     writeView(rootDir, en, ja);
     assert.throws(() => buildApp({ rootDir }), reason);
-    for (const name of ['Code.js', 'Ja.js', 'app.html']) {
+    for (const name of ['Code.js', 'Ja.js', 'App.html']) {
       assert.equal(fs.existsSync(path.join(rootDir, name)), false);
     }
   });

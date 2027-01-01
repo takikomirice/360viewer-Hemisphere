@@ -4,18 +4,18 @@
 
 ## 送信先と原本を確認する
 
-1. `git status --short` と `git branch --show-current` で作業状態を確認します。[開発手順](DEVELOPMENT.md)に従い、`src/server/`、`src/client/`、`src/i18n/` などの原本を編集します。直下の `Code.js`、`app.html`、`Ja.js` は生成物です。初回は `npm ci`、原本変更後は `npm run build:app` → `npm run validate` → `git diff --check` を実行します。
+1. `git status --short` と `git branch --show-current` で作業状態を確認します。[開発手順](DEVELOPMENT.md)に従い、`src/server/`、`src/client/`、`src/i18n/` などの原本を編集します。直下の `Code.js`、`App.html`、`Ja.js` は生成物です。初回は `npm ci`、原本変更後は `npm run build:app` → `npm run validate` → `git diff --check` を実行します。
 2. 設置者本人だけが所有・利用する親スプレッドシートから Apps Script を開き、親とスクリプトの ID、実行者、デプロイ一覧、公開範囲を照合します。共有ドライブや共有・公開された親には設置しません。既存ツアーは**反映前に**[移行手順](member-migration.md)に沿って書き込みを止め、全タブ、スクリプトとプロパティ、素材、一括入力先を非公開でバックアップし、復元できることを確認します。未移行のツアーへ一括反映しません。
 3. `clasp login` の接続先を確認します。`.clasp.json.example` を元にローカルの `.clasp.json` を用意し、`scriptId` を試験用の親に紐付いたスクリプトの ID と照合します。認証情報、接続設定、実際の配布URL、名簿は Git や報告に含めません。
 
 ## 配布構成を選ぶ
 
-- **英語のみ（7本）**　`Code.js`、`app.html`、`index.html`、`styles.html`、`delivery-lab.html`、`progressive-client.html`、`appsscript.json` を新しい送信用フォルダへコピーします。
-- **日本語対応（8本）**　同じ版の `Ja.js` を1本加えます。Apps Script エディタでは `Code.gs` と `Ja.gs` です。日本語を外す場合は送信対象から `Ja.js` を除き、反映後のプロジェクトに `Ja.gs` が残っていないことを確認します。手作業で外す場合も削除するのは `Ja.gs` だけです。
+- **英語のみ（5本）**　`Code.js`、`App.html`、`Index.html`、`Styles.html`、`appsscript.json` を新しい送信用フォルダへコピーします。
+- **日本語対応（6本）**　同じ版の `Ja.js` を1本加えます。Apps Script エディタでは `Code.gs` と `Ja.gs` です。日本語を外す場合は送信対象から `Ja.js` を除き、反映後のプロジェクトに `Ja.gs` が残っていないことを確認します。手作業で外す場合も削除するのは `Ja.gs` だけです。
 
 ## ソースを反映し、読み戻す
 
-送信用フォルダに確認済みの `.clasp.json` と `.claspignore` をコピーし、そのフォルダで `clasp status` を実行します。許可リストは `Ja.js` も含むため、リポジトリ直下では通常8本が対象です。選んだ構成のファイルだけが対象か、大文字小文字も含めて確認します。既存のリモート変更、特に環境固有のマニフェストを照合してから、承認された試験先だけに `clasp push` します。差分が説明できない場合や送信がスキップされた場合は、強制上書きせずに対象と設定を再確認します。ソース反映だけでは公開中の版は変わりません。
+送信用フォルダに確認済みの `.clasp.json` と `.claspignore` をコピーし、そのフォルダで `clasp status` を実行します。許可リストは `Ja.js` も含むため、リポジトリ直下では通常6本が対象です。選んだ構成のファイルだけが対象か、大文字小文字も含めて確認します。既存のリモート変更、特に環境固有のマニフェストを照合してから、承認された試験先だけに `clasp push` します。差分が説明できない場合や送信がスキップされた場合は、強制上書きせずに対象と設定を再確認します。ソース反映だけでは公開中の版は変わりません。
 
 標準の高度なサービスは Drive v3 です。Classroom を使う場合は[連携設定](classroom-setup.md)に従い、既存の権限を残して Classroom v1 と指定の3スコープを追加します。環境固有の設定を配布版で上書きしないように、送信用の控えで設定を合わせ、照合にも同じ控えを使います。標準版への Classroom 設定の混入を避けます。
 

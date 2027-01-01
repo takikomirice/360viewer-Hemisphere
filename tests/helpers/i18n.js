@@ -6,12 +6,12 @@ const gas = vm.createContext({});
 vm.runInContext(read('Code.js'), gas);
 vm.runInContext(read('Ja.js'), gas);
 const bundle = gas.getI18nBundle_('manage');
-const app = read('app.html');
+const app = read('App.html');
 const runtime = new vm.Script(app.match(/\/\/ @i18n-start([\s\S]*?)\/\/ @i18n-end/)[1]);
 const bindings = new vm.Script(app.match(/^function bind(?:EditText|EditButton|ViewButton)\([\s\S]*?^}/gm).join('\n'));
 
 // Supply the deployed formatter, pack and bindings to tests that execute a
-// slice of app.html. Each slice gets its own language and registered elements.
+// slice of App.html. Each slice gets its own language and registered elements.
 function createI18n(language = 'ja', documentElement = {}, querySelectorAll = () => []) {
   const document = { documentElement, querySelectorAll };
   const window = { __I18N__: bundle, localStorage: { getItem: () => language, setItem() {} } };

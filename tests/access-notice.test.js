@@ -5,8 +5,8 @@ const test = require('node:test');
 const { japaneseText } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
-const appPath = path.join(rootDir, 'app.html');
-const indexPath = path.join(rootDir, 'index.html');
+const appPath = path.join(rootDir, 'App.html');
+const indexPath = path.join(rootDir, 'Index.html');
 
 function readApp() {
   return fs.readFileSync(appPath, 'utf8');

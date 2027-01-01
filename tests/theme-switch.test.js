@@ -6,9 +6,9 @@ const vm = require('node:vm');
 const { clientBindings } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
-const index = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
-const styles = fs.readFileSync(path.join(rootDir, 'styles.html'), 'utf8');
-const app = fs.readFileSync(path.join(rootDir, 'app.html'), 'utf8');
+const index = fs.readFileSync(path.join(rootDir, 'Index.html'), 'utf8');
+const styles = fs.readFileSync(path.join(rootDir, 'Styles.html'), 'utf8');
+const app = fs.readFileSync(path.join(rootDir, 'App.html'), 'utf8');
 
 function getFunctionSource(source, functionName) {
   const functionIndex = source.indexOf(`function ${functionName}(`);
@@ -33,7 +33,7 @@ function getButtonTag(id) {
 }
 
 test('initial theme is resolved before the stylesheet is included', () => {
-  const stylesIndex = index.indexOf('<?!= include("styles") ?>');
+  const stylesIndex = index.indexOf('<?!= include("Styles") ?>');
   const themeIndex = index.indexOf('data-theme');
   assert.notEqual(stylesIndex, -1, 'styles include should exist');
   assert.notEqual(themeIndex, -1, 'initial theme bootstrap should exist');

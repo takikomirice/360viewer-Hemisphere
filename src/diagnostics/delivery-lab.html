@@ -10,7 +10,9 @@
 <button id="encoding" disabled>変換の改善前後を3回比較</button>
 <small>編集や共有設定の変更は行いません。サーバー側キャッシュは消去しません。</small></header>
 <div id="status" role="status">写真一覧を取得しています</div><div id="view"></div><pre id="results" aria-label="計測結果"></pre>
-<?!= include('progressive-client'); ?>
+<script>
+// @include progressive-client.js
+</script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), cache=new Map();

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 const sharp = require('sharp');
 
 test('Google pack is complete, bounded, reusable, and repairs damaged tiles', async () => {
@@ -29,7 +30,7 @@ test('Google pack is complete, bounded, reusable, and repairs damaged tiles', as
 });
 
 test('visible tile selection handles wraparound, poles and invalid angles', () => {
-  const { visibleTiles } = require('../scripts/progressive-images/google-client');
+  const { visibleTiles } = require('../src/diagnostics/progressive-client');
   const center = visibleTiles(0,0,90,60);
   assert.ok(center.includes(11) && center.includes(12) && center.includes(19) && center.includes(20));
   assert.ok(center.length <= 8,'do not fetch polar rows for a horizontal view');
@@ -42,7 +43,7 @@ test('visible tile selection handles wraparound, poles and invalid angles', () =
 });
 
 test('tile bounds contain sampled viewport rays across tilted and seam-crossing views',()=>{
-  const {visibleTiles}=require('../scripts/progressive-images/google-client');
+  const {visibleTiles}=require('../src/diagnostics/progressive-client');
   for(const yaw of [-179,0,150])for(const pitch of [-85,-45,0,45,85])for(const hfov of [45,90,120]){
     const vfov=70, tiles=new Set(visibleTiles(yaw,pitch,hfov,vfov));
     const radians=pitch*Math.PI/180;
@@ -58,10 +59,16 @@ test('tile bounds contain sampled viewport rays across tilted and seam-crossing 
   }
 });
 
-test('GAS client include is a complete script element, preventing HTML escaping of JavaScript operators',async()=>{
-  const generated=await fs.readFile(path.join(__dirname,'../progressive-client.html'),'utf8');
-  assert.match(generated,/<script>\s*\(function/);
-  assert.match(generated,/<\/script>\s*$/);
-  const lab=await fs.readFile(path.join(__dirname,'../delivery-lab.html'),'utf8');
-  assert.doesNotMatch(lab,/<script>\s*<\?!= include\('progressive-client'\)/);
+test('the diagnostic page is self-contained and separate from the main viewer', async () => {
+  const lab = require('./helpers/member-app').createMemberApp().gas.getDeliveryLabHtml_();
+  assert.match(lab, /<script>\s*\(function/);
+  assert.match(lab, /root\.HemisphereProgressive=api[\s\S]*HemisphereProgressive\.visibleTiles/);
+  assert.doesNotMatch(lab, /<\?/);
+  for (const [, script] of lab.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+    new vm.Script(script, { filename: 'delivery-lab.html' });
+  }
+  for (const file of ['Index.html', 'App.html']) {
+    const html = await fs.readFile(path.join(__dirname, '..', file), 'utf8');
+    assert.doesNotMatch(html, /HemisphereProgressive|Google内の画像配信比較/);
+  }
 });

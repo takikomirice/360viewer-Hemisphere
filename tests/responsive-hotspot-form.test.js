@@ -6,9 +6,9 @@ const vm = require('node:vm');
 const { createI18n, clientBindings, japaneseAttribute, japaneseText } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
-const app = fs.readFileSync(path.join(rootDir, 'app.html'), 'utf8');
-const index = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
-const styles = fs.readFileSync(path.join(rootDir, 'styles.html'), 'utf8');
+const app = fs.readFileSync(path.join(rootDir, 'App.html'), 'utf8');
+const index = fs.readFileSync(path.join(rootDir, 'Index.html'), 'utf8');
+const styles = fs.readFileSync(path.join(rootDir, 'Styles.html'), 'utf8');
 
 function getFunctionSource(source, functionName) {
   const start = source.indexOf(`function ${functionName}(`);

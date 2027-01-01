@@ -5,9 +5,9 @@ const test = require('node:test');
 
 const rootDir = path.resolve(__dirname, '..');
 const code = fs.readFileSync(path.join(rootDir, 'Code.js'), 'utf8');
-const index = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
-const styles = fs.readFileSync(path.join(rootDir, 'styles.html'), 'utf8');
-const app = fs.readFileSync(path.join(rootDir, 'app.html'), 'utf8');
+const index = fs.readFileSync(path.join(rootDir, 'Index.html'), 'utf8');
+const styles = fs.readFileSync(path.join(rootDir, 'Styles.html'), 'utf8');
+const app = fs.readFileSync(path.join(rootDir, 'App.html'), 'utf8');
 
 function getBlock(source, marker) {
   const markerIndex = source.indexOf(marker);

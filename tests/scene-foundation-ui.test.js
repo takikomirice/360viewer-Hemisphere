@@ -5,7 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const rootDir = path.resolve(__dirname, '..');
-const appPath = path.join(rootDir, 'app.html');
+const appPath = path.join(rootDir, 'App.html');
 
 function readApp() {
   return fs.readFileSync(appPath, 'utf8');

@@ -1,11 +1,9 @@
 **/**
 !Code.js
 !Ja.js
-!app.html
-!index.html
-!styles.html
-!delivery-lab.html
-!progressive-client.html
+!App.html
+!Index.html
+!Styles.html
 !appsscript.json
 src/**
 scripts/**

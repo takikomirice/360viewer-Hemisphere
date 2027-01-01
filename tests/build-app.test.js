@@ -17,7 +17,7 @@ test('build reproduces the distributed files from source alone, in order, on rep
   const rootDir = fixture(t);
   for (let run = 0; run < 2; run++) {
     buildApp({ rootDir });
-    for (const name of ['Code.js', 'Ja.js', 'app.html']) {
+    for (const name of ['Code.js', 'Ja.js', 'App.html']) {
       const expected = fs.readFileSync(path.join(root, name), 'utf8');
       const actual = fs.readFileSync(path.join(rootDir, name), 'utf8');
       assert.ok(actual === expected, `${name} differs on build ${run + 1}`);
@@ -52,9 +52,9 @@ test('check rejects missing and stale outputs without creating or rewriting them
   assert.equal(fs.readFileSync(pack, 'utf8'), 'function broken(');
   buildApp({ rootDir });
   check();
-  const app = path.join(rootDir, 'app.html');
+  const app = path.join(rootDir, 'App.html');
   fs.writeFileSync(app, 'stale');
-  assert.throws(check, /app\.html/);
+  assert.throws(check, /App\.html/);
   assert.equal(fs.readFileSync(app, 'utf8'), 'stale');
 });
 
@@ -76,7 +76,7 @@ test('missing, duplicate and reordered includes fail before any output is writte
   const edit = path.join(rootDir, 'src/client/edit.js');
   fs.appendFileSync(edit, '\n// @section mode');
   assert.throws(() => buildApp({ rootDir }), /section/);
-  for (const name of ['Code.js', 'Ja.js', 'app.html']) {
+  for (const name of ['Code.js', 'Ja.js', 'App.html']) {
     assert.equal(fs.existsSync(path.join(rootDir, name)), false);
   }
 });

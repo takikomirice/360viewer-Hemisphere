@@ -25,7 +25,7 @@ function client(respond) {
     } });
     return proxy;
   } });
-  const source = fs.readFileSync(require.resolve('../app.html'), 'utf8');
+  const source = fs.readFileSync(require.resolve('../App.html'), 'utf8');
   const start = source.indexOf('function runEditRequest(');
   const end = source.indexOf('function canEditHotspot(', start);
   vm.runInNewContext(source.slice(start, end), context);

@@ -14,11 +14,11 @@ Use a new, isolated test project with sample images and test accounts. **School 
 
 1. **Prepare a scene.** Put an equirectangular panorama in a dedicated Google Drive folder. Copy the folder link for multiple scenes, 2D maps or uploads. A file link works for a single panorama. Limit access to your test audience. Anonymous direct display requires viewer access for anyone with the link to the approved images or their dedicated folder.
 2. **Create a private [spreadsheet](https://sheets.google.com)** outside shared drives and image folders. Keep the parent spreadsheet, bound script and backups accessible only to the installer who owns them. Open **Extensions → Apps Script**.
-3. **Copy the seven English files** from the same release. Save the project after adding the files.
+3. **Copy the five English files** from the same release. Save the project after adding the files.
    - Script — paste [`Code.js`](Code.js) into `Code.gs`.
-   - HTML — create [`index.html`](index.html), [`styles.html`](styles.html), [`app.html`](app.html), [`delivery-lab.html`](delivery-lab.html), [`progressive-client.html`](progressive-client.html) and paste the corresponding contents. Enter only the base name if the editor supplies the extension.
+   - HTML — create [`Index.html`](Index.html), [`Styles.html`](Styles.html), and [`App.html`](App.html) and paste the corresponding contents. Enter only the base name if the editor supplies the extension.
    - Manifest — in **Project Settings**, show the manifest and replace its contents with [`appsscript.json`](appsscript.json).
-   - Optional Japanese pack — add [`Ja.js`](Ja.js) as `Ja.gs` for a total of eight files.
+   - Optional Japanese pack — add [`Ja.js`](Ja.js) as `Ja.gs` for a total of six files.
 4. **Reload the spreadsheet** and choose **Hemisphere → Set up or update**. Authorize as the installer, initially the only editor. Check for `config`, `info`, `scenes` and three header-only sheets (`members`, `groups`, `hotspotOwners`). In `config` paste the Drive link next to `IMAGE_DRIVE_URL` (B2). If setup fails, [check the installation](docs/member-migration.md) before entering data.
 5. **Deploy → New deployment → Web app** in Apps Script. Execute as the installer (**Me**) and restrict access to the approved audience. The supplied `ANYONE_ANONYMOUS` setting allows anonymous visitors. Deploy and paste the HTTPS address ending in `/exec` into `WEB_APP_URL` in `config`, without query parameters.
 6. **Open the tour.** Append `?mode=public` to view it or `?mode=edit` to open the editor directly while signed in as the installer. Check [editor access](#register-and-suspend-editors) before distributing links. If the deployment cannot identify visitors, allow public viewing only.
@@ -117,9 +117,10 @@ The web preference is local to your browser (`hemisphere.language`). If an embed
 
 Only the interface changes. Tour names, labels, descriptions, links, quiz questions and answers, photos, file names and recordings stay as the author supplied them. For a bilingual tour, write both versions yourself. Switching languages leaves the view, drafts, playback and shared cells intact.
 
-- **Add Japanese** by copying `Ja.js` from the matching release into `Ja.gs` in the same project. **Remove Japanese** by deleting only `Ja.gs` from that project. Keep the seven base files.
+- **Upgrading an older project?** Rename the three HTML files to `Index`, `Styles` and `App` in Apps Script. Replace their contents and `Code.gs` together. The diagnostic page is now in `Code.gs`, so you can remove the old `delivery-lab` and `progressive-client` files after checking the updated project.
+- **Add Japanese** by copying `Ja.js` from the matching release into `Ja.gs` in the same project. **Remove Japanese** by deleting only `Ja.gs` from that project. Keep the five base files.
 - **After either change**, save, reopen the spreadsheet and update the existing web app under **Deploy → Manage deployments → Edit → New version → Deploy**. Reload the web app. Without a valid pack both interfaces open in English, even with a saved `ja` preference. No language selector appears. Reinstalling the pack can restore the saved choice.
-- **Verify a fresh local copy** containing the seven or eight files with `npm run verify:gas -- <dir> --pack=none` or `npm run verify:gas -- <dir> --pack=ja`. Replace `<dir>` with the copy’s directory, using `.js` for script files. If PowerShell’s `npm.ps1` drops `--`, use `npm.cmd run verify:gas -- <dir> --pack=none` or `npm.cmd run verify:gas -- <dir> --pack=ja`. See the [pack and translation guide](docs/localization/README.md).
+- **Verify a fresh local copy** containing the five or six files with `npm run verify:gas -- <dir> --pack=none` or `npm run verify:gas -- <dir> --pack=ja`. Replace `<dir>` with the copy’s directory, using `.js` for script files. If PowerShell’s `npm.ps1` drops `--`, use `npm.cmd run verify:gas -- <dir> --pack=none` or `npm.cmd run verify:gas -- <dir> --pack=ja`. See the [pack and translation guide](docs/localization/README.md).
 
 ### Existing tours
 
@@ -321,7 +322,7 @@ If your account changes, your identity becomes unavailable or your access is sus
 - **Mediabunny / @mediabunny/mp3-encoder** 1.50.8 — in-browser audio decoding and MP3 encoding, bundled as pinned GAS HTML
 
 - `README.md` is the English guide, `README.ja.md` the Japanese guide and `README.en.md` a link for old bookmarks.
-- Edit `src/server/`, `src/client/` and `src/i18n/`. The build generates `Code.js`, `app.html` and the optional `Ja.js`. The other four HTML files and `appsscript.json` live at the root. Keep `docs/`, `tests/`, `scripts/`, `src/` and `vendor/` out of uploads.
+- Edit `src/server/`, `src/client/` and `src/i18n/`. The build generates `Code.js`, `App.html` and the optional `Ja.js`. The other two HTML files and `appsscript.json` live at the root. Keep `docs/`, `tests/`, `scripts/`, `src/` and `vendor/` out of uploads.
 - Run `npm ci` and `npm run check`. For the local harness run `npm run preview:ui`, then open `http://127.0.0.1:4173/?mode=public&pack=ja` or use `pack=none`. Stop the preview before browser tests. These pack parameters are for local tests only.
 - See [development and tests](docs/DEVELOPMENT.md), the [GAS workflow](docs/codex-gas-workflow.md) for [clasp](https://github.com/google/clasp), [delivery comparisons](docs/google-progressive-delivery.md) and [profiling](docs/image-delivery-profile.md).
 
@@ -353,4 +354,4 @@ The example tour uses [Poly Haven](https://polyhaven.com/) CC0 panoramas, includ
 
 The MP3 extension bundles a WebAssembly build of the LAME MP3 Encoder. LAME is licensed under the GNU Lesser General Public License (LGPL). Project information is available at <https://lame.sourceforge.io/>.
 
-The audio vendor bundle in `app.html` and the license texts in `vendor/` are synchronized from the official packages by `scripts/sync-audio-vendor.js`. The package MPL-2.0 license texts are retained in `vendor/`.
+The audio vendor bundle in `App.html` and the license texts in `vendor/` are synchronized from the official packages by `scripts/sync-audio-vendor.js`. The package MPL-2.0 license texts are retained in `vendor/`.

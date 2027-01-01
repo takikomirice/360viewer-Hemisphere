@@ -734,7 +734,7 @@ function renderPage(requestUrl, template) {
     ? { canEdit, canManage: role === 'owner', actorKey: canEdit ? 'playwright-' + role : '' }
     : null;
 
-  let html = readSource('index.html');
+  let html = readSource('Index.html');
   html = html.replace(
     /\s*<link[^>]+pannellum@2\.5\.6[^>]*>\s*/,
     '\n'
@@ -744,7 +744,7 @@ function renderPage(requestUrl, template) {
     '\n'
   );
   const access = template ? template.editAccess : editAccess;
-  html = html.replace('<?!= include("styles") ?>', () => readSource('styles.html'));
+  html = html.replace('<?!= include("Styles") ?>', () => readSource('Styles.html'));
   html = html.replace(/<\?!=\s*initialMode\s*\?>/g, () => options.mode);
   html = html.replace('<?!= JSON.stringify(editAccess) ?>', () => JSON.stringify(access));
   html = html.replace('<?!= i18nJson ?>', () =>
@@ -757,10 +757,10 @@ function renderPage(requestUrl, template) {
     '.playwright-panorama-surface span { position:relative; text-shadow:0 2px 8px rgba(0,0,0,.45); }',
     '</style>',
     `<script>(${browserHarnessBootstrap.toString()})(${JSON.stringify(options)});</script>`,
-    stripAudioVendorBundle(readSource('app.html')),
+    stripAudioVendorBundle(readSource('App.html')),
     `<script>(${browserHarnessReady.toString()})(${JSON.stringify(options)});</script>`
   ].join('\n');
-  html = html.replace('<?!= include("app") ?>', () => bootstrap);
+  html = html.replace('<?!= include("App") ?>', () => bootstrap);
   return html;
 }
 
@@ -778,7 +778,7 @@ function createHarnessServer() {
     }
     if (new URL(request.url || '/', `http://${host}:${port}`).pathname === audioVendorEndpoint) {
       try {
-        const source = extractAppVendorSource(readSource('app.html'));
+        const source = extractAppVendorSource(readSource('App.html'));
         response.writeHead(200, {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-store'

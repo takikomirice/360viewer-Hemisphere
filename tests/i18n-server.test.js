@@ -11,6 +11,9 @@ function app(withPack = true) {
   });
   gas.HtmlService = {
     XFrameOptionsMode: { ALLOWALL: 'ALLOWALL' },
+    createTemplate(source) {
+      return { ...this.createTemplateFromFile(null), source };
+    },
     createTemplateFromFile: file => ({
       file, evaluate() { return this; }, addMetaTag() { return this; },
       setTitle() { return this; }, setXFrameOptionsMode() { return this; }
@@ -22,6 +25,7 @@ function app(withPack = true) {
 
 function bundle(gas, parameter = {}) {
   const html = gas.doGet({ parameter });
+  assert.equal(html.file, 'Index');
   assert.equal(typeof html.i18nJson, 'string');
   return JSON.parse(html.i18nJson);
 }
@@ -48,7 +52,10 @@ test('public, internal, diagnostic and old links require no actor or roster look
     assertScope(bundle(gas, query), 'view');
   }
   const lab = gas.doGet({ parameter: { mode: 'edit', deliveryLab: '1' } });
-  assert.equal(lab.file, 'delivery-lab');
+  assert.equal(lab.file, null);
+  assert.match(lab.source, /Google内の画像配信比較/);
+  assert.match(lab.source, /HemisphereProgressive\.visibleTiles/);
+  assert.doesNotMatch(lab.source, /<\?|__I18N__|__EDIT_ACCESS__/);
   assert.equal(lab.i18nJson, undefined);
   assert.deepEqual(state.reads, []);
 });
@@ -65,7 +72,7 @@ test('the same access check gates both languages, with no extra sheet reads', ()
   }
 });
 
-test('seven files work without a pack and sheet messages remain separate', () => {
+test('five files work without a pack and sheet messages remain separate', () => {
   const { gas } = app(false);
   const { en, pack } = bundle(gas);
   assert.equal(pack, null);

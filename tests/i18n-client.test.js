@@ -3,7 +3,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(require.resolve('../app.html'), 'utf8');
+const source = fs.readFileSync(require.resolve('../App.html'), 'utf8');
 function client(saved, denied = false, pack = true) {
   const ui = source.match(/<script>\s*\/\/ @i18n-start([\s\S]*?)\/\/ @i18n-end\s*<\/script>/);
   assert.ok(ui, 'the distribution has a language runtime');

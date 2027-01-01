@@ -4,7 +4,7 @@
 
 ## Install or remove Japanese
 
-English is built in. Use **seven files** from one release. Copy `Code.js` as `Code.gs` in Apps Script, the five HTML files below with matching names and `appsscript.json` as the manifest. For Japanese, add `Ja.js` as `Ja.gs` (**eight files**). To remove Japanese, delete only `Ja.gs` in the target project. Keep the generated files in your checkout.
+English is built in. Use **five files** from one release. Copy `Code.js` as `Code.gs` in Apps Script, the three HTML files below with matching names and `appsscript.json` as the manifest. For Japanese, add `Ja.js` as `Ja.gs` (**six files**). To remove Japanese, delete only `Ja.gs` in the target project. Keep the generated files in your checkout.
 
 Save and reopen the spreadsheet. For the web app, update the existing deployment to a new version and reload the page. With no preference, both start in English. Without a valid pack, both use English even when `ja` was saved. Restoring the pack can restore that preference.
 
@@ -17,7 +17,7 @@ Choices are independent. Neither one changes shared cells, tour content, access 
 
 ## 配布と切替
 
-[新規設置](../../README.ja.md#はじめに)では同じ版の英語7本を用意し、日本語対応なら `Ja.js` を1本追加します。Apps Script でスクリプトは `Code.gs` と `Ja.gs` です。HTML 5本とマニフェストは同名です。撤去は配布先の `Ja.gs` だけを削除します。リポジトリの生成物は残します。
+[新規設置](../../README.ja.md#はじめに)では同じ版の英語5本を用意し、日本語対応なら `Ja.js` を1本追加します。Apps Script でスクリプトは `Code.gs` と `Ja.gs` です。HTML 3本（Index、Styles、App）とマニフェストは配布ファイルと同名です。撤去は配布先の `Ja.gs` だけを削除します。リポジトリの生成物は残します。
 
 追加・撤去後は保存して親シートを開き直し、Web は既存のデプロイを新バージョンに更新して開き直します。初回はどちらも英語です。上表のとおり Web はブラウザ別、シートは利用者別に設定します。埋め込みで保存が制限されても、ページ内では切り替えられます。パックがない場合や辞書検査で無効になった場合は、保存値が `ja` でも英語に戻り、切替項目は表示されません。再追加すると保存済みの選択が戻ることがあります。
 
@@ -34,7 +34,7 @@ Run from the repository root after `npm ci`. This example uses only a fresh loca
 ```powershell
 $dir = "output/quality-audit/pack-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $dir -ErrorAction Stop
-$base = 'Code.js', 'index.html', 'styles.html', 'app.html', 'delivery-lab.html', 'progressive-client.html', 'appsscript.json'
+$base = 'Code.js', 'Index.html', 'Styles.html', 'App.html', 'appsscript.json'
 Copy-Item -LiteralPath $base -Destination $dir -ErrorAction Stop
 npm.cmd run verify:gas -- $dir --pack=none
 if ($LASTEXITCODE -ne 0) { throw 'English copy failed' }
@@ -58,5 +58,5 @@ Edit pairs of English and Japanese entries under [src/i18n](../../src/i18n). Pre
 
 1. [文言の一覧](coverage.md)から対象を探します。`common` は共通、`view` は閲覧、`edit` は編集（`edit.manage.*` は設置者）、`server` はサーバーとシート用です。各区分の `.en.json` と `.ja.json` を対にして編集します。
 2. `[id, text]` 形式を使い、名前付き変数（例 `{name}`）の名前と出現回数を揃えます。件数表現は `one` と `other` の両方に `{count}` が必要です。公式辞書は全 ID を揃えます。実行時に有効な部分辞書で欠落した ID は英語で補います。重複、未知の ID、空の訳文、変数の不一致は無効です。
-3. `npm run i18n:sync` で `Code.js` と `Ja.js` を再生成し、`npm run i18n:check` で照合します。画面の原本も変更した場合は `npm run build:app` で `app.html` を含めて生成します。生成物を直接翻訳しません。
+3. `npm run i18n:sync` で `Code.js` と `Ja.js` を再生成し、`npm run i18n:check` で照合します。画面の原本も変更した場合は `npm run build:app` で `App.html` を含めて生成します。生成物を直接翻訳しません。
 4. `npm run check` と `npx playwright test tests/browser/i18n-` で検証します。手動確認には `npm run preview:ui` のローカル環境で `?mode=public&pack=none` と `?mode=edit&pack=ja` を使えます。`pack` は試験用で、配布 URL や QR に付けません。

@@ -30,6 +30,9 @@ function assemble(template, parts) {
 }
 
 function buildServer(source) {
+  const lab = assemble(source('diagnostics/delivery-lab.html'), {
+    'progressive-client.js': source('diagnostics/progressive-client.js')
+  });
   return assemble(source('server/main.js'), {
     'access.js': source('server/access.js'),
     'members.js': source('server/members.js'),
@@ -37,13 +40,14 @@ function buildServer(source) {
     'i18n.js': source('i18n/format.js') + '\n' + source('server/i18n.js'),
     'setup.js': source('server/setup.js'),
     'migration.js': source('server/migration.js'),
+    'delivery-lab': 'function getDeliveryLabHtml_() { return ' + JSON.stringify(lab) + '; }',
     'ownership.js': source('server/ownership.js'),
     'hotspots.js': source('server/hotspots.js')
   });
 }
 
 function buildClient(source) {
-  // State, request handling and mode switching occupy separate positions in app.html.
+  // State, request handling and mode switching occupy separate positions in App.html.
   const [prefix, state, access, mode] = splitAtMarkers(source('client/edit.js'), 'section', ['state', 'access', 'mode']);
   if (prefix.trim()) throw new Error('Unexpected content before first @section in edit.js');
   return assemble(source('client/app.html'), {
@@ -62,7 +66,7 @@ function buildApp({ rootDir = path.resolve(__dirname, '..'), check = false, i18n
   const code = buildServer(source) + '\n' + server;
   const outputs = [['Code.js', code], ['Ja.js', pack]];
   for (const [filename, output] of outputs) new vm.Script(output, { filename });
-  if (!i18nOnly) outputs.push(['app.html', buildClient(source)]);
+  if (!i18nOnly) outputs.push(['App.html', buildClient(source)]);
 
   for (const [name, output] of outputs) {
     const file = path.join(rootDir, name);

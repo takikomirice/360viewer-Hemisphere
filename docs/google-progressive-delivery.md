@@ -57,7 +57,7 @@ Aで画像キャッシュを残した9試行も実施し、そのうち必要な
 ```powershell
 node scripts/progressive-images/google-pack.js <元画像.jpg> <生成先フォルダ> <元画像のDrive_ID>
 ./scripts/progressive-images/upload-google-pack.ps1 -PackDirectory <生成されたgoogle-v1フォルダ> -HotspotRootId <既存HotspotルートID>
-node scripts/sync-progressive-client.js
+npm run build:app
 ```
 
 ブラウザテストは `./scripts/progressive-images/prepare-browser-test.ps1` で現行と同じPannellum 2.5.6を検証用フォルダへ取得してから、`npx playwright test tests/browser/google-progressive.spec.js` を実行する。JSのSHA-256を固定し、package.jsonの既存依存バージョンは変更しない。
@@ -68,7 +68,7 @@ node scripts/sync-progressive-client.js
 
 比較画面は全シーンを選択できるが、段階配信の計測にはそのシーンの派生画像が必要。今回準備したのは一覧先頭の2画像。閲覧時の自動生成は行わない。
 
-GASへの配信対象は従来の5ファイルに `delivery-lab.html` と `progressive-client.html` を加えた7ファイル。通常のindexは従来のstyles/appだけをincludeする。`node scripts/verify-gas-source.js <claspで読み戻したフォルダ>` で7ファイルの一致を検証できる。
+現在は `npm run build:app` が配信診断画面とタイル選択処理を `Code.js` に組み込む。`?deliveryLab=1` のときだけ診断用HTMLを返す。通常の `Index.html` が読み込むのは `Styles.html` と `App.html`。配布対象は英語版5本、日本語対応版6本で、[配布手順](codex-gas-workflow.md)に従って照合する。
 
 ## 認可と失敗時
 

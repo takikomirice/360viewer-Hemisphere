@@ -6,8 +6,7 @@ const test = require('node:test');
 const { verifyGasSource } = require('../scripts/verify-gas-source');
 
 const baseFiles = [
-  'appsscript.json', 'Code.js', 'index.html', 'styles.html', 'app.html',
-  'delivery-lab.html', 'progressive-client.html'
+  'appsscript.json', 'Code.js', 'Index.html', 'Styles.html', 'App.html'
 ];
 const pack = "function hemisphereLanguagePack_() { return {language:'ja',label:'日本語',messages:[]}; }";
 
@@ -27,7 +26,7 @@ function fixture(t) {
   return { reference, downloaded, run };
 }
 
-test('legacy references match exactly seven files and report each missing or changed file', t => {
+test('English-only references match exactly five files and report each missing or changed file', t => {
   const { reference, downloaded, run } = fixture(t);
   const result = run();
   assert.equal(result.status, 0, result.stderr);
@@ -43,6 +42,23 @@ test('legacy references match exactly seven files and report each missing or cha
   const broken = run();
   assert.equal(broken.status, 1);
   assert.match(broken.stdout, /different: Code\.js/);
+});
+
+test('downloaded HTML filenames must match the template case even on Windows', t => {
+  const { reference, downloaded } = fixture(t);
+  const renamed = path.join(downloaded, 'renaming.html');
+  fs.renameSync(path.join(downloaded, 'Index.html'), renamed);
+  fs.renameSync(renamed, path.join(downloaded, 'index.html'));
+  const failures = verifyGasSource(reference, downloaded).filter(file => file.status !== 'match');
+  assert.deepEqual(failures, [{ name: 'Index.html', status: 'missing' }]);
+});
+
+test('the two old diagnostic files are reported as redundant in a new distribution', t => {
+  const { reference, downloaded } = fixture(t);
+  const oldFiles = ['delivery-lab.html', 'progressive-client.html'];
+  for (const name of oldFiles) fs.writeFileSync(path.join(downloaded, name), 'old');
+  const failures = verifyGasSource(reference, downloaded).filter(file => file.status !== 'match');
+  assert.deepEqual(failures, oldFiles.map(name => ({ name, status: 'unexpected' })));
 });
 
 test('default verification follows the reference pack in both directions', t => {
@@ -61,7 +77,7 @@ test('default verification follows the reference pack in both directions', t => 
   assert.match(missing.stdout, /missing: Ja\.js/);
 });
 
-test('--pack=none accepts seven files even with a reference pack and rejects a leftover pack', t => {
+test('--pack=none accepts five files even with a reference pack and rejects a leftover pack', t => {
   const { reference, downloaded, run } = fixture(t);
   fs.writeFileSync(path.join(reference, 'Ja.js'), pack);
   const english = run('--pack=none');

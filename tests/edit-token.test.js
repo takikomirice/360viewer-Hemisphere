@@ -9,8 +9,8 @@ const { createI18n, localizedText } = require('./helpers/i18n');
 
 const rootDir = path.resolve(__dirname, '..');
 const codePath = path.join(rootDir, 'Code.js');
-const appPath = path.join(rootDir, 'app.html');
-const indexPath = path.join(rootDir, 'index.html');
+const appPath = path.join(rootDir, 'App.html');
+const indexPath = path.join(rootDir, 'Index.html');
 const readmePath = path.join(rootDir, 'README.md');
 
 function createConfigSheet(configValues = {}) {
@@ -132,6 +132,10 @@ function loadCode(
             return content;
           }
         };
+      },
+      createTemplate(source) {
+        assert.match(source, /Google内の画像配信比較/);
+        return this.createTemplateFromFile(null);
       },
       createTemplateFromFile(name) {
         const template = {
@@ -276,24 +280,24 @@ test('getConfig reuses one config read when resolving execUrl', () => {
 test('initial app include removes the complete audio vendor region while other includes remain unchanged', () => {
   const context = loadCode();
 
-  const includedApp = context.include('app');
-  assert.deepEqual(context.__htmlFileReads, ['app']);
+  const includedApp = context.include('App');
+  assert.deepEqual(context.__htmlFileReads, ['App']);
   assert.equal(/AUDIO_VENDOR_/.test(includedApp), false);
   assert.equal(/globalThis\.Mediabunny\s*=/.test(includedApp), false);
 
-  const includedStyles = context.include('styles');
-  assert.equal(includedStyles, fs.readFileSync(path.join(rootDir, 'styles.html'), 'utf8'));
-  assert.deepEqual(context.__htmlFileReads, ['app', 'styles']);
+  const includedStyles = context.include('Styles');
+  assert.equal(includedStyles, fs.readFileSync(path.join(rootDir, 'Styles.html'), 'utf8'));
+  assert.deepEqual(context.__htmlFileReads, ['App', 'Styles']);
 });
 
 test('audio vendor boundaries survive HtmlService removing HTML comments', () => {
   const appAfterHtmlService = fs.readFileSync(appPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
   const context = loadCode(
     {}, {}, {}, undefined,
-    { app: appAfterHtmlService }
+    { App: appAfterHtmlService }
   );
 
-  const includedApp = context.include('app');
+  const includedApp = context.include('App');
   assert.equal(/globalThis\.Mediabunny\s*=/.test(includedApp), false);
 
   const response = context.getAudioVendorBundle({ __actor: 'current' });
@@ -311,14 +315,14 @@ test('getAudioVendorBundle authenticates before reading app and returns the exac
   const response = valid.getAudioVendorBundle({ __actor: 'current' });
   assert.equal(response.version, '1.50.8');
   assert.equal(response.source, expectedSource);
-  assert.deepEqual(valid.__htmlFileReads, ['app']);
+  assert.deepEqual(valid.__htmlFileReads, ['App']);
 
   const invalid = loadCode({}, { EDIT_KEY: 'class-key' });
   assert.throws(
     () => invalid.getAudioVendorBundle({ __editToken: 'invalid-token' }),
     /EDIT_FORBIDDEN/
   );
-  assert.deepEqual(invalid.__htmlFileReads, [], 'invalid authentication must not read app.html');
+  assert.deepEqual(invalid.__htmlFileReads, [], 'invalid authentication must not read App.html');
 });
 
 test('getAudioVendorBundle rejects duplicate, reordered, or malformed marker regions', () => {
@@ -339,13 +343,13 @@ test('getAudioVendorBundle rejects duplicate, reordered, or malformed marker reg
   malformedSources.forEach((malformedApp) => {
     const context = loadCode(
       {}, {}, {}, undefined,
-      { app: malformedApp }
+      { App: malformedApp }
     );
     assert.throws(
       () => context.getAudioVendorBundle({ __actor: 'current' }),
       /marker|region|script/i
     );
-    assert.deepEqual(context.__htmlFileReads, ['app']);
+    assert.deepEqual(context.__htmlFileReads, ['App']);
   });
 });
 
@@ -489,8 +493,8 @@ test('both guides link to each other and distinguish the base installation from 
     const text = fs.readFileSync(path.join(rootDir, name), 'utf8');
     assert.ok(text.split(/\r?\n/).slice(0, 4).includes(links), name);
     const setup = text.split(/^## /m)[1];
-    for (const file of ['Code.js', 'app.html', 'index.html', 'styles.html',
-      'delivery-lab.html', 'progressive-client.html', 'appsscript.json', 'Ja.js']) {
+    for (const file of ['Code.js', 'App.html', 'Index.html', 'Styles.html',
+      'appsscript.json', 'Ja.js']) {
       assert.ok(setup.includes('](' + file + ')'), name + ' setup missing link to ' + file);
     }
     assert.match(setup, /Code\.js.*Code\.gs/);
