@@ -76,30 +76,7 @@ RPC は既存の `success` と `error` を維持。F が必要な応答に `erro
 - ツアー名、写真・場所・ファイル名、解説、外部リンク、問題・答え・選択肢、録音素材、氏名、メール、班名、クラス名、セクション、貼付・除外内容は原文のまま。音声は基準版のファイル選択・波形編集・再生・出力・添付を確認する。基準版にマイク収録の画面はない。
 - `tests/browser/harness-server.js` の `browserHarnessBootstrap` と `fixtureScenes` は架空データ、`browserHarnessReady` は試験信号。`renderPage` は実際の初期辞書と権限を再現する。テスト専用の指定を本番 URL に加えない。外部ベンダー、配信診断、モック本文は翻訳しない。
 
-## 実装時の受け渡し
-
-- A の英語は GAS 内の `getEnglishMessages_()` が返す `[id, text]` の配列。日本語も `hemisphereLanguagePack_().messages` に同じ形式で格納する。ID はドット区切り（例 `edit.manage.members`）。変数は `{name}`、件数は `{count}` と `one` / `other` の組で指定する。公式辞書は全件対応。独自パックの欠落だけは対象 ID を英語で補う。
-- I の `getMessages_(scope, language)` と `getI18nJson_(scope)` は `view`、`edit`、`manage`、`server` を区別する。公開部分は編集・管理の場合も使える。Web の初期値は `{en, pack}`。en は ID から文面への対応表。pack は null または language、label、messages（同じ形の対応表）。サーバー専用の文面は初期値に含めない。
-- `I18n.init(bundle)` は最初の描画前に保存言語を選ぶ。初回は英語。両言語があるときだけ右上の操作バーに言語ボタンを置く。変更は `I18n.setLanguage('ja')` または `I18n.setLanguage('en')`。Web は `hemisphere.language`、シートは利用者別のプロパティに保存し、両者を同期しない。Web の保存失敗時はページ内だけで保持する。
-- `I18n.t(id, params)` は文字列を返す。`I18n.apply(root)` は本文と許可属性を反映する。動的な表示は `I18n.bind(element, render, prop)` で更新関数を登録する。既定は textContent。同じ要素の同じ出力先は上書きする。切替で保存・通信・写真再取得・ビューア生成を行わない。
-- ブラウザ試験はローカルの `renderPage` で `pack=none` と `pack=ja` を区別する。端末言語とは独立して保存値を設定し、別途、保存値なしの初回も調べる。権限は従来の mode、role とサーバーが決めた編集情報を使う。試験用パラメーターは共有 URL に含めない。
-
-| 工程 | 専有する原本・試験 | 統合時に照合するもの |
-|---|---|---|
-| A | src/i18n の8本、辞書の検査・生成、build-app、package、.gitattributes、i18n-catalog | 正常・異常の両方、再生成一致、任意の Ja.js |
-| B | server/main・setup の共有セル処理、権限コードの受渡し、edit-token、hotspot-edit-session、sheet-foundation、i18n-sheets | 既知の列順と旧列数、再取込、権限剥奪・通信断で再送なし |
-| C | verify-gas-source と同試験、.claspignore と配布対象のテスト | 5本と6本が混在しないこと。実プロジェクトへの送信なし |
-| I・J | 主担当が共通処理、common 辞書、テンプレート、メニューと CSS、harness-server、生成物、競合を統合 | アクセス情報から初期辞書までの接続、範囲別検査と再生成 |
-| D | view 辞書と閲覧画面。app 原本の表示・移動・共有・解説・クイズ、対応する index と styles、i18n-view | 写真順と表示状態、URL・QR、ユーザー入力の保持 |
-| E | edit 辞書と編集画面。app 原本の編集・写真管理・入力・メディア・取込、edit.js、members.js、対応する index と styles、i18n-edit | 対象 ID、編集権限、入力、選択、再生、送信回数 |
-| F | server 辞書、server のメニュー・移行・案内・RPC 出力、i18n-menu | 利用者ごとのメニュー、新規・既存シートが言語変更で変化しないこと |
-| G | i18n-coverage、i18n-switch、既存試験と言語指定補助 | 未登録 ID、変数と属性の漏れ、両言語で操作後の表示と読み上げ |
-| K・L1・L2 | K は試験と比較記録、L1 は日英手順と該当するテスト、L2 は README 用画像6枚 | J の同じ SHA で測定・執筆・撮影。主担当が L3 で実物を照合 |
-| R1・R2・Z | 同一 SHA の独立監査、主担当が再現と統合、元担当が修正 | [実装計画](../superpowers/plans/2026-12-31-hemisphere-english-first-i18n.md)の合格条件と未確認の区別 |
-
-D・E の共同箇所では `buildSceneSidebar` の表示名と移動を D、管理者の並べ替えと操作ボタンを E が担当する。メニューの開閉と言語選択は主担当、取込操作は E。既存テストの期待する権限・副作用・保存値・画面操作を変えない。
-
-### 工程Iで接続した呼び出し方
+## 画面とサーバーでの呼び出し方
 
 - `window.__I18N__` は GAS で検査と絞り込みを済ませた初期値。`I18n.language` は現在のコード、`I18n.hasPack` は有効なパックの有無。GAS は `getI18nBundle_('server')` でメニュー用の英語と任意パックを一度に取得できる。共通の `formatI18nMessage_(text, params)` が件数と名前付き変数を展開する。
 - 本文に `data-i18n="common.cancel"`、属性に `data-i18n-title`、`data-i18n-aria-label`、`data-i18n-placeholder`、`data-i18n-alt` を指定する。編集専用の親には `data-i18n-scope="edit"`、管理専用の親には `data-i18n-scope="manage"` を設定し、対応する辞書がない画面での更新を除外する。本文の反映先は子要素を持たないラベルを使う。動的な更新は `I18n.bind(node, () => I18n.t('common.close'), 'title')` の形で渡す。バインドは初回も評価される。通知は `showToast(() => I18n.t('common.error'), 'error')` で表示中も言語に追従する。
