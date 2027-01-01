@@ -123,7 +123,9 @@ Only the interface changes. Tour names, labels, descriptions, links, quiz questi
 
 ### Existing tours
 
-For tours predating member-based editing, [stop writes and make a private backup](docs/member-migration.md). Choose **Hemisphere → Inspect before migration (read only)**. Verify the counts, retire or update every old deployment and confirm that neither old links nor previously opened tabs can save. Only then choose **Migrate an existing tour or resume migration**. Resume with the same installer, parent and script. Keep old deployments offline and do not switch over until verified.
+**Before updating**, stop writes and make a private backup. On an isolated copy, check that `config` (A:C) and the bulk input sheet (A:H) use the standard English or Japanese headers in order. Notes to the right of those columns do not block attachments or imports. If custom headers, a blank header row or reordered columns prevent Hemisphere from identifying the layout, it stops without overwriting those columns.
+
+For tours predating member-based editing, follow the [migration guide](docs/member-migration.md). Choose **Hemisphere → Inspect before migration (read only)**. Verify the counts, retire or update every old deployment and confirm that neither old links nor previously opened tabs can save. Only then choose **Migrate an existing tour or resume migration**. Resume with the same installer, parent and script. Keep old deployments offline and do not switch over until verified.
 
 New `config`, `info` and bulk input sheets have English headers. Existing Japanese sheets can coexist with them. Keep headers, column order, IDs and tab names (including `シート1`) intact. The `scenes` headers stay unchanged. Before reverting code, verify on an isolated copy that it understands English headers, `done` and member permissions. Never connect incompatible code to a new-format sheet. Restore matching data and code privately if necessary.
 
@@ -204,7 +206,7 @@ In folder mode the installer can create hotspots from a separate spreadsheet. On
 | E | Link URL |
 | F | Photo (image name in the same folder) |
 | G | Jump to (image name) |
-| H | Status. Both `done` and `済` mean imported. New imports use the sheet’s own marker. Completed rows are skipped. |
+| H | Status. Imports skip rows marked `済` or `done`. The check for `done` ignores surrounding spaces and letter case, including `Done` and `DONE`. New imports write `done` on English sheets and `済` on Japanese sheets. |
 
 ## Spreadsheet reference
 
