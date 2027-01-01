@@ -410,7 +410,7 @@ test('server, schema, deployment filters, and README notices describe managed op
 
   const claspIgnore = read('.claspignore');
   assert.deepEqual(claspIgnore.split(/\r?\n/).filter(line => line.startsWith('!')).sort(), [
-    '!Code.js', '!app.html', '!appsscript.json', '!delivery-lab.html',
+    '!Code.js', '!Ja.js', '!app.html', '!appsscript.json', '!delivery-lab.html',
     '!index.html', '!progressive-client.html', '!styles.html'
   ]);
   assert.match(claspIgnore, /node_modules\/\*\*/);
