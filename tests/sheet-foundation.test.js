@@ -708,6 +708,84 @@ test('setup with notes adds missing keys and migrates NORTH without shifting ano
   }
 });
 
+function createBoundedConfig(rows, capacity) {
+  const sheet = createSheet('config', rows);
+  const getRange = sheet.getRange;
+  sheet.getMaxRows = () => capacity;
+  sheet.getRange = (row, col, height = 1, width = 1) => {
+    if (row + height - 1 > capacity) throw new RangeError(`config row ${row + height - 1} exceeds ${capacity}`);
+    return getRange(row, col, height, width);
+  };
+  sheet.insertRowsAfter = (after, count) => {
+    assert.equal(after, capacity, 'existing rows and formula references must stay in place');
+    assert.ok(count > 0);
+    capacity += count;
+    return sheet;
+  };
+  return sheet;
+}
+
+for (const operation of ['setup', 'photo save']) {
+  for (const keyCount of [1, 4]) {
+    test(`${operation} with checkboxes through the last row and ${keyCount} of 4 config keys grows the grid only as needed`, () => {
+      const rootId = 'bounded-scene-root';
+      const url = 'https://drive.google.com/drive/folders/' + rootId;
+      const rows = Array.from({ length: 999 }, (_, i) => [
+        i < keyCount ? EXPECTED_CONFIG_KEYS[i] : '', i === 0 ? url : '', '', false
+      ]);
+      if (operation === 'setup') rows.at(-1).push({ formula: '=IF(D1000,"yes","")', value: '' });
+      const config = createBoundedConfig([['Setting', 'Value', 'Description'], ...rows], 1000);
+      const { context, sceneId, info } = createHotspotPhotoServerFixture({ rootId, config });
+      for (let run = 1; run <= 2; run++) {
+        if (operation === 'setup') {
+          context.setupSheets();
+          assert.equal(context.__alerts.length, run);
+          assert.equal(configObject(context).WEB_APP_URL, '');
+        } else {
+          const saved = context.saveHotspot({
+            __actor: 'owner-actor', fileId: sceneId, label: 'Spot', pitch: 1, yaw: 2,
+            photoUpload: makeHotspotPhotoUpload()
+          });
+          assert.equal(saved.success, true, saved.errorCode);
+          assert.ok(saved.photoId);
+          assert.equal(info.__rows[run][10], saved.photoId);
+          const root = context.DriveApp.getFolderById(context.__scriptProperties.HOTSPOT_FOLDER_ID);
+          assert.equal(configObject(context).HOTSPOT_FOLDER_URL, 'https://drive.google.com/drive/folders/' + root.getId());
+          assert.ok(root.__folders.find(folder => folder.getName() === 'photos').__files
+            .some(file => file.getId() === saved.photoId && !file.__trashed));
+        }
+        assert.equal(config.getMaxRows(), 1000 + EXPECTED_CONFIG_KEYS.length - keyCount);
+        assert.deepEqual(config.__rows.slice(1, 1000).map(row => row.slice(3)), rows.map(row => row.slice(3)));
+        assert.deepEqual(config.__rows[1].slice(0, 2), ['IMAGE_DRIVE_URL', url]);
+        assert.deepEqual(configRows(context).map(row => row[0]).filter(Boolean), EXPECTED_CONFIG_KEYS);
+        assert.deepEqual(config.__rows.slice(1000).map(row => row[0]), EXPECTED_CONFIG_KEYS.slice(keyCount));
+      }
+    });
+  }
+}
+
+test('config repair uses spare capacity before growing and preserves formula references and rollback positions', () => {
+  const rows = [
+    ['設定項目', '値', '説明', '備考'],
+    ['IMAGE_DRIVE_URL', 'keep', { formula: '=D4', value: 'photo note' }, false],
+    ['', '', 'standalone description', 'independent note'],
+    ['HOTSPOT_PHOTO_FOLDER_URL', 'https://drive.google.com/drive/folders/photos', 'legacy', 'photo note'],
+    ['', '', '', { formula: '=IF(D2,"yes","")', value: '' }]
+  ];
+  const config = createBoundedConfig(rows, 6);
+  const context = loadCode({ sheets: { config } });
+  const saved = context.captureHotspotFolderConfigState_(config);
+  const synced = context.syncHotspotFolderUrlConfig_('root', config, {
+    photoFolder: { getId: () => 'photos' }, audioFolder: { getId: () => 'audio' }
+  });
+  assert.equal(synced.success, true);
+  assert.equal(config.getMaxRows(), 8);
+  assert.deepEqual(config.__rows[3], ['', '', '', 'photo note']);
+  context.restoreHotspotFolderConfigState_(config, saved);
+  assert.deepEqual(config.__rows.slice(0, rows.length), rows);
+  assert.equal(context.hotspotFolderConfigStateMatches_(config, saved), true);
+});
+
 test('new setup resumes without rebinding and never repairs legacy data brought into a pending installation', () => {
   const context = loadCode({ installed: false, rejectNestedLock: true });
   const ss = context.__spreadsheet;

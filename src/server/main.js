@@ -273,6 +273,12 @@ function writeConfigRows_(sheet, rows, format, existing) {
   const layout = format || configSheetFormat_(sheet);
   if (layout.hasExtraColumns) rows = alignConfigRows_(existing || readConfigRows_(sheet), rows);
   const previousLastRow = sheet.getLastRow();
+  const requiredRows = rows.length + 1;
+  if (requiredRows > previousLastRow) {
+    // メモ、数式の参照先、移行時の復旧先を動かさず、シート末尾に不足分だけ確保する。
+    const maxRows = sheet.getMaxRows();
+    if (requiredRows > maxRows) sheet.insertRowsAfter(maxRows, requiredRows - maxRows);
+  }
   fillSheetHeaders_(sheet, layout.current, layout.headers);
   sheet.getRange(1, 1, 1, CONFIG_HEADERS.length)
     .setFontWeight('bold')
@@ -281,8 +287,8 @@ function writeConfigRows_(sheet, rows, format, existing) {
   if (rows.length > 0) {
     sheet.getRange(2, 1, rows.length, CONFIG_HEADERS.length).setValues(rows);
   }
-  if (previousLastRow > rows.length + 1) {
-    sheet.getRange(rows.length + 2, 1, previousLastRow - rows.length - 1, CONFIG_HEADERS.length).clearContent();
+  if (previousLastRow > requiredRows) {
+    sheet.getRange(requiredRows + 1, 1, previousLastRow - requiredRows, CONFIG_HEADERS.length).clearContent();
   }
 
   sheet.setColumnWidth(1, 200);
